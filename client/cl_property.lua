@@ -269,6 +269,44 @@ function Property:RegisterGarageZone()
     local isQbx = GetResourceState('qbx_garages') == 'started'
     local coords = vec4(garageData.x, garageData.y, garageData.z, garageData.h)
 
+    -- DPS: JG Advanced Garages keeps the cars. The home's garage is a garage of its own there,
+    -- named after the property. On foot E opens it, in a car E parks the car.
+    if GetResourceState('jg-advancedgarages') == 'started' then
+        local garageId = ('House %s'):format(self.property_id)
+        local shown
+        self.garageZone = lib.zones.box({
+            coords = coords.xyz,
+            size = vector3(garageData.length + 5.0, garageData.width + 5.0, 3.5),
+            rotation = coords.w,
+            debug = Config.DebugMode,
+            inside = function()
+                local driving = cache.vehicle and cache.seat == -1
+                local want = driving and 'park' or (not cache.vehicle and 'open' or nil)
+                if want ~= shown then
+                    shown = want
+                    if want then
+                        lib.showTextUI(want == 'park' and '[E] Park in the garage' or '[E] Open the garage')
+                    else
+                        lib.hideTextUI()
+                    end
+                end
+                if want and IsControlJustReleased(0, 38) then
+                    print(('[dps_housing] garage of property %s: %s'):format(tostring(self.property_id), want))
+                    if want == 'park' then
+                        TriggerEvent('jg-advancedgarages:client:store-vehicle', garageId, 'car')
+                    else
+                        TriggerEvent('jg-advancedgarages:client:open-garage', garageId, 'car', coords)
+                    end
+                end
+            end,
+            onExit = function()
+                shown = nil
+                lib.hideTextUI()
+            end,
+        })
+        return
+    end
+
     if isQbx then
         TriggerServerEvent('ps-housing:server:qbxRegisterHouse', self.property_id)
     else

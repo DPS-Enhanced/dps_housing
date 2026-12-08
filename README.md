@@ -97,6 +97,10 @@ side to look around.
 **The starter shells.** The 16 K4MB1 starter shells that ship inside this resource show in the
 picker as ready: their front doors come from `shared/config.lua`.
 
+**The home's garage.** With JG Advanced Garages running, a home made with "Has a garage" gets a
+garage of its own there, named `House <id>`. At the garage spot the owner and key holders press
+E on foot to open it, or E in a car to park it. No staff step.
+
 ## Still to come
 
 - Rent: due every 10 hours the renter is online, paid by hand or by an automatic draw set up
