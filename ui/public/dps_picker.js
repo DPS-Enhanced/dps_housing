@@ -66,7 +66,17 @@
     return a < 100 ? 'Starter' : a < 250 ? 'Mid' : a < 500 ? 'High' : 'Luxury';
   };
   const num = (n) => `<b>${esc(n)}</b>`;
-  const counted = (n) => (n === undefined || n === null ? '<i>Not counted</i>' : num(n));
+  const known = (n) => (n === undefined || n === null ? null : num(n));
+  // Rooms: the count a person typed in, else a guess from type and floor space: under 4, or 4 or more.
+  const FEW = ['Trailer', 'Cabin', 'Motel', 'Garage', 'Warehouse', 'Store'];
+  const rooms = (s) => {
+    if (known(s.rooms)) return known(s.rooms);
+    if (s.type === 'Mansion') return '4 or more';
+    if (FEW.includes(s.type)) return 'Under 4';
+    if (!s.dims) return null;
+    const space = s.dims.w * s.dims.d * (floors(s.dims) || 1);
+    return space >= (s.type === 'Loft' ? 300 : 150) ? '4 or more' : 'Under 4';
+  };
   function info() {
     const box = $('.dps-info');
     const s = rows[focus];
@@ -79,9 +89,9 @@
       ['Size', d && `${num(Math.round(d.w))} x ${num(Math.round(d.d))} m`],
       ['Floors', fl && num(fl)],
       ['Height', d && `${num(Math.round(d.h))} m`],
-      ['Bedrooms', counted(s.bedrooms)],
-      ['Bathrooms', counted(s.bathrooms)],
-      ['Rooms', counted(s.rooms)],
+      ['Rooms', rooms(s)],
+      ['Bedrooms', known(s.bedrooms)],
+      ['Bathrooms', known(s.bathrooms)],
       ['Furniture', s.furnished === true ? 'Furnished' : s.furnished === false ? 'Empty' : null],
       ['Front door', s.ready ? 'Set' : 'Not set'],
       ['Pack', s.pack && esc(s.pack)],
