@@ -13,10 +13,12 @@
       <div class="dps-hints">
         <div class="dps-hint"><kbd>&uarr;</kbd><kbd>&darr;</kbd><span>Move</span></div>
         <div class="dps-hint"><kbd>&larr;</kbd><kbd>&rarr;</kbd><span>Type</span></div>
+        <div class="dps-hint"><kbd>Drag</kbd><span>Look</span></div>
         <div class="dps-hint"><kbd>Enter</kbd><span>Choose</span></div>
         <div class="dps-hint"><kbd>Esc</kbd><span>Close</span></div>
       </div>
-    </div>`;
+    </div>
+    <div class="dps-look"></div>`;
   document.addEventListener('DOMContentLoaded', () => document.body.appendChild(root));
 
   const $ = (s) => root.querySelector(s);
@@ -47,7 +49,17 @@
     focus = Math.min(focus, Math.max(0, rows.length - 1));
   }
 
+  // The game shows the inside of the shell in focus. Told once the list has stopped moving.
+  let shown = null, showTimer = null;
+  function show() {
+    const s = rows[focus];
+    clearTimeout(showTimer);
+    if (!s || s.model === shown) return;
+    showTimer = setTimeout(() => { shown = s.model; post('dpsPickerFocus', { model: s.model }); }, 250);
+  }
+
   function draw() {
+    show();
     $('.eyebrow').textContent = typeAt === 0 ? 'All types' : types[typeAt - 1];
     $('h2').textContent = mode === 'make' ? 'New property' : 'Set up a shell';
     $('.dps-field b').textContent = `${rows.length}/${shells.length}`;
@@ -76,6 +88,8 @@
     post('dpsPickerPick', { model: s.model });
   }
   function close(notify = true) {
+    clearTimeout(showTimer);
+    shown = null;
     root.classList.remove('open');
     if (notify) post('dpsPickerClose');
   }
@@ -99,6 +113,23 @@
   root.addEventListener('input', (e) => { q = e.target.value.trim().toLowerCase(); focus = 0; filter(); draw(); });
   root.addEventListener('click', (e) => { const c = e.target.closest('.dps-card[data-i]'); if (c) choose(+c.dataset.i); });
   root.addEventListener('wheel', (e) => move(e.deltaY > 0 ? 1 : -1));
+
+  // Dragging on the game side looks around inside the shell.
+  let held = false, dx = 0, dy = 0, lookTimer = null;
+  root.addEventListener('mousedown', (e) => {
+    if (e.target.classList.contains('dps-look')) { held = true; e.target.classList.add('held'); e.preventDefault(); }
+  });
+  window.addEventListener('mouseup', () => {
+    held = false;
+    $('.dps-look').classList.remove('held');
+    $('input').focus();
+  });
+  window.addEventListener('mousemove', (e) => {
+    if (!held) return;
+    dx += e.movementX; dy += e.movementY;
+    if (lookTimer) return;
+    lookTimer = setTimeout(() => { post('dpsPickerLook', { dx, dy }); dx = 0; dy = 0; lookTimer = null; }, 30);
+  });
   window.addEventListener('keydown', (e) => {
     if (!root.classList.contains('open')) return;
     const k = { ArrowDown: () => move(1), ArrowUp: () => move(-1), ArrowRight: () => type(1), ArrowLeft: () => type(-1),

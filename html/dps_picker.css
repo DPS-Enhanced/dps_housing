@@ -25,7 +25,7 @@
   --font-number: Unbounded, Roboto, Arial, sans-serif;
 
   position: fixed;
-  inset: 0 auto 0 0;
+  inset: 0;
   z-index: 9999;
   display: none;
   color: var(--cream);
@@ -47,6 +47,10 @@
   animation: dps-in 0.5s var(--tide);
 }
 @keyframes dps-in { from { transform: translateX(-100%); } to { transform: none; } }
+
+/* The rest of the screen is the look inside the shell in focus. Drag on it to look around. */
+#dps-picker .dps-look { flex: 1; cursor: grab; }
+#dps-picker .dps-look.held { cursor: grabbing; }
 
 /* Title */
 #dps-picker .dps-title { display: flex; align-items: center; gap: calc(var(--u) * 14); padding-bottom: calc(var(--u) * 24); }
