@@ -1,0 +1,102 @@
+# dps_housing
+
+Houses, apartments and MLO homes for the Del Perro Sands server, made and sold in the world, at
+the front door.
+
+For Qbox servers on FiveM for GTAV Enhanced.
+
+## Credit
+
+This is our port of [ps-housing](https://github.com/Project-Sloth/ps-housing) by Project Sloth
+(Xirvin, BackSH00TER, Byte Labs Project and the Project Sloth team). Their property code is the
+base of this resource: furniture, stashes, wardrobes, keys, the doorbell, raids, garages and
+apartments. It is licensed
+[CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/), as this resource is: free,
+with credit, never sold.
+
+## What it does
+
+- **Homes in shells, apartments, and MLO homes.** Furniture, a stash, a wardrobe, keys shared
+  with other players, a doorbell, police raids, a garage. All from ps-housing.
+- **Every shell the server streams, in one list.** The shell list comes from
+  [dps_studio](https://github.com/DPS-Enhanced/dps_studio). Each shell has a name, a type
+  (Trailer, Cabin, Small house, Family house, Mansion, Apartment, Loft, Motel, Garage, Warehouse,
+  Office, Store, Illegal), a description, furnished or empty, and its size and floors, measured
+  from the model.
+- **Make a property at its front door.** Staff, or a real estate agent on duty, stand at the door
+  and pick the shell, the deal (for sale, for rent, or both), the prices, and a garage spot.
+- **The bank holds every home nobody owns,** and rents it out until someone buys it.
+- **Buy at the door.** Anyone can buy alone at the door, or buy through an agent for less.
+- **Every sale is in the record.** Listings, sales, keys, furniture and raids are written to the
+  `dps_core` record, searched in game with `/dpslogs`.
+- **The DPS look.** The shell picker is drawn from the parts of the DPS look: one tall panel,
+  detail cards, key hints. The fonts ship inside this resource.
+
+## Prices
+
+The seller, the bank or a player, always gets the price that was set.
+
+| How it is bought | The buyer pays | Where the extra goes |
+|---|---|---|
+| Alone, at the door (and online, when that is built) | The price + 40% | The bank |
+| Through a real estate agent | The price + the agent's cut | The agent: 20% of the price, at most $50,000 |
+
+A $100,000 home costs $140,000 alone, or $120,000 through an agent, who earns $20,000.
+
+## Real estate agencies
+
+Any job with `type = 'realestate'` in `qbx_core` is a real estate agency. Add a second job of that
+type and the city has two agencies. An agent must be on duty to make properties or broker a sale.
+
+## Install
+
+Needs `ox_lib`, `ox_target`, `oxmysql`, `qbx_core`, `fivem-freecam`, and
+[dps_core](https://github.com/DPS-Enhanced/dps_core) for the record. For the full shell list it
+needs [dps_studio](https://github.com/DPS-Enhanced/dps_studio).
+
+1. Import `README - INSTALL INSTRUCTIONS/QBOX/properties.sql` once.
+2. Put this folder in `resources` and start it after the resources above:
+
+```
+ensure fivem-freecam
+ensure dps_studio
+ensure dps_housing
+```
+
+3. Start the server. These tables are made by the resource itself on first start:
+   `dps_housing_shells`, `dps_housing_shell_dims`, `dps_housing_deals`.
+4. Look for this line in the console:
+
+```
+[dps_housing] 0 shells set up in game
+```
+
+The number grows as staff and agents set up shells with `/shelldoor`.
+
+## How to use it in game
+
+| Command or option | Who | What it does |
+|---|---|---|
+| `/newproperty` | Staff, or real estate on duty | Stand at the front door, facing it. Pick a shell, then the street, deal, prices, description and garage. |
+| `/shelldoor` | Staff, or real estate on duty | Set up a shell: you stand inside it, walk to the front door, face into the room and press E, then check its name, type and description. |
+| Buy Property (at the door) | Anyone | Buy alone, for the price + 40%. |
+| Broker Sale (at the door) | Real estate on duty | Pick the buyer standing at the door. They are asked, and pay the price + your cut. |
+
+In the shell picker: type to search (a name, a type, "small", "2 floors", "furnished"), up and
+down to move, left and right to change the type, Enter to choose, Esc to close.
+
+## Still to come
+
+- Rent: due every 10 hours the renter is online, paid by hand or by an automatic draw set up
+  online. Three notices, then eviction.
+- Leases: a year or more, about 25% cheaper than rent. Leaving early pays out what is left.
+- Owners renting out homes they own.
+- Agency offices, ads for players selling their homes, and for-sale signs set by agents.
+- The furniture screen and the realtor screens redrawn in the DPS look.
+
+## Change it
+
+- Prices: `MARKUP`, `CUT` and `CUT_MAX` in `server/dps_make.lua`.
+- Shell types and first descriptions: `shared/dps_shell_info.lua`.
+- The look of the picker: `ui/public/dps_picker.css`. Build the screens with `npm ci` and
+  `npm run build` in `ui`; they are written to `html`.
