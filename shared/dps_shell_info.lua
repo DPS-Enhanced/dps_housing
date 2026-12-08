@@ -17,7 +17,7 @@ local rules = {
     { 'office', 'Office' }, { 'store', 'Store' }, { 'barber', 'Store' }, { 'gunshop', 'Store' },
     { 'meth', 'Illegal' }, { 'coke', 'Illegal' }, { 'trap', 'Illegal' }, { 'weed', 'Illegal' }, { 'stash', 'Illegal' },
     { 'apa', 'Apartment' }, { 'apart', 'Apartment' }, { 'midshell', 'Apartment' }, { 'starter', 'Apartment' },
-    { 'cozy', 'Apartment' }, { 'fury_shell', 'Apartment' }, { 'rosewood', 'Apartment' },
+    { 'cozy', 'Apartment' }, { 'v16', 'Apartment' }, { 'fury_shell', 'Apartment' }, { 'rosewood', 'Apartment' },
     { 'small', 'Small house' }, { 'tier1', 'Small house' }, { 'lester', 'Small house' },
 }
 
