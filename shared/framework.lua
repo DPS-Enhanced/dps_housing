@@ -315,6 +315,13 @@ Framework.ox = {
 
     AddEntrance = function (coords, size, heading, propertyId, enter, raid, showcase, showData, _)
         local property_id = propertyId
+        -- the game log names each door option as it is picked, so a fault names the step
+        local function said(label, fn)
+            return function(...)
+                print(('[dps_housing] door of property %s: %s'):format(tostring(property_id), label))
+                return fn(...)
+            end
+        end
 
         local handler = exports.ox_target:addBoxZone({
             coords = vector3(coords.x, coords.y, coords.z),
@@ -325,7 +332,7 @@ Framework.ox = {
                 {
                     label = "Enter Property",
                     icon = "fas fa-door-open",
-                    onSelect = enter,
+                    onSelect = said("Enter Property", enter),
                     canInteract = function()
                         local property = Property.Get(property_id)
                         return property.has_access or property.owner
@@ -334,7 +341,7 @@ Framework.ox = {
                 {
                     label = "Buy Property",
                     icon = "fas fa-house-circle-check",
-                    onSelect = function() DpsBuyProperty(property_id) end,
+                    onSelect = said("Buy Property", function() DpsBuyProperty(property_id) end),
                     canInteract = function()
                         local property = Property.Get(property_id)
                         local forSale = property.propertyData.for_sale
@@ -344,7 +351,7 @@ Framework.ox = {
                 {
                     label = "Broker Sale",
                     icon = "fas fa-handshake",
-                    onSelect = function() DpsBrokerSale(property_id) end,
+                    onSelect = said("Broker Sale", function() DpsBrokerSale(property_id) end),
                     canInteract = function()
                         local property = Property.Get(property_id)
                         local forSale = property.propertyData.for_sale
@@ -355,7 +362,7 @@ Framework.ox = {
                 {
                     label = "Showcase Property",
                     icon = "fas fa-eye",
-                    onSelect = showcase,
+                    onSelect = said("Showcase Property", showcase),
                     canInteract = function()
                         -- local property = Property.Get(property_id)
                         -- if property.propertyData.owner ~= nil then return false end -- if its owned, it cannot be showcased
@@ -369,7 +376,7 @@ Framework.ox = {
                 {
                     label = "Property Info",
                     icon = "fas fa-circle-info",
-                    onSelect = showData,
+                    onSelect = said("Property Info", showData),
                     canInteract = function()
                         local job = PlayerData.job
                         local jobName = job.name
@@ -380,7 +387,7 @@ Framework.ox = {
                 {
                     label = "Ring Doorbell",
                     icon = "fas fa-bell",
-                    onSelect = enter,
+                    onSelect = said("Ring Doorbell", enter),
                     canInteract = function()
                         local property = Property.Get(property_id)
                         return not property.has_access and not property.owner
@@ -389,7 +396,7 @@ Framework.ox = {
                 {
                     label = "Raid Property",
                     icon = "fas fa-building-shield",
-                    onSelect = raid,
+                    onSelect = said("Raid Property", raid),
                     canInteract = function()
                         local job = PlayerData.job
                         local jobName = job.name

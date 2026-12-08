@@ -78,6 +78,7 @@ function Property:CreateShell()
     local coords = self:GetDoorCoords()
 
     coords = vec3(coords.x, coords.y, coords.z - 25.0)
+    print(('[dps_housing] entering property %s: building shell "%s"'):format(tostring(self.property_id), tostring(self.propertyData.shell)))
     self.shell = Shell:CreatePropertyShell(self.propertyData.shell, coords)
 
     self.shellObj = self.shell.entity
