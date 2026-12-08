@@ -31,6 +31,7 @@ local function defaults(model)
 end
 
 local dims = {}   -- model -> { w, d, h } in metres, measured from the model in game
+local facts = {}  -- model -> { rooms, bedrooms, bathrooms }: counted by a person or taken from the maker's guide
 
 local function toShell(row)
     local door = json.decode(row.door)
@@ -71,6 +72,12 @@ local function load()
     for _, row in ipairs(MySQL.query.await('SELECT * FROM dps_housing_shell_dims') or {}) do
         dims[row.model] = { w = row.w, d = row.d, h = row.h }
     end
+    MySQL.query.await([[CREATE TABLE IF NOT EXISTS dps_housing_shell_facts (
+        model VARCHAR(64) NOT NULL, rooms INT DEFAULT NULL, bedrooms INT DEFAULT NULL, bathrooms INT DEFAULT NULL,
+        source VARCHAR(64) DEFAULT NULL, PRIMARY KEY (model))]])
+    for _, row in ipairs(MySQL.query.await('SELECT * FROM dps_housing_shell_facts') or {}) do
+        facts[row.model] = { rooms = row.rooms, bedrooms = row.bedrooms, bathrooms = row.bathrooms }
+    end
     for _, row in ipairs(MySQL.query.await('SELECT * FROM dps_housing_shells') or {}) do
         local shell = toShell(row)
         dpsShells[shell.label] = shell
@@ -98,8 +105,11 @@ lib.callback.register('dps_housing:shellList', function(src)
         local d = s or defaults(m)
         local furnished = d.furnished
         if furnished == nil and s then furnished = defaults(m).furnished end
+        local f = facts[m] or {}
         out[#out + 1] = { model = m, ready = s ~= nil, label = d.label, type = d.type, description = d.description,
-            furnished = furnished, pack = packOf(m), dims = dims[m] }
+            furnished = furnished, pack = packOf(m), dims = dims[m],
+            use = ShellUse(d.type), style = ShellStyle(m),
+            rooms = f.rooms, bedrooms = f.bedrooms, bathrooms = f.bathrooms }
     end
     return out
 end)
@@ -159,6 +169,17 @@ lib.callback.register('dps_housing:saveShellDoor', function(src, model, door, in
         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE label = VALUES(label), door = VALUES(door),
         type = VALUES(type), description = VALUES(description), furnished = VALUES(furnished), updated_by = VALUES(updated_by)]],
         { model, lbl, json.encode(d), kind, desc, furnished, STASH.slots, STASH.maxweight, GetPlayerName(src) })
+    local function count(v)
+        v = tonumber(v)
+        return v and v >= 0 and v <= 50 and math.floor(v) or nil
+    end
+    local f = { rooms = count(info.rooms), bedrooms = count(info.bedrooms), bathrooms = count(info.bathrooms) }
+    if f.rooms or f.bedrooms or f.bathrooms then
+        MySQL.query.await([[INSERT INTO dps_housing_shell_facts (model, rooms, bedrooms, bathrooms, source) VALUES (?, ?, ?, ?, ?)
+            ON DUPLICATE KEY UPDATE rooms = VALUES(rooms), bedrooms = VALUES(bedrooms), bathrooms = VALUES(bathrooms), source = VALUES(source)]],
+            { model, f.rooms, f.bedrooms, f.bathrooms, GetPlayerName(src) })
+        facts[model] = f
+    end
     local row = MySQL.single.await('SELECT * FROM dps_housing_shells WHERE model = ?', { model })
     local shell = toShell(row)
     if oldLabel and oldLabel ~= shell.label then

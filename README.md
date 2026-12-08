@@ -85,6 +85,15 @@ The number grows as staff and agents set up shells with `/shelldoor`.
 In the shell picker: type to search (a name, a type, "small", "2 floors", "furnished"), up and
 down to move, left and right to change the type, Enter to choose, Esc to close.
 
+**The info card.** Beside the list, a card shows what is known about the shell in focus: use,
+type, style, tier, floor area, size, floors, height, rooms, furniture, front door, pack and model.
+Rooms is worked out from the type and floor space as "Under 4" or "4 or more". A count typed in
+`/shelldoor` (rooms, bedrooms, bathrooms) replaces the guess.
+
+**The look inside.** While the picker is open, the game shows the inside of the shell in focus:
+from its front door if the door is set, from inside the room if not. Drag the mouse on the game
+side to look around.
+
 ## Still to come
 
 - Rent: due every 10 hours the renter is online, paid by hand or by an automatic draw set up

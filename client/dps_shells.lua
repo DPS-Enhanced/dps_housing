@@ -27,9 +27,13 @@ local function askInfo(s)
         { type = 'select', label = 'Type', options = types, default = s.type, required = true },
         { type = 'textarea', label = 'Description', default = s.description, required = true, max = 300, autosize = true },
         { type = 'checkbox', label = 'Furnished', checked = s.furnished == true },
+        { type = 'number', label = 'Bedrooms', default = s.bedrooms, min = 0, max = 50 },
+        { type = 'number', label = 'Bathrooms', default = s.bathrooms, min = 0, max = 50 },
+        { type = 'number', label = 'Rooms in all', default = s.rooms, min = 0, max = 50 },
     })
     if not r then return nil end
-    return { label = r[1], type = r[2], description = r[3], furnished = r[4] == true }
+    return { label = r[1], type = r[2], description = r[3], furnished = r[4] == true,
+        bedrooms = r[5], bathrooms = r[6], rooms = r[7] }
 end
 
 local function setUp(s)
@@ -125,15 +129,112 @@ end
 local pickerDone     -- what happens with the chosen shell: set it up, or make a property with it
 local pickerClosed   -- what happens if the picker is closed with nothing chosen
 
+-- The look inside: while the picker is open, the shell in focus is built far below the player
+-- and a camera stands in it. At the front door if the shell has one, facing into the room; if
+-- not, a third of the way along the room, facing down its length. Dragging the mouse looks around.
+local view = { turn = 0 }   -- origin, shell, cam, yaw, pitch, turn (counts up, so a slow load that was overtaken gives way)
+
+local function viewClear()
+    view.turn = view.turn + 1
+    if view.cam then
+        RenderScriptCams(false, false, 0, true, false)
+        DestroyCam(view.cam, false)
+        view.cam = nil
+    end
+    if view.shell then
+        DeleteEntity(view.shell)
+        view.shell = nil
+    end
+    ClearFocus()
+end
+
+local function viewShow(s)
+    view.turn = view.turn + 1
+    local turn = view.turn
+    local hash = joaat(s.model)
+    if not view.origin or not IsModelInCdimage(hash) then return end
+
+    RequestModel(hash)
+    local giveUp = GetGameTimer() + 8000
+    while not HasModelLoaded(hash) do
+        if GetGameTimer() > giveUp or turn ~= view.turn then
+            SetModelAsNoLongerNeeded(hash)
+            return
+        end
+        Wait(0)
+    end
+    if turn ~= view.turn then return SetModelAsNoLongerNeeded(hash) end
+
+    if view.shell then DeleteEntity(view.shell) end
+    local o = view.origin
+    local shell = CreateObjectNoOffset(hash, o.x, o.y, o.z, false, false, false)
+    FreezeEntityPosition(shell, true)
+    SetEntityRotation(shell, 0.0, 0.0, 0.0, 2, true)
+    SetModelAsNoLongerNeeded(hash)
+    view.shell = shell
+
+    local at, yaw
+    local known = s.ready and Config.Shells[s.label]
+    local door = known and known.doorOffset
+    if door then
+        at = GetOffsetFromEntityInWorldCoords(shell, door.x, door.y, door.z + 0.6)
+        yaw = door.h or 0.0
+    else
+        local mn, mx = GetModelDimensions(hash)
+        local cx, cy = (mn.x + mx.x) / 2, (mn.y + mx.y) / 2
+        if mx.x - mn.x > mx.y - mn.y then
+            at = GetOffsetFromEntityInWorldCoords(shell, mn.x + (mx.x - mn.x) / 3, cy, mn.z + 1.7)
+            yaw = 270.0
+        else
+            at = GetOffsetFromEntityInWorldCoords(shell, cx, mn.y + (mx.y - mn.y) / 3, mn.z + 1.7)
+            yaw = 0.0
+        end
+    end
+    view.yaw, view.pitch = yaw, -5.0
+
+    if not view.cam then
+        view.cam = CreateCam('DEFAULT_SCRIPTED_CAMERA', true)
+        SetCamFov(view.cam, 75.0)
+    end
+    SetCamCoord(view.cam, at.x, at.y, at.z)
+    SetCamRot(view.cam, view.pitch, 0.0, view.yaw, 2)
+    SetFocusPosAndVel(at.x, at.y, at.z, 0.0, 0.0, 0.0)
+    RenderScriptCams(true, false, 0, true, false)
+end
+
+RegisterNUICallback('dpsPickerFocus', function(data, cb)
+    cb('ok')
+    for _, s in ipairs(pickerList or {}) do
+        if s.model == data.model then
+            CreateThread(function() viewShow(s) end)
+            return
+        end
+    end
+end)
+
+RegisterNUICallback('dpsPickerLook', function(data, cb)
+    cb('ok')
+    if not view.cam then return end
+    view.yaw = (view.yaw - (tonumber(data.dx) or 0) * 0.25) % 360.0
+    view.pitch = math.max(-70.0, math.min(70.0, view.pitch - (tonumber(data.dy) or 0) * 0.25))
+    SetCamRot(view.cam, view.pitch, 0.0, view.yaw, 2)
+end)
+
+AddEventHandler('onResourceStop', function(res)
+    if res == GetCurrentResourceName() then viewClear() end
+end)
+
 RegisterNUICallback('dpsPickerClose', function(_, cb)
     SetNuiFocus(false, false)
     cb('ok')
+    viewClear()
     if pickerClosed then pickerClosed() end
 end)
 
 RegisterNUICallback('dpsPickerPick', function(data, cb)
     SetNuiFocus(false, false)
     cb('ok')
+    viewClear()
     for _, s in ipairs(pickerList or {}) do
         if s.model == data.model then return pickerDone(s) end
     end
@@ -158,6 +259,8 @@ function DpsOpenPicker(list, mode, onPick, onClose)
     pickerList = list
     pickerDone = onPick
     pickerClosed = onClose
+    local c = GetEntityCoords(cache.ped)
+    view.origin = vector3(c.x, c.y, c.z - 120.0)
     SetNuiFocus(true, true)
     SendNUIMessage({ action = 'dpsShellPicker', shells = list, types = ShellTypes, mode = mode })
     CreateThread(function() measure(list) end)

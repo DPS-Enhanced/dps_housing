@@ -13,10 +13,13 @@
       <div class="dps-hints">
         <div class="dps-hint"><kbd>&uarr;</kbd><kbd>&darr;</kbd><span>Move</span></div>
         <div class="dps-hint"><kbd>&larr;</kbd><kbd>&rarr;</kbd><span>Type</span></div>
+        <div class="dps-hint"><kbd>Drag</kbd><span>Look</span></div>
         <div class="dps-hint"><kbd>Enter</kbd><span>Choose</span></div>
         <div class="dps-hint"><kbd>Esc</kbd><span>Close</span></div>
       </div>
-    </div>`;
+    </div>
+    <div class="dps-look"></div>
+    <section class="dps-box dps-info"></section>`;
   document.addEventListener('DOMContentLoaded', () => document.body.appendChild(root));
 
   const $ = (s) => root.querySelector(s);
@@ -47,7 +50,65 @@
     focus = Math.min(focus, Math.max(0, rows.length - 1));
   }
 
+  // The game shows the inside of the shell in focus. Told once the list has stopped moving.
+  let shown = null, showTimer = null;
+  function show() {
+    const s = rows[focus];
+    clearTimeout(showTimer);
+    if (!s || s.model === shown) return;
+    showTimer = setTimeout(() => { shown = s.model; post('dpsPickerFocus', { model: s.model }); }, 250);
+  }
+
+  // The info card: everything known about the shell in focus, beside the list.
+  const tier = (s) => {
+    if (!s.dims || (s.use && s.use !== 'Home')) return null;
+    const a = s.dims.w * s.dims.d;
+    return a < 100 ? 'Starter' : a < 250 ? 'Mid' : a < 500 ? 'High' : 'Luxury';
+  };
+  const num = (n) => `<b>${esc(n)}</b>`;
+  const known = (n) => (n === undefined || n === null ? null : num(n));
+  // Rooms: the count a person typed in, else a guess from type and floor space: under 4, or 4 or more.
+  const FEW = ['Trailer', 'Cabin', 'Motel', 'Garage', 'Warehouse', 'Store'];
+  const rooms = (s) => {
+    if (known(s.rooms)) return known(s.rooms);
+    if (s.type === 'Mansion') return '4 or more';
+    if (FEW.includes(s.type)) return 'Under 4';
+    if (!s.dims) return null;
+    const space = s.dims.w * s.dims.d * (floors(s.dims) || 1);
+    return space >= (s.type === 'Loft' ? 300 : 150) ? '4 or more' : 'Under 4';
+  };
+  function info() {
+    const box = $('.dps-info');
+    const s = rows[focus];
+    if (!s) { box.style.display = 'none'; return; }
+    const d = s.dims, fl = floors(d);
+    const facts = [
+      ['Style', s.style && esc(s.style)],
+      ['Tier', tier(s) && esc(tier(s))],
+      ['Floor area', d && `${num(Math.round(d.w * d.d))} m²`],
+      ['Size', d && `${num(Math.round(d.w))} x ${num(Math.round(d.d))} m`],
+      ['Floors', fl && num(fl)],
+      ['Height', d && `${num(Math.round(d.h))} m`],
+      ['Rooms', rooms(s)],
+      ['Bedrooms', known(s.bedrooms)],
+      ['Bathrooms', known(s.bathrooms)],
+      ['Furniture', s.furnished === true ? 'Furnished' : s.furnished === false ? 'Empty' : null],
+      ['Front door', s.ready ? 'Set' : 'Not set'],
+      ['Pack', s.pack && esc(s.pack)],
+      ['Model', esc(s.model)],
+    ].filter((f) => f[1]);
+    box.style.display = '';
+    box.innerHTML = `
+      <header class="dps-title"><span class="mark"></span><div>
+        <p class="eyebrow">${esc([s.use, s.type].filter(Boolean).join(' · '))}</p><h2>${esc(s.label.replace(/^[^:]+:\s*/, ''))}</h2>
+      </div></header>
+      <dl>${facts.map((f) => `<div><dt>${f[0]}</dt><dd>${f[1]}</dd></div>`).join('')}</dl>
+      ${s.description ? `<p class="says">${esc(s.description)}</p>` : ''}`;
+  }
+
   function draw() {
+    show();
+    info();
     $('.eyebrow').textContent = typeAt === 0 ? 'All types' : types[typeAt - 1];
     $('h2').textContent = mode === 'make' ? 'New property' : 'Set up a shell';
     $('.dps-field b').textContent = `${rows.length}/${shells.length}`;
@@ -76,6 +137,8 @@
     post('dpsPickerPick', { model: s.model });
   }
   function close(notify = true) {
+    clearTimeout(showTimer);
+    shown = null;
     root.classList.remove('open');
     if (notify) post('dpsPickerClose');
   }
@@ -99,6 +162,23 @@
   root.addEventListener('input', (e) => { q = e.target.value.trim().toLowerCase(); focus = 0; filter(); draw(); });
   root.addEventListener('click', (e) => { const c = e.target.closest('.dps-card[data-i]'); if (c) choose(+c.dataset.i); });
   root.addEventListener('wheel', (e) => move(e.deltaY > 0 ? 1 : -1));
+
+  // Dragging on the game side looks around inside the shell.
+  let held = false, dx = 0, dy = 0, lookTimer = null;
+  root.addEventListener('mousedown', (e) => {
+    if (e.target.classList.contains('dps-look')) { held = true; e.target.classList.add('held'); e.preventDefault(); }
+  });
+  window.addEventListener('mouseup', () => {
+    held = false;
+    $('.dps-look').classList.remove('held');
+    $('input').focus();
+  });
+  window.addEventListener('mousemove', (e) => {
+    if (!held) return;
+    dx += e.movementX; dy += e.movementY;
+    if (lookTimer) return;
+    lookTimer = setTimeout(() => { post('dpsPickerLook', { dx, dy }); dx = 0; dy = 0; lookTimer = null; }, 30);
+  });
   window.addEventListener('keydown', (e) => {
     if (!root.classList.contains('open')) return;
     const k = { ArrowDown: () => move(1), ArrowUp: () => move(-1), ArrowRight: () => type(1), ArrowLeft: () => type(-1),
