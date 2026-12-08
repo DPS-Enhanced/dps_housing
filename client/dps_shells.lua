@@ -51,6 +51,7 @@ local function setUp(s)
     DoScreenFadeOut(250)
     while not IsScreenFadedOut() do Wait(0) end
     lib.requestModel(joaat(model))
+    print(('[dps_housing] building shell %s (set-up)'):format(model))
     local shell = CreateObjectNoOffset(joaat(model), origin.x, origin.y, origin.z, false, false, false)
     FreezeEntityPosition(shell, true)
     SetEntityRotation(shell, 0.0, 0.0, 0.0, 2, true)
@@ -154,6 +155,7 @@ local function viewShow(s)
     local hash = joaat(s.model)
     if not view.origin or not IsModelInCdimage(hash) then return end
 
+    print(('[dps_housing] loading shell %s (look inside)'):format(s.model))
     RequestModel(hash)
     local giveUp = GetGameTimer() + 8000
     while not HasModelLoaded(hash) do
@@ -167,6 +169,7 @@ local function viewShow(s)
 
     if view.shell then DeleteEntity(view.shell) end
     local o = view.origin
+    print(('[dps_housing] building shell %s (look inside)'):format(s.model))
     local shell = CreateObjectNoOffset(hash, o.x, o.y, o.z, false, false, false)
     FreezeEntityPosition(shell, true)
     SetEntityRotation(shell, 0.0, 0.0, 0.0, 2, true)
