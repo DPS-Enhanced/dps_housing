@@ -57,6 +57,7 @@ local function setUp(s)
     SetEntityRotation(shell, 0.0, 0.0, 0.0, 2, true)
     SetModelAsNoLongerNeeded(joaat(model))
     SetEntityCoordsNoOffset(ped, origin.x, origin.y, origin.z + 1.0, false, false, true)
+    TriggerEvent('qb-weathersync:client:DisableSync')   -- a shell is a prop: no rain inside (dps_core)
     Wait(500)
     DoScreenFadeIn(250)
 
@@ -79,6 +80,7 @@ local function setUp(s)
     DoScreenFadeOut(250)
     while not IsScreenFadedOut() do Wait(0) end
     DeleteEntity(shell)
+    TriggerEvent('qb-weathersync:client:EnableSync')
     SetEntityCoordsNoOffset(ped, back.x, back.y, back.z, false, false, true)
     SetEntityHeading(ped, backH)
     Wait(250)
@@ -141,6 +143,7 @@ local function viewClear()
         RenderScriptCams(false, false, 0, true, false)
         DestroyCam(view.cam, false)
         view.cam = nil
+        TriggerEvent('qb-weathersync:client:EnableSync')
     end
     if view.shell then
         DeleteEntity(view.shell)
@@ -197,6 +200,7 @@ local function viewShow(s)
 
     if not view.cam then
         view.cam = CreateCam('DEFAULT_SCRIPTED_CAMERA', true)
+        TriggerEvent('qb-weathersync:client:DisableSync')
         SetCamFov(view.cam, 75.0)
     end
     SetCamCoord(view.cam, at.x, at.y, at.z)
