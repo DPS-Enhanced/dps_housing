@@ -54,6 +54,14 @@ local function byModel(model)
     for l, s in pairs(dpsShells) do if s.model == model then return l, s end end
 end
 
+---A shell that ships set up in shared/config.lua (the K4MB1 starter shells), found by its model.
+local function builtIn(model)
+    local hash = joaat(model)
+    for l, s in pairs(Config.Shells) do
+        if s.hash == hash and not dpsShells[l] then return l, s end
+    end
+end
+
 local function load()
     MySQL.query.await([[CREATE TABLE IF NOT EXISTS dps_housing_shells (
         model VARCHAR(64) NOT NULL,
@@ -102,9 +110,14 @@ lib.callback.register('dps_housing:shellList', function(src)
     local out = {}
     for _, m in ipairs(models) do
         local _, s = byModel(m)
-        local d = s or defaults(m)
+        local first = defaults(m)
+        if not s then
+            local l, b = builtIn(m)
+            if b then s = { label = l, type = first.type, description = first.description } end
+        end
+        local d = s or first
         local furnished = d.furnished
-        if furnished == nil and s then furnished = defaults(m).furnished end
+        if furnished == nil and s then furnished = first.furnished end
         local f = facts[m] or {}
         out[#out + 1] = { model = m, ready = s ~= nil, label = d.label, type = d.type, description = d.description,
             furnished = furnished, pack = packOf(m), dims = dims[m],

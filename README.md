@@ -94,6 +94,9 @@ Rooms is worked out from the type and floor space as "Under 4" or "4 or more". A
 from its front door if the door is set, from inside the room if not. Drag the mouse on the game
 side to look around.
 
+**The starter shells.** The 16 K4MB1 starter shells that ship inside this resource show in the
+picker as ready: their front doors come from `shared/config.lua`.
+
 ## Still to come
 
 - Rent: due every 10 hours the renter is online, paid by hand or by an automatic draw set up
