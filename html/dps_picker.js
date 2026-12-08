@@ -18,7 +18,8 @@
         <div class="dps-hint"><kbd>Esc</kbd><span>Close</span></div>
       </div>
     </div>
-    <div class="dps-look"></div>`;
+    <div class="dps-look"></div>
+    <section class="dps-box dps-info"></section>`;
   document.addEventListener('DOMContentLoaded', () => document.body.appendChild(root));
 
   const $ = (s) => root.querySelector(s);
@@ -58,8 +59,46 @@
     showTimer = setTimeout(() => { shown = s.model; post('dpsPickerFocus', { model: s.model }); }, 250);
   }
 
+  // The info card: everything known about the shell in focus, beside the list.
+  const tier = (s) => {
+    if (!s.dims || (s.use && s.use !== 'Home')) return null;
+    const a = s.dims.w * s.dims.d;
+    return a < 100 ? 'Starter' : a < 250 ? 'Mid' : a < 500 ? 'High' : 'Luxury';
+  };
+  const num = (n) => `<b>${esc(n)}</b>`;
+  const counted = (n) => (n === undefined || n === null ? '<i>Not counted</i>' : num(n));
+  function info() {
+    const box = $('.dps-info');
+    const s = rows[focus];
+    if (!s) { box.style.display = 'none'; return; }
+    const d = s.dims, fl = floors(d);
+    const facts = [
+      ['Style', s.style && esc(s.style)],
+      ['Tier', tier(s) && esc(tier(s))],
+      ['Floor area', d && `${num(Math.round(d.w * d.d))} m²`],
+      ['Size', d && `${num(Math.round(d.w))} x ${num(Math.round(d.d))} m`],
+      ['Floors', fl && num(fl)],
+      ['Height', d && `${num(Math.round(d.h))} m`],
+      ['Bedrooms', counted(s.bedrooms)],
+      ['Bathrooms', counted(s.bathrooms)],
+      ['Rooms', counted(s.rooms)],
+      ['Furniture', s.furnished === true ? 'Furnished' : s.furnished === false ? 'Empty' : null],
+      ['Front door', s.ready ? 'Set' : 'Not set'],
+      ['Pack', s.pack && esc(s.pack)],
+      ['Model', esc(s.model)],
+    ].filter((f) => f[1]);
+    box.style.display = '';
+    box.innerHTML = `
+      <header class="dps-title"><span class="mark"></span><div>
+        <p class="eyebrow">${esc([s.use, s.type].filter(Boolean).join(' · '))}</p><h2>${esc(s.label.replace(/^[^:]+:\s*/, ''))}</h2>
+      </div></header>
+      <dl>${facts.map((f) => `<div><dt>${f[0]}</dt><dd>${f[1]}</dd></div>`).join('')}</dl>
+      ${s.description ? `<p class="says">${esc(s.description)}</p>` : ''}`;
+  }
+
   function draw() {
     show();
+    info();
     $('.eyebrow').textContent = typeAt === 0 ? 'All types' : types[typeAt - 1];
     $('h2').textContent = mode === 'make' ? 'New property' : 'Set up a shell';
     $('.dps-field b').textContent = `${rows.length}/${shells.length}`;

@@ -52,6 +52,30 @@
 #dps-picker .dps-look { flex: 1; cursor: grab; }
 #dps-picker .dps-look.held { cursor: grabbing; }
 
+/* The info card: a box beside the list with everything known about the shell in focus. */
+#dps-picker .dps-info {
+  position: absolute;
+  left: calc(var(--u) * 492);
+  top: calc(var(--u) * 196);
+  width: calc(var(--u) * 340);
+  padding: calc(var(--u) * 20) calc(var(--u) * 20) calc(var(--u) * 18);
+  border-radius: calc(var(--u) * 11);
+  background: rgba(8, 16, 28, 0.74);
+  box-shadow: var(--edge-line);
+  filter: drop-shadow(0 calc(var(--u) * 2) calc(var(--u) * 8) rgba(0, 0, 0, 0.35));
+  pointer-events: none;
+}
+#dps-picker .dps-info .dps-title { padding-bottom: calc(var(--u) * 16); }
+#dps-picker .dps-info .dps-title .mark { height: calc(var(--u) * 44); }
+#dps-picker .dps-info .dps-title .eyebrow { font-size: calc(var(--u) * 15); }
+#dps-picker .dps-info .dps-title h2 { font-size: calc(var(--u) * 26); }
+#dps-picker .dps-info dl > div { display: flex; justify-content: space-between; align-items: baseline; gap: calc(var(--u) * 14); padding: calc(var(--u) * 4) 0; }
+#dps-picker .dps-info dt { font: italic 600 calc(var(--u) * 15) var(--font-label); letter-spacing: 0.08em; text-transform: uppercase; color: var(--cream-dim); }
+#dps-picker .dps-info dd { font: 500 calc(var(--u) * 15) var(--font-body); text-align: right; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#dps-picker .dps-info dd b { font: 800 calc(var(--u) * 13) var(--font-number); }
+#dps-picker .dps-info dd i { font-style: normal; color: var(--cream-dim); }
+#dps-picker .dps-info .says { margin-top: calc(var(--u) * 12); font: 500 calc(var(--u) * 14) / 1.5 var(--font-body); color: var(--cream-dim); }
+
 /* Title */
 #dps-picker .dps-title { display: flex; align-items: center; gap: calc(var(--u) * 14); padding-bottom: calc(var(--u) * 24); }
 #dps-picker .dps-title .mark { flex: none; width: calc(var(--u) * 8); height: calc(var(--u) * 54); border-radius: calc(var(--u) * 3); background: linear-gradient(180deg, var(--fill-from), var(--edge)); }

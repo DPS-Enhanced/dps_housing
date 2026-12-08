@@ -27,9 +27,13 @@ local function askInfo(s)
         { type = 'select', label = 'Type', options = types, default = s.type, required = true },
         { type = 'textarea', label = 'Description', default = s.description, required = true, max = 300, autosize = true },
         { type = 'checkbox', label = 'Furnished', checked = s.furnished == true },
+        { type = 'number', label = 'Bedrooms', default = s.bedrooms, min = 0, max = 50 },
+        { type = 'number', label = 'Bathrooms', default = s.bathrooms, min = 0, max = 50 },
+        { type = 'number', label = 'Rooms in all', default = s.rooms, min = 0, max = 50 },
     })
     if not r then return nil end
-    return { label = r[1], type = r[2], description = r[3], furnished = r[4] == true }
+    return { label = r[1], type = r[2], description = r[3], furnished = r[4] == true,
+        bedrooms = r[5], bathrooms = r[6], rooms = r[7] }
 end
 
 local function setUp(s)

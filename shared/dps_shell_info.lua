@@ -42,3 +42,37 @@ function ShellInfo(model, pack)
     if pack then text = text .. '. ' .. pack .. '.' end
     return kind, text, furnished
 end
+
+-- The four levels a shell is filed under: use, type, style, tier.
+-- Use comes from the type. Style is read from the model name. Tier comes from the floor
+-- area, so it is worked out where the measured size is known (the picker).
+
+local uses = {
+    ['Trailer'] = 'Home', ['Cabin'] = 'Home', ['Small house'] = 'Home', ['Family house'] = 'Home',
+    ['Mansion'] = 'Home', ['Apartment'] = 'Home', ['Loft'] = 'Home', ['Motel'] = 'Home',
+    ['Garage'] = 'Storage', ['Warehouse'] = 'Storage',
+    ['Office'] = 'Business', ['Store'] = 'Business',
+    ['Illegal'] = 'Illegal',
+}
+
+function ShellUse(kind)
+    return uses[kind] or 'Home'
+end
+
+local styles = {
+    { 'vwmansion', 'Vinewood' }, { 'vwhouse', 'Vinewood' }, { 'richman', 'Vinewood' }, { 'michael', 'Vinewood' },
+    { 'highend', 'High end' }, { 'penthouse', 'High end' }, { 'manor', 'Manor' },
+    { 'modern', 'Modern' }, { 'classic', 'Classic' }, { 'ranch', 'Ranch' },
+    { 'wooden', 'Rustic' }, { 'cabin', 'Rustic' }, { 'trevor', 'Run down' }, { 'lester', 'Run down' },
+    { 'caravan', 'Mobile home' }, { 'trailer', 'Mobile home' },
+    { 'box_', 'Bare' }, { 'story_empty', 'Bare' },
+    { 'jap', 'Japanese' }, { 'loft', 'Open plan' }, { 'v16', 'City' }, { 'apa', 'City' },
+}
+
+---@return string? style, nil when the name does not say
+function ShellStyle(model)
+    local m = model:lower()
+    for _, r in ipairs(styles) do
+        if m:find(r[1], 1, true) then return r[2] end
+    end
+end
