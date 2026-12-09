@@ -116,6 +116,8 @@
   function homeActions(h) {
     const a = [];
     if (h.door) a.push({ label: 'Set waypoint', line: 'Mark the front door on your map', run: () => { post('housingWaypoint', h.door); close(); } });
+    // a home someone owns is theirs: only staff change it (the server checks the same)
+    if (h.owned && !me.staff) return a;
     if (me.can.sale && !h.owned) a.push(h.forSale
       ? { label: 'Take off sale', line: 'Nobody can buy it', run: () => act(h.id, 'forsale', false) }
       : { label: 'Put up for sale', line: `Listed at ${money(h.price)}`, run: () => act(h.id, 'forsale', true) });

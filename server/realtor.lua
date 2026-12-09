@@ -303,6 +303,8 @@ lib.callback.register('dps_housing:screen:act', function(src, id, what, value)
     local property = Property.Get(tostring(id))
     if not property then return false, 'that home is gone' end
     local pd = property.propertyData
+    -- a home someone owns is theirs: an agent changes only homes the bank holds
+    if pd.owner and not me.staff then return false, 'someone owns this home: staff only' end
     local data = { realtorSrc = src }
 
     if what == 'forsale' then
@@ -342,7 +344,6 @@ lib.callback.register('dps_housing:screen:act', function(src, id, what, value)
             property:UpdateGarage(data)
         end
     elseif what == 'delete' then
-        if pd.owner and not me.staff then return false, 'someone owns this home: staff only' end
         if next(property.playersInside) then return false, 'someone is inside' end
         property:DeleteProperty(data)
         Deals[tostring(id)] = nil
