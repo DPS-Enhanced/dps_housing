@@ -667,6 +667,29 @@ RegisterNetEvent('ps-housing:server:raidProperty', function(property_id)
     local hasStormRam = (Config.Inventory == "ox" and exports.ox_inventory:Search(src, "count", raidItem) > 0) or Player.Functions.GetItemByName(raidItem)
 
     local isAllowedToRaid = PoliceJobs[jobName] and onDuty and gradeAllowed
+
+    -- A raid needs an active MDT warrant on the owner or a key holder of the home.
+    local warrantRef
+    if isAllowedToRaid and Config.RaidNeedsWarrant and GetResourceState('sd-phone') == 'started' then
+        local who = {}
+        if property.propertyData.owner then who[#who + 1] = property.propertyData.owner end
+        for _, cid in ipairs(property.propertyData.has_access or {}) do who[#who + 1] = cid end
+
+        if #who > 0 then
+            local marks = ('?,'):rep(#who):sub(1, -2)
+            who[#who + 1] = os.time()
+            warrantRef = MySQL.scalar.await(
+                ('SELECT ref FROM phone_mdt_warrants WHERE citizenid IN (%s) AND expiry > ? ORDER BY issued_at DESC LIMIT 1'):format(marks),
+                who)
+        end
+
+        if not warrantRef then
+            print(('[dps_housing] property %s: raid refused, no active warrant (officer %s)'):format(tostring(property_id), tostring(PlayerData.citizenid)))
+            Framework[Config.Notify].Notify(src, "No active warrant on this home's owner or key holders.", "error")
+            return
+        end
+    end
+
     if isAllowedToRaid then
         if hasStormRam then
             if not property.raiding then
@@ -675,7 +698,8 @@ RegisterNetEvent('ps-housing:server:raidProperty', function(property_id)
                     property:StartRaid(src)
                     property:PlayerEnter(src)
                     Framework.ox.SendLog(('raided property %s (%s)'):format(property_id, property.propertyData.street or property.propertyData.apartment or '?'),
-                        'house.raid', src, { property_id = property_id, job = jobName })
+                        'house.raid', src, { property_id = property_id, job = jobName, warrant = warrantRef })
+                    print(('[dps_housing] property %s: raided by %s on warrant %s'):format(tostring(property_id), tostring(PlayerData.citizenid), tostring(warrantRef)))
                     Framework[Config.Notify].Notify(src, "Raid started", "success")
 
                     if Config.ConsumeRaidItem then

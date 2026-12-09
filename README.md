@@ -108,6 +108,11 @@ comes in only when someone inside lets them in. Nobody home: "No one answers."
 **Slipping in.** When a guest is let in, the door stays open for `Config.DoorHeldOpen` seconds
 (6). Anyone standing at the door in that time gets "Slip In". The people inside are not told.
 
+**Raids need a warrant.** With `Config.RaidNeedsWarrant` on and the sd-phone MDT running, police
+can raid a home only when the MDT holds an active warrant on its owner or one of its key
+holders. The raid is logged with the warrant number. A home nobody owns cannot be raided.
+Without the MDT, raids work as before: job, duty, rank and the ram item.
+
 ## Still to come
 
 - Rent: due every 10 hours the renter is online, paid by hand or by an automatic draw set up

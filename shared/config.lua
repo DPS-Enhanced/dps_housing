@@ -41,6 +41,8 @@ Config.DoorHeldOpen = 6
 
 Config.MinGradeToRaid = 3  -- Minimum grade to raid a property
 
+Config.RaidNeedsWarrant = true
+
 Config.RaidTimer = 5  -- 5 minutes
 
 Config.RaidItem = "police_stormram"  -- The item required to raid a property
