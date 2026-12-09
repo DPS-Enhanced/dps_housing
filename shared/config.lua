@@ -37,7 +37,13 @@ Config.PoliceJobNames = {  -- add multiple police jobs that are allowed to raid 
     -- "police3",
 }
 
+Config.DoorHeldOpen = 6
+
+Config.DoorCameraItem = 'home_camera'
+
 Config.MinGradeToRaid = 3  -- Minimum grade to raid a property
+
+Config.RaidNeedsWarrant = true
 
 Config.RaidTimer = 5  -- 5 minutes
 

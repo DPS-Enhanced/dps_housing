@@ -101,6 +101,29 @@ picker as ready: their front doors come from `shared/config.lua`.
 garage of its own there, named `House <id>`. At the garage spot the owner and key holders press
 E on foot to open it, or E in a car to park it. No staff step.
 
+**Who gets in.** The owner and key holders walk in. A home that is for sale with no owner is
+open to anyone: "View Property" at the door. At any other home a visitor rings the doorbell and
+comes in only when someone inside lets them in. Nobody home: "No one answers."
+
+**Slipping in.** When a guest is let in, the door stays open for `Config.DoorHeldOpen` seconds
+(6). Anyone standing at the door in that time gets "Slip In". The people inside are not told.
+
+**Raids need a warrant.** With `Config.RaidNeedsWarrant` on and the sd-phone MDT running, police
+can raid a home only when the MDT holds an active warrant on its owner or one of its key
+holders. The raid is logged with the warrant number. A home nobody owns cannot be raided.
+Without the MDT, raids work as before: job, duty, rank and the ram item.
+
+**Door cameras.** The owner carries a `home_camera` item (`Config.DoorCameraItem`) to the front
+door and picks "Fit Door Camera". The owner and key holders then get the home in the Home
+Cameras app on the sd-phone: "Watch" opens the live view from the door, mouse to look around,
+Backspace to close. The app marks a home when someone is ringing. The item needs adding to
+your inventory's item list and to a shop:
+
+```lua
+['home_camera'] = { label = 'Home Camera', weight = 500, stack = true, close = true,
+    description = 'A door camera. Fit it at the front door of a home you own.' },
+```
+
 ## Still to come
 
 - Rent: due every 10 hours the renter is online, paid by hand or by an automatic draw set up

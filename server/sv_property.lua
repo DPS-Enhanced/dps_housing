@@ -590,17 +590,31 @@ RegisterNetEvent('ps-housing:server:enterProperty', function (property_id, spawn
         end
         Debug("Player entered property")
         return
-    else
-        property:PlayerEnter(src)
     end
 
-    if not isanmlo then
-        local ringDoorbellConfirmation = lib.callback.await('ps-housing:cb:ringDoorbell', src)
-        if ringDoorbellConfirmation == "confirm" then
-            property:AddToDoorbellPoolTemp(src)
-            Debug("Ringing doorbell")
-            return
-        end
+    if isanmlo then
+        property:PlayerEnter(src)
+        return
+    end
+
+    -- A home that is for sale and has no owner is open to view.
+    local forSale = property.propertyData.for_sale
+    if not property.propertyData.owner and (forSale == true or forSale == 1) then
+        print(('[dps_housing] property %s: %s walks in to view it (for sale)'):format(tostring(property_id), tostring(citizenid)))
+        property:PlayerEnter(src)
+        return
+    end
+
+    -- Anyone else rings, and comes in only when someone inside lets them in.
+    if not next(property.playersInside) then
+        Framework[Config.Notify].Notify(src, "No one answers.", "error")
+        return
+    end
+
+    local ringDoorbellConfirmation = lib.callback.await('ps-housing:cb:ringDoorbell', src)
+    if ringDoorbellConfirmation == "confirm" then
+        print(('[dps_housing] property %s: %s rings the doorbell'):format(tostring(property_id), tostring(citizenid)))
+        property:AddToDoorbellPoolTemp(src)
     end
 end)
 
@@ -653,6 +667,29 @@ RegisterNetEvent('ps-housing:server:raidProperty', function(property_id)
     local hasStormRam = (Config.Inventory == "ox" and exports.ox_inventory:Search(src, "count", raidItem) > 0) or Player.Functions.GetItemByName(raidItem)
 
     local isAllowedToRaid = PoliceJobs[jobName] and onDuty and gradeAllowed
+
+    -- A raid needs an active MDT warrant on the owner or a key holder of the home.
+    local warrantRef
+    if isAllowedToRaid and Config.RaidNeedsWarrant and GetResourceState('sd-phone') == 'started' then
+        local who = {}
+        if property.propertyData.owner then who[#who + 1] = property.propertyData.owner end
+        for _, cid in ipairs(property.propertyData.has_access or {}) do who[#who + 1] = cid end
+
+        if #who > 0 then
+            local marks = ('?,'):rep(#who):sub(1, -2)
+            who[#who + 1] = os.time()
+            warrantRef = MySQL.scalar.await(
+                ('SELECT ref FROM phone_mdt_warrants WHERE citizenid IN (%s) AND expiry > ? ORDER BY issued_at DESC LIMIT 1'):format(marks),
+                who)
+        end
+
+        if not warrantRef then
+            print(('[dps_housing] property %s: raid refused, no active warrant (officer %s)'):format(tostring(property_id), tostring(PlayerData.citizenid)))
+            Framework[Config.Notify].Notify(src, "No active warrant on this home's owner or key holders.", "error")
+            return
+        end
+    end
+
     if isAllowedToRaid then
         if hasStormRam then
             if not property.raiding then
@@ -661,7 +698,8 @@ RegisterNetEvent('ps-housing:server:raidProperty', function(property_id)
                     property:StartRaid(src)
                     property:PlayerEnter(src)
                     Framework.ox.SendLog(('raided property %s (%s)'):format(property_id, property.propertyData.street or property.propertyData.apartment or '?'),
-                        'house.raid', src, { property_id = property_id, job = jobName })
+                        'house.raid', src, { property_id = property_id, job = jobName, warrant = warrantRef })
+                    print(('[dps_housing] property %s: raided by %s on warrant %s'):format(tostring(property_id), tostring(PlayerData.citizenid), tostring(warrantRef)))
                     Framework[Config.Notify].Notify(src, "Raid started", "success")
 
                     if Config.ConsumeRaidItem then
@@ -761,9 +799,35 @@ RegisterNetEvent("ps-housing:server:doorbellAnswer", function (data)
     if not property then return end
     
     if not property.playersInside[tostring(src)] then return end
+    if not property.playersDoorbell[tostring(targetSrc)] then return end
+    print(('[dps_housing] property %s: %s lets in %s'):format(tostring(data.property_id), tostring(src), tostring(targetSrc)))
     property:RemoveFromDoorbellPool(targetSrc)
-    
+
     property:PlayerEnter(targetSrc)
+
+    -- The door stays open for a moment: anyone standing at it can slip in behind the guest.
+    local key = ('dps_housing:doorOpen:%s'):format(tostring(data.property_id))
+    property.doorOpenTurn = (property.doorOpenTurn or 0) + 1
+    local turn = property.doorOpenTurn
+    GlobalState[key] = true
+    SetTimeout((Config.DoorHeldOpen or 6) * 1000, function()
+        if property.doorOpenTurn == turn then GlobalState[key] = false end
+    end)
+end)
+
+RegisterNetEvent('dps_housing:server:slipIn', function(property_id)
+    local src = source
+    local property = Property.Get(property_id)
+    if not property then return end
+    if not GlobalState[('dps_housing:doorOpen:%s'):format(tostring(property_id))] then return end
+
+    local door = property.propertyData.door_data
+    if not door or not door.x then return end
+    local at = GetEntityCoords(GetPlayerPed(src))
+    if #(at - vector3(door.x, door.y, door.z)) > 5.0 then return end
+
+    print(('[dps_housing] property %s: %s slips in behind a guest'):format(tostring(property_id), tostring(GetCitizenid(src))))
+    property:PlayerEnter(src)
 end)
 
 --@@ NEED TO REDO THIS DOG SHIT

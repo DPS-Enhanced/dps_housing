@@ -385,11 +385,42 @@ Framework.ox = {
                     end,
                 },
                 {
+                    label = "View Property",
+                    icon = "fas fa-eye",
+                    onSelect = said("View Property", enter),
+                    canInteract = function()
+                        local property = Property.Get(property_id)
+                        local forSale = property.propertyData.for_sale
+                        return (forSale == true or forSale == 1) and not property.propertyData.owner
+                    end,
+                },
+                {
+                    label = "Fit Door Camera",
+                    icon = "fas fa-video",
+                    onSelect = said("Fit Door Camera", function() TriggerServerEvent('dps_housing:cameras:fit', property_id) end),
+                    canInteract = function()
+                        local property = Property.Get(property_id)
+                        return property.owner == true and exports.ox_inventory:Search('count', Config.DoorCameraItem) > 0
+                    end,
+                },
+                {
+                    label = "Slip In",
+                    icon = "fas fa-person-walking-arrow-right",
+                    onSelect = said("Slip In", function() TriggerServerEvent('dps_housing:server:slipIn', property_id) end),
+                    canInteract = function()
+                        local property = Property.Get(property_id)
+                        if property.has_access or property.owner then return false end
+                        return GlobalState[('dps_housing:doorOpen:%s'):format(tostring(property_id))] == true
+                    end,
+                },
+                {
                     label = "Ring Doorbell",
                     icon = "fas fa-bell",
                     onSelect = said("Ring Doorbell", enter),
                     canInteract = function()
                         local property = Property.Get(property_id)
+                        local forSale = property.propertyData.for_sale
+                        if (forSale == true or forSale == 1) and not property.propertyData.owner then return false end
                         return not property.has_access and not property.owner
                     end,
                 },
