@@ -33,6 +33,23 @@ with credit, never sold.
   shells. It is drawn from the parts of the DPS look: one tall panel, detail cards, a form, key
   hints. The fonts ship inside this resource.
 
+## What it looks like
+
+Preview pictures: the real screen drawn in a browser with sample data, on a plain background.
+In game the world shows behind it.
+
+| The parts | One home, for an agent |
+|---|---|
+| ![The parts of the housing screen](docs/housing-parts.png) | ![One home open with its actions and facts](docs/housing-all.png) |
+
+| The shell list | The form for a new home |
+|---|---|
+| ![The shell list with the info card](docs/housing-shells.png) | ![The form for a new home](docs/housing-form.png) |
+
+| Keys |
+|---|
+| ![The keys of a home](docs/housing-keys.png) |
+
 ## Prices
 
 The seller, the bank or a player, always gets the price that was set.
