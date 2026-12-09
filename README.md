@@ -78,8 +78,9 @@ The number grows as staff and agents set up shells under Shell doors on the hous
 
 | Command or option | Who | What it does |
 |---|---|---|
-| `/housing` | Anyone | The housing screen. Everyone sees the homes for sale and their own, and can set a waypoint to one. |
-| `/housing`, Homes | Staff, or real estate on duty | Every home. Open one to put it up for sale or take it off, change its price, description or shell, move its front door, add or remove its garage, or delete it. |
+| `/housing` | Anyone | The housing screen. Everyone gets My places and For sale, and can set a waypoint to a home. |
+| `/housing`, My places | Anyone | The homes you own or hold a key to. Open one for its keys (owner: give a key to someone standing near you, or take one back), its furniture (when you stand inside) and its door camera. |
+| `/housing`, All properties | Staff, or real estate on duty | Every home. Open one to put it up for sale or take it off, change its price, description or shell, move its front door, add or remove its garage, or delete it. |
 | `/housing`, New home | Staff, or real estate on duty | Stand at the front door, facing it. Pick a shell, then the street, deal, prices, description and garage. |
 | `/housing`, Shell doors | Staff, or real estate on duty | Set up a shell: you stand inside it, walk to the front door, face into the room and press E, then check its name, type and description. |
 | Buy Property (at the door) | Anyone | Buy alone, for the price + 40%. |
@@ -139,7 +140,7 @@ your inventory's item list and to a shop:
 - Leases: a year or more, about 25% cheaper than rent. Leaving early pays out what is left.
 - Owners renting out homes they own.
 - Agency offices, ads for players selling their homes, and for-sale signs set by agents.
-- On the housing screen: My home (keys, furniture, camera), homes inside a building (MLO),
+- On the housing screen: commercial spaces (shop shells), homes inside a building (MLO),
   gardens and apartments.
 - The furniture screen redrawn in the DPS look.
 

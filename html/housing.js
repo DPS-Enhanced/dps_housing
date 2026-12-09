@@ -116,6 +116,15 @@
   function homeActions(h) {
     const a = [];
     if (h.door) a.push({ label: 'Set waypoint', line: 'Mark the front door on your map', run: () => { post('housingWaypoint', h.door); close(); } });
+    if (h.mine) {
+      if (h.owner) a.push({ label: 'Keys', line: h.keys ? `${h.keys} ${h.keys === 1 ? 'key' : 'keys'} out` : 'No keys out', run: () => openKeys(h.id) });
+      a.push(here.inside === h.id
+        ? { label: 'Furniture', line: 'Buy, place and move furniture', run: () => { post('housingFurniture', { id: h.id }); close(); } }
+        : { label: 'Furniture', line: 'Walk in first, then open this', off: true, run: () => {} });
+      a.push(h.camera
+        ? { label: 'Door camera', line: 'Watch the front door', run: () => { post('housingWatch', { id: h.id }); close(); } }
+        : { label: 'Door camera', line: 'None fitted. Fit a Home Camera at the front door', off: true, run: () => {} });
+    }
     // a home someone owns is theirs: only staff change it (the server checks the same)
     if (h.owned && !me.staff) return a;
     if (me.can.sale && !h.owned) a.push(h.forSale
@@ -148,6 +157,17 @@
     if (top() && top().name === 'shells') back(); else draw();
   }
 
+  async function openKeys(id) {
+    const data = await post('housingKeys', { id });
+    if (data) go('keys', { id, data });
+  }
+  // Give a key ({ give: player }) or take one back ({ take: citizen id }).
+  async function key(v, what) {
+    v.data = await post('housingKey', Object.assign({ id: v.id }, what)) || v.data;
+    homeOf(v.id).keys = v.data.holders.length;
+    draw();
+  }
+
   async function openShells(mode, id) {
     const list = await post('housingShells');
     if (!list) return;
@@ -158,29 +178,45 @@
     go('shells', { mode, id, type: 0 });
   }
 
+  // The three lists of places: mine, on the market, all of them.
+  const SHOWN = { mine: (h) => h.mine, market: (h) => h.forSale && !h.owned, all: () => true };
+
   // ---- the views. A list view has rows or all + hay; a form view has fields + submit.
   const MOVE = ['↑ ↓', 'Move'], BACK = ['Esc', 'Back'], CLOSE = ['Esc', 'Close'];
   const views = {
     parts: {
       eyebrow: () => 'Real estate', title: () => 'Housing',
       rows: () => [
-        { label: 'Homes', line: 'Every home in the city', tag: [String(homes.length), false], run: () => go('homes') },
+        { label: 'My places', line: 'Places you own or hold a key to', tag: [String(homes.filter(SHOWN.mine).length), false], run: () => go('homes', { show: 'mine' }) },
+        { label: 'For sale', line: 'Places on the market', tag: [String(homes.filter(SHOWN.market).length), false], run: () => go('homes', { show: 'market' }) },
+      ].concat(me.can.list ? [
+        { label: 'All properties', line: 'Every place in the city', tag: [String(homes.length), false], run: () => go('homes', { show: 'all' }) },
         { label: 'New home', line: 'Stand at its front door, facing the door', run: () => openShells('make') },
         { label: 'Shell doors', line: 'Give a shell its front door', run: () => openShells('setup') },
-      ],
+      ] : []),
       card: (r) => r, enter: (r) => r.run(),
       hints: () => [MOVE, ['Enter', 'Open'], CLOSE],
     },
     homes: {
       search: 'Street, area, shell',
-      eyebrow: () => (me.can.list ? 'All homes' : 'For sale and yours'), title: () => 'Homes',
-      all: () => homes,
+      eyebrow: () => 'Real estate',
+      title: (v) => ({ mine: 'My places', market: 'For sale', all: 'All properties' }[v.show]),
+      all: (v) => homes.filter(SHOWN[v.show]),
       hay: (h) => `${h.street} ${h.region} ${h.shell}`,
       card: (h) => ({ label: h.street, line: [h.region, money(h.price)].filter(Boolean).join(' · '), tag: homeTag(h) }),
       info: homeInfo,
       enter: (h) => go('home', { id: h.id }),
-      hints: () => [MOVE, ['Enter', 'Open'], stack.length > 1 ? BACK : CLOSE],
-      none: 'No homes yet',
+      hints: () => [MOVE, ['Enter', 'Open'], BACK],
+      none: 'Nothing here yet',
+    },
+    keys: {
+      eyebrow: (v) => homeOf(v.id).street, title: () => 'Keys',
+      rows: (v) => v.data.holders.map((p) => ({ label: p.name, line: 'Holds a key', tag: ['Take back', false], run: () =>
+        ask(`Take the key back from ${p.name}?`, 'Take it back', () => key(v, { take: p.cid })) }))
+        .concat(v.data.near.map((p) => ({ label: p.name, line: 'Standing near you', tag: ['Give key', true], run: () => key(v, { give: p.src }) }))),
+      card: (r) => r, enter: (r) => r.run(),
+      hints: () => [MOVE, ['Enter', 'Choose'], BACK],
+      none: 'No keys out, nobody near',
     },
     home: {
       eyebrow: (v) => homeOf(v.id).region || 'Home', title: (v) => homeOf(v.id).street,
@@ -321,7 +357,7 @@
     list.classList.toggle('more', start + SHOW < rows.length);
     list.innerHTML = rows.slice(start, start + SHOW).map((r, i) => {
       const c = V.card(r);
-      return `<li class="dps-card${start + i === v.focus ? ' selected' : ''}" data-i="${start + i}">
+      return `<li class="dps-card${start + i === v.focus ? ' selected' : ''}${c.off ? ' off' : ''}" data-i="${start + i}">
         <div class="who"><div class="label">${esc(c.label)}</div>${c.line ? `<div class="line">${esc(c.line)}</div>` : ''}</div>
         ${c.tag ? `<span class="tag${c.tag[1] ? ' on' : ''}">${esc(c.tag[0])}</span>` : ''}</li>`;
     }).join('');
@@ -396,7 +432,7 @@
       me = d.me || { can: {} }; homes = d.homes || []; here = d.here || {}; types = d.types || [];
       stack = []; asking = null;
       root.classList.add('open');
-      go(me.can.list ? 'parts' : 'homes');
+      go('parts');
     } else if (d.action === 'dpsHousingClose') {
       if (root.classList.contains('open')) close(false);
     } else if (d.action === 'dpsShellDims') {

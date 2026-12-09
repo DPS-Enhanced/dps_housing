@@ -159,6 +159,8 @@
 #dps-housing .dps-card .tag.on { background: var(--cream); color: var(--navy); }
 #dps-housing .dps-card.selected .tag.on { background: var(--navy); color: var(--cream); }
 #dps-housing .dps-card.empty .label { color: var(--cream-dim); }
+#dps-housing .dps-card.off:not(.selected) .label { color: var(--cream-dim); }
+#dps-housing .dps-card.off.selected { opacity: 0.8; }
 
 /* Key hints */
 #dps-housing .dps-hints { display: flex; flex-wrap: wrap; gap: calc(var(--u) * 10); padding-top: calc(var(--u) * 22); }

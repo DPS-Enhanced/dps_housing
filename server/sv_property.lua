@@ -962,9 +962,17 @@ RegisterNetEvent("ps-housing:server:addAccess", function(property_id, srcToAdd)
     local property = Property.Get(property_id)
     if not property then return end
 
-    if not property.propertyData.owner == citizenid then
-        -- hacker ban or something
+    if property.propertyData.owner ~= citizenid then
         Framework[Config.Notify].Notify(src, "You are not the owner of this property!", "error")
+        return
+    end
+
+    -- a key is handed over in person: the other player is inside the home, or stands by the owner
+    srcToAdd = tonumber(srcToAdd)
+    local targetPed = srcToAdd and srcToAdd ~= src and GetPlayerPed(srcToAdd)
+    if not targetPed or targetPed == 0 then return end
+    if not property.playersInside[tostring(srcToAdd)] and #(GetEntityCoords(GetPlayerPed(src)) - GetEntityCoords(targetPed)) > 5.0 then
+        Framework[Config.Notify].Notify(src, "They are not near you", "error")
         return
     end
 
@@ -1017,15 +1025,14 @@ RegisterNetEvent("ps-housing:server:removeAccess", function(property_id, citizen
     local property = Property.Get(property_id)
     if not property then return end
 
-    if not property.propertyData.owner == citizenid then
-        -- hacker ban or something
+    if property.propertyData.owner ~= citizenid then
         Framework[Config.Notify].Notify(src, "You are not the owner of this property!", "error")
         return
     end
 
     local has_access = property.propertyData.has_access
 
-    if property:CheckForAccess(citizenidToRemove) then
+    if lib.table.contains(has_access, citizenidToRemove) then
         for i = 1, #has_access do
             if has_access[i] == citizenidToRemove then
                 table.remove(has_access, i)

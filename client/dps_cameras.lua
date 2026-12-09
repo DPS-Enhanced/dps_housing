@@ -78,6 +78,9 @@ local function watch(id)
     end)
 end
 
+---Watch a home's door camera: used by the phone app and by My places on the housing screen.
+DpsWatchCamera = watch
+
 RegisterNUICallback('camList', function(_, cb)
     cb(lib.callback.await('dps_housing:cameras:list', false) or {})
 end)

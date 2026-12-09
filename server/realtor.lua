@@ -271,6 +271,8 @@ local function row(id, property, me)
         forSale = forSale(pd),
         owned = pd.owner ~= nil,
         mine = property:CheckForAccess(me.cid),
+        owner = pd.owner ~= nil and pd.owner == me.cid,
+        keys = #(pd.has_access or {}),
         deal = d.deal,
         rent = d.rent,
         garage = type(pd.garage_data) == 'table' and pd.garage_data.x ~= nil,
@@ -291,6 +293,29 @@ lib.callback.register('dps_housing:screen:homes', function(src)
     end
     table.sort(homes, function(a, b) return a.street < b.street end)
     return { me = { staff = me.staff, agent = me.agent, can = me.can }, homes = homes }
+end)
+
+---Keys of a home, for its owner: who holds one, and who stands near enough to be given one.
+lib.callback.register('dps_housing:screen:keys', function(src, id)
+    local me = who(src)
+    local property = me and Property.Get(tostring(id))
+    if not property or property.propertyData.owner ~= me.cid then return nil end
+    local holders, near = {}, {}
+    for _, cid in ipairs(property.propertyData.has_access or {}) do
+        local p = QBCore.Functions.GetPlayerByCitizenId(cid) or QBCore.Functions.GetOfflinePlayerByCitizenId(cid)
+        local ci = p and p.PlayerData.charinfo
+        holders[#holders + 1] = { cid = cid, name = ci and ('%s %s'):format(ci.firstname, ci.lastname) or cid }
+    end
+    local at = GetEntityCoords(GetPlayerPed(src))
+    for _, other in ipairs(GetPlayers()) do
+        other = tonumber(other)
+        local p = other ~= src and QBCore.Functions.GetPlayer(other)
+        if p and not property:CheckForAccess(p.PlayerData.citizenid)
+            and (property.playersInside[tostring(other)] or #(GetEntityCoords(GetPlayerPed(other)) - at) <= 5.0) then
+            near[#near + 1] = { src = other, name = GetCharName(other) }
+        end
+    end
+    return { holders = holders, near = near }
 end)
 
 local NEEDS = { forsale = 'sale', price = 'manage', description = 'manage', shell = 'manage',

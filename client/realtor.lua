@@ -51,8 +51,41 @@ RegisterCommand('housing', function()
     if not data then return end
     open = true
     SetNuiFocus(true, true)
-    SendNUIMessage({ action = 'dpsHousing', me = data.me, homes = data.homes, here = here(), types = ShellTypes })
+    local at = here()
+    for id, property in pairs(PropertiesTable) do
+        if property.inProperty then at.inside = tostring(id) break end
+    end
+    SendNUIMessage({ action = 'dpsHousing', me = data.me, homes = data.homes, here = at, types = ShellTypes })
 end, false)
+
+---My places: the keys of a home, for its owner.
+RegisterNUICallback('housingKeys', function(data, cb)
+    cb(lib.callback.await('dps_housing:screen:keys', false, data.id) or false)
+end)
+
+---Give a key to a player standing near, or take one back. The list is sent back as it now is.
+RegisterNUICallback('housingKey', function(data, cb)
+    if data.give then
+        TriggerServerEvent('ps-housing:server:addAccess', data.id, data.give)
+    elseif data.take then
+        TriggerServerEvent('ps-housing:server:removeAccess', data.id, data.take)
+    end
+    cb(lib.callback.await('dps_housing:screen:keys', false, data.id) or false)
+end)
+
+---My places: the furniture screen opens for the home the player stands in.
+RegisterNUICallback('housingFurniture', function(data, cb)
+    cb('ok')
+    local property = PropertiesTable[data.id] or PropertiesTable[tonumber(data.id)]
+    close()
+    if property and property.inProperty then Modeler:OpenMenu(property.property_id) end
+end)
+
+RegisterNUICallback('housingWatch', function(data, cb)
+    cb('ok')
+    close()
+    CreateThread(function() DpsWatchCamera(data.id) end)
+end)
 
 RegisterNUICallback('housingClose', function(_, cb)
     cb('ok')
