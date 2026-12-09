@@ -395,6 +395,16 @@ Framework.ox = {
                     end,
                 },
                 {
+                    label = "Slip In",
+                    icon = "fas fa-person-walking-arrow-right",
+                    onSelect = said("Slip In", function() TriggerServerEvent('dps_housing:server:slipIn', property_id) end),
+                    canInteract = function()
+                        local property = Property.Get(property_id)
+                        if property.has_access or property.owner then return false end
+                        return GlobalState[('dps_housing:doorOpen:%s'):format(tostring(property_id))] == true
+                    end,
+                },
+                {
                     label = "Ring Doorbell",
                     icon = "fas fa-bell",
                     onSelect = said("Ring Doorbell", enter),

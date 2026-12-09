@@ -780,6 +780,30 @@ RegisterNetEvent("ps-housing:server:doorbellAnswer", function (data)
     property:RemoveFromDoorbellPool(targetSrc)
 
     property:PlayerEnter(targetSrc)
+
+    -- The door stays open for a moment: anyone standing at it can slip in behind the guest.
+    local key = ('dps_housing:doorOpen:%s'):format(tostring(data.property_id))
+    property.doorOpenTurn = (property.doorOpenTurn or 0) + 1
+    local turn = property.doorOpenTurn
+    GlobalState[key] = true
+    SetTimeout((Config.DoorHeldOpen or 6) * 1000, function()
+        if property.doorOpenTurn == turn then GlobalState[key] = false end
+    end)
+end)
+
+RegisterNetEvent('dps_housing:server:slipIn', function(property_id)
+    local src = source
+    local property = Property.Get(property_id)
+    if not property then return end
+    if not GlobalState[('dps_housing:doorOpen:%s'):format(tostring(property_id))] then return end
+
+    local door = property.propertyData.door_data
+    if not door or not door.x then return end
+    local at = GetEntityCoords(GetPlayerPed(src))
+    if #(at - vector3(door.x, door.y, door.z)) > 5.0 then return end
+
+    print(('[dps_housing] property %s: %s slips in behind a guest'):format(tostring(property_id), tostring(GetCitizenid(src))))
+    property:PlayerEnter(src)
 end)
 
 --@@ NEED TO REDO THIS DOG SHIT

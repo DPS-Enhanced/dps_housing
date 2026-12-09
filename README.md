@@ -105,6 +105,9 @@ E on foot to open it, or E in a car to park it. No staff step.
 open to anyone: "View Property" at the door. At any other home a visitor rings the doorbell and
 comes in only when someone inside lets them in. Nobody home: "No one answers."
 
+**Slipping in.** When a guest is let in, the door stays open for `Config.DoorHeldOpen` seconds
+(6). Anyone standing at the door in that time gets "Slip In". The people inside are not told.
+
 ## Still to come
 
 - Rent: due every 10 hours the renter is online, paid by hand or by an automatic draw set up
