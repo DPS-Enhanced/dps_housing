@@ -590,17 +590,31 @@ RegisterNetEvent('ps-housing:server:enterProperty', function (property_id, spawn
         end
         Debug("Player entered property")
         return
-    else
-        property:PlayerEnter(src)
     end
 
-    if not isanmlo then
-        local ringDoorbellConfirmation = lib.callback.await('ps-housing:cb:ringDoorbell', src)
-        if ringDoorbellConfirmation == "confirm" then
-            property:AddToDoorbellPoolTemp(src)
-            Debug("Ringing doorbell")
-            return
-        end
+    if isanmlo then
+        property:PlayerEnter(src)
+        return
+    end
+
+    -- A home that is for sale and has no owner is open to view.
+    local forSale = property.propertyData.for_sale
+    if not property.propertyData.owner and (forSale == true or forSale == 1) then
+        print(('[dps_housing] property %s: %s walks in to view it (for sale)'):format(tostring(property_id), tostring(citizenid)))
+        property:PlayerEnter(src)
+        return
+    end
+
+    -- Anyone else rings, and comes in only when someone inside lets them in.
+    if not next(property.playersInside) then
+        Framework[Config.Notify].Notify(src, "No one answers.", "error")
+        return
+    end
+
+    local ringDoorbellConfirmation = lib.callback.await('ps-housing:cb:ringDoorbell', src)
+    if ringDoorbellConfirmation == "confirm" then
+        print(('[dps_housing] property %s: %s rings the doorbell'):format(tostring(property_id), tostring(citizenid)))
+        property:AddToDoorbellPoolTemp(src)
     end
 end)
 
@@ -761,8 +775,10 @@ RegisterNetEvent("ps-housing:server:doorbellAnswer", function (data)
     if not property then return end
     
     if not property.playersInside[tostring(src)] then return end
+    if not property.playersDoorbell[tostring(targetSrc)] then return end
+    print(('[dps_housing] property %s: %s lets in %s'):format(tostring(data.property_id), tostring(src), tostring(targetSrc)))
     property:RemoveFromDoorbellPool(targetSrc)
-    
+
     property:PlayerEnter(targetSrc)
 end)
 

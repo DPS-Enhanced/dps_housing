@@ -101,6 +101,10 @@ picker as ready: their front doors come from `shared/config.lua`.
 garage of its own there, named `House <id>`. At the garage spot the owner and key holders press
 E on foot to open it, or E in a car to park it. No staff step.
 
+**Who gets in.** The owner and key holders walk in. A home that is for sale with no owner is
+open to anyone: "View Property" at the door. At any other home a visitor rings the doorbell and
+comes in only when someone inside lets them in. Nobody home: "No one answers."
+
 ## Still to come
 
 - Rent: due every 10 hours the renter is online, paid by hand or by an automatic draw set up

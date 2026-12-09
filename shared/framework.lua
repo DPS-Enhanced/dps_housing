@@ -385,11 +385,23 @@ Framework.ox = {
                     end,
                 },
                 {
+                    label = "View Property",
+                    icon = "fas fa-eye",
+                    onSelect = said("View Property", enter),
+                    canInteract = function()
+                        local property = Property.Get(property_id)
+                        local forSale = property.propertyData.for_sale
+                        return (forSale == true or forSale == 1) and not property.propertyData.owner
+                    end,
+                },
+                {
                     label = "Ring Doorbell",
                     icon = "fas fa-bell",
                     onSelect = said("Ring Doorbell", enter),
                     canInteract = function()
                         local property = Property.Get(property_id)
+                        local forSale = property.propertyData.for_sale
+                        if (forSale == true or forSale == 1) and not property.propertyData.owner then return false end
                         return not property.has_access and not property.owner
                     end,
                 },
