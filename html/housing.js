@@ -1,0 +1,451 @@
+// The housing screen (/housing), built from the DPS Look parts: Panel, Title, Form, CardDetail,
+// Confirm, KeyHint. One panel, one list at a time: the parts, the homes, one home, the shells,
+// the form for a new home. Up and down move, Enter chooses, Esc goes back one step.
+(() => {
+  const SHOW = 8;
+  const root = document.createElement('div');
+  root.id = 'dps-housing';
+  root.innerHTML = `
+    <div class="dps-panel">
+      <div class="dps-title"><div class="mark"></div><div><div class="eyebrow"></div><h2></h2></div></div>
+      <label class="dps-field dps-search"><span class="name">Search<b></b></span><input /></label>
+      <div class="dps-form"></div>
+      <ul class="dps-cards"></ul>
+      <div class="dps-hints"></div>
+    </div>
+    <div class="dps-look"></div>
+    <section class="dps-box dps-info"></section>
+    <section class="dps-box dps-confirm"></section>`;
+  document.addEventListener('DOMContentLoaded', () => document.body.appendChild(root));
+
+  const $ = (s) => root.querySelector(s);
+  const post = (name, data) => fetch(`https://${GetParentResourceName()}/${name}`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data || {}),
+  }).then((r) => r.json()).catch(() => null);
+  const esc = (t) => String(t ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const money = (n) => `$${Math.floor(Number(n) || 0).toLocaleString('en-US')}`;
+  const num = (n) => `<b>${esc(n)}</b>`;
+  const bare = (label) => String(label || '').replace(/^[^:]+:\s*/, '');
+
+  let me = { can: {} }, homes = [], here = {}, shells = [], types = [];
+  let stack = [];        // the steps taken: each { name, focus, q, ... }
+  let asking = null;     // the open question: { yes }
+  const top = () => stack[stack.length - 1];
+  const homeOf = (id) => homes.find((h) => h.id === id) || {};
+
+  // ---- shells: what the list and the info card say about one
+  const size = (d) => !d ? null : (d.w * d.d < 150 ? 'Small' : d.w * d.d < 400 ? 'Medium' : 'Large');
+  const floors = (d) => !d ? null : Math.max(1, Math.floor(d.h / 3.5 + 0.3));
+  const shellLine = (s) => {
+    const fl = floors(s.dims);
+    return [s.type, size(s.dims), fl && `${fl} ${fl === 1 ? 'floor' : 'floors'}`,
+      s.furnished === true ? 'Furnished' : s.furnished === false ? 'Empty' : null].filter(Boolean).join(' · ');
+  };
+  const tier = (s) => {
+    if (!s.dims || (s.use && s.use !== 'Home')) return null;
+    const a = s.dims.w * s.dims.d;
+    return a < 100 ? 'Starter' : a < 250 ? 'Mid' : a < 500 ? 'High' : 'Luxury';
+  };
+  const known = (n) => (n === undefined || n === null ? null : num(n));
+  // Rooms: the count a person typed in, else a guess from type and floor space.
+  const FEW = ['Trailer', 'Cabin', 'Motel', 'Garage', 'Warehouse', 'Store'];
+  const rooms = (s) => {
+    if (known(s.rooms)) return known(s.rooms);
+    if (s.type === 'Mansion') return '4 or more';
+    if (FEW.includes(s.type)) return 'Under 4';
+    if (!s.dims) return null;
+    const space = s.dims.w * s.dims.d * (floors(s.dims) || 1);
+    return space >= (s.type === 'Loft' ? 300 : 150) ? '4 or more' : 'Under 4';
+  };
+  const shellInfo = (s) => {
+    const d = s.dims, fl = floors(d);
+    return {
+      eyebrow: [s.use, s.type].filter(Boolean).join(' · '),
+      title: bare(s.label),
+      facts: [
+        ['Style', s.style && esc(s.style)],
+        ['Tier', tier(s) && esc(tier(s))],
+        ['Floor area', d && `${num(Math.round(d.w * d.d))} m²`],
+        ['Size', d && `${num(Math.round(d.w))} x ${num(Math.round(d.d))} m`],
+        ['Floors', fl && num(fl)],
+        ['Height', d && `${num(Math.round(d.h))} m`],
+        ['Rooms', rooms(s)],
+        ['Bedrooms', known(s.bedrooms)],
+        ['Bathrooms', known(s.bathrooms)],
+        ['Furniture', s.furnished === true ? 'Furnished' : s.furnished === false ? 'Empty' : null],
+        ['Front door', s.ready ? 'Set' : 'Not set'],
+        ['Pack', s.pack && esc(s.pack)],
+        ['Model', esc(s.model)],
+      ],
+      says: s.description,
+    };
+  };
+
+  // ---- homes: what the list and the info card say about one
+  const homeTag = (h) => h.mine ? ['Yours', true] : h.owned ? ['Owned', false] : h.forSale ? ['For sale', true] : ['Off market', false];
+  const homeInfo = (h) => ({
+    eyebrow: h.region,
+    title: h.street,
+    facts: [
+      ['Price', num(money(h.price))],
+      ['Bought alone', !h.owned && h.forSale && num(money(h.alone))],
+      ['Rent', h.rent > 0 && h.deal !== 'sale' && num(money(h.rent))],
+      ['Owner', h.mine ? 'You' : h.owned ? 'A resident' : 'The bank'],
+      ['Shell', esc(bare(h.shell))],
+      ['Garage', h.garage ? 'Yes' : 'No'],
+      ['Door camera', h.camera ? 'Fitted' : null],
+      ['Number', num(h.id)],
+    ],
+    says: h.description,
+  });
+
+  // The game shows the inside of the shell in focus. Told once the list has stopped moving.
+  let shown = null, showTimer = null;
+  function look(s) {
+    clearTimeout(showTimer);
+    if (!s || s.model === shown) return;
+    showTimer = setTimeout(() => { shown = s.model; post('dpsPickerFocus', { model: s.model }); }, 250);
+  }
+  function lookEnd() {
+    clearTimeout(showTimer);
+    shown = null;
+    post('housingLeaveShells');
+  }
+
+  // ---- what can be done with one home
+  function homeActions(h) {
+    const a = [];
+    if (h.door) a.push({ label: 'Set waypoint', line: 'Mark the front door on your map', run: () => { post('housingWaypoint', h.door); close(); } });
+    if (me.can.sale && !h.owned) a.push(h.forSale
+      ? { label: 'Take off sale', line: 'Nobody can buy it', run: () => act(h.id, 'forsale', false) }
+      : { label: 'Put up for sale', line: `Listed at ${money(h.price)}`, run: () => act(h.id, 'forsale', true) });
+    if (me.can.manage) {
+      a.push({ label: 'Change price', line: money(h.price), run: () => go('edit', { id: h.id, what: 'price' }) });
+      a.push({ label: 'Change description', line: h.description || 'None', run: () => go('edit', { id: h.id, what: 'description' }) });
+      if (h.shell !== 'mlo') a.push({ label: 'Change shell', line: bare(h.shell), run: () => openShells('change', h.id) });
+      a.push({ label: 'Move front door here', line: 'Where you stand now, facing the door', run: () =>
+        ask(`Move the front door of ${h.street} to where you stand?`, 'Move it', () => act(h.id, 'door')) });
+      a.push({ label: h.garage ? 'Move garage' : 'Add garage', line: 'Stand where cars come out and mark it', run: () => { post('housingGarage', { id: h.id }); close(); } });
+      if (h.garage) a.push({ label: 'Remove garage', line: 'The home has no garage', run: () =>
+        ask(`Remove the garage of ${h.street}?`, 'Remove it', () => act(h.id, 'garage', false)) });
+    }
+    if (me.can.delete) a.push({ label: 'Delete home', line: 'Gone for good', run: () =>
+      ask(`Delete ${h.street}? This cannot be undone.`, 'Delete it', () => act(h.id, 'delete')) });
+    return a;
+  }
+
+  // One change to one home. The server checks it and sends the home back as it now is.
+  async function act(id, what, value) {
+    const r = await post('housingAct', { id, what, value });
+    if (!r || !r.ok) return;
+    if (r.home) homes = homes.map((h) => (h.id === id ? r.home : h));
+    else {
+      homes = homes.filter((h) => h.id !== id);
+      while (top() && top().id === id) stack.pop();
+    }
+    if (top() && top().name === 'shells') back(); else draw();
+  }
+
+  async function openShells(mode, id) {
+    const list = await post('housingShells');
+    if (!list) return;
+    shells = list;
+    // shell doors: the ones with no door first; anything else: ready shells first
+    const first = mode === 'setup' ? 1 : -1;
+    shells.sort((a, b) => (a.ready === b.ready ? a.label.localeCompare(b.label) : a.ready ? first : -first));
+    go('shells', { mode, id, type: 0 });
+  }
+
+  // ---- the views. A list view has rows or all + hay; a form view has fields + submit.
+  const MOVE = ['↑ ↓', 'Move'], BACK = ['Esc', 'Back'], CLOSE = ['Esc', 'Close'];
+  const views = {
+    parts: {
+      eyebrow: () => 'Real estate', title: () => 'Housing',
+      rows: () => [
+        { label: 'Homes', line: 'Every home in the city', tag: [String(homes.length), false], run: () => go('homes') },
+        { label: 'New home', line: 'Stand at its front door, facing the door', run: () => openShells('make') },
+        { label: 'Shell doors', line: 'Give a shell its front door', run: () => openShells('setup') },
+      ],
+      card: (r) => r, enter: (r) => r.run(),
+      hints: () => [MOVE, ['Enter', 'Open'], CLOSE],
+    },
+    homes: {
+      search: 'Street, area, shell',
+      eyebrow: () => (me.can.list ? 'All homes' : 'For sale and yours'), title: () => 'Homes',
+      all: () => homes,
+      hay: (h) => `${h.street} ${h.region} ${h.shell}`,
+      card: (h) => ({ label: h.street, line: [h.region, money(h.price)].filter(Boolean).join(' · '), tag: homeTag(h) }),
+      info: homeInfo,
+      enter: (h) => go('home', { id: h.id }),
+      hints: () => [MOVE, ['Enter', 'Open'], stack.length > 1 ? BACK : CLOSE],
+      none: 'No homes yet',
+    },
+    home: {
+      eyebrow: (v) => homeOf(v.id).region || 'Home', title: (v) => homeOf(v.id).street,
+      rows: (v) => homeActions(homeOf(v.id)),
+      card: (r) => r, enter: (r) => r.run(),
+      info: (_, v) => homeInfo(homeOf(v.id)),
+      hints: () => [MOVE, ['Enter', 'Choose'], BACK],
+      none: 'Nothing to do here yet',
+    },
+    shells: {
+      search: 'Trailer, small, 2 floors, furnished',
+      eyebrow: (v) => (v.type === 0 ? 'All types' : types[v.type - 1]),
+      title: (v) => ({ make: 'New home', setup: 'Shell doors', change: 'Change shell' }[v.mode]),
+      // a home can only change to a shell that has its front door
+      all: (v) => shells.filter((s) => (v.type === 0 || s.type === types[v.type - 1]) && (v.mode !== 'change' || s.ready)),
+      hay: (s) => `${s.label} ${s.model} ${shellLine(s)} ${s.pack || ''}`,
+      card: (s) => ({ label: s.label, line: shellLine(s) || 'Measuring', tag: [s.ready ? 'Ready' : 'No door', s.ready] }),
+      info: shellInfo,
+      enter: (s, v) => {
+        if (v.mode === 'make') return go('form', { model: s.model, at: 0, values: { street: here.street || '', deal: 'sale', price: '', rent: '', description: s.description || '', garage: 'no' } });
+        if (v.mode === 'setup') { post('housingSetup', { model: s.model }); return close(); }
+        act(v.id, 'shell', s.label);
+      },
+      side: (v, by) => { v.type = (v.type + by + types.length + 1) % (types.length + 1); v.focus = 0; draw(); },
+      hints: (v) => [MOVE, ['← →', 'Type'], ['Drag', 'Look'], ['Enter', v.mode === 'setup' ? 'Set door' : 'Choose'], BACK],
+      none: 'Nothing matches',
+      leave: lookEnd,
+    },
+    form: {
+      eyebrow: (v) => (shells.find((s) => s.model === v.model) || {}).label || '', title: () => 'New home',
+      fields: (v) => [
+        { key: 'street', name: 'Street and number', max: 100 },
+        { key: 'deal', name: 'Deal', choices: [['sale', 'For sale'], ['rent', 'For rent'], ['both', 'For sale or rent']] },
+        v.values.deal !== 'rent' && { key: 'price', name: 'Sale price', digits: true, max: 9 },
+        v.values.deal !== 'sale' && { key: 'rent', name: 'Rent each month (10 hours online)', digits: true, max: 9 },
+        { key: 'description', name: 'Description', max: 300 },
+        { key: 'garage', name: 'Garage', choices: [['no', 'No garage'], ['yes', 'Mark the spot next']] },
+      ].filter(Boolean),
+      submit: (v) => {
+        const x = v.values;
+        if (!x.street.trim()) return focusField(v, 'street');
+        if (x.deal !== 'rent' && !(Number(x.price) >= 1)) return focusField(v, 'price');
+        if (x.deal !== 'sale' && !(Number(x.rent) >= 1)) return focusField(v, 'rent');
+        post('housingMake', { model: v.model, street: x.street.trim(), deal: x.deal, price: Number(x.price) || 0,
+          rent: Number(x.rent) || 0, description: x.description.trim(), garage: x.garage === 'yes' });
+        close();
+      },
+      hints: () => [['↑ ↓', 'Field'], ['← →', 'Change'], ['Enter', 'List it'], BACK],
+    },
+    edit: {
+      eyebrow: (v) => homeOf(v.id).street, title: (v) => (v.what === 'price' ? 'Change price' : 'Change description'),
+      fields: (v) => [v.what === 'price' ? { key: 'value', name: 'Sale price', digits: true, max: 9 } : { key: 'value', name: 'Description', max: 300 }],
+      submit: (v) => {
+        stack.pop();
+        draw();
+        act(v.id, v.what, v.what === 'price' ? Number(v.values.value) || 0 : v.values.value.trim());
+      },
+      hints: () => [['Enter', 'Save'], BACK],
+    },
+  };
+
+  function rowsOf(v) {
+    const V = views[v.name];
+    if (V.rows) return V.rows(v);
+    const words = v.q ? v.q.split(/\s+/) : [];
+    return V.all(v).filter((r) => { const hay = V.hay(r).toLowerCase(); return words.every((w) => hay.includes(w)); });
+  }
+
+  function go(name, state) {
+    const v = Object.assign({ name, focus: 0, q: '' }, state);
+    if (name === 'edit') v.values = { value: String((v.what === 'price' ? homeOf(v.id).price : homeOf(v.id).description) ?? '') };
+    stack.push(v);
+    $('.dps-search input').value = '';
+    draw();
+  }
+  function back() {
+    if (asking) { asking = null; return draw(); }
+    const v = stack.pop();
+    if (v && views[v.name].leave) views[v.name].leave(v);
+    if (!stack.length) return close();
+    $('.dps-search input').value = top().q;
+    draw();
+  }
+  function close(tell = true) {
+    clearTimeout(showTimer);
+    shown = null;
+    stack = []; asking = null;
+    root.classList.remove('open');
+    if (tell) post('housingClose');
+  }
+
+  function ask(says, yes, fn) {
+    asking = { yes: fn };
+    $('.dps-confirm').innerHTML = `<p class="says">${esc(says)}</p>
+      <div class="dps-buttons"><span class="dps-button lead" data-a="yes">${esc(yes)}</span><span class="dps-button" data-a="no">Back</span></div>`;
+    draw();
+  }
+  function answer(yes) {
+    const a = asking;
+    asking = null;
+    draw();
+    if (yes && a) a.yes();
+  }
+
+  function focusField(v, key) {
+    v.at = Math.max(0, views[v.name].fields(v).findIndex((f) => f.key === key));
+    draw();
+  }
+
+  function drawForm(v, V) {
+    const fields = V.fields(v);
+    v.at = Math.min(v.at || 0, fields.length - 1);
+    $('.dps-form').innerHTML = fields.map((f, i) => {
+      const on = i === v.at ? ' typing' : '';
+      if (f.choices) {
+        const c = f.choices.find((x) => x[0] === v.values[f.key]) || f.choices[0];
+        return `<div class="dps-field${on}" data-i="${i}"><span class="name">${esc(f.name)}</span><div class="box">${esc(c[1])}<i>&lsaquo; &rsaquo;</i></div></div>`;
+      }
+      return `<label class="dps-field${on}" data-i="${i}"><span class="name">${esc(f.name)}</span><input data-key="${f.key}" maxlength="${f.max}" value="${esc(v.values[f.key])}" /></label>`;
+    }).join('');
+    const f = fields[v.at];
+    const input = !f.choices && $(`.dps-form input[data-key="${f.key}"]`);
+    if (input) { input.focus(); input.setSelectionRange(input.value.length, input.value.length); }
+    else if (document.activeElement) document.activeElement.blur();
+  }
+
+  function drawCards(v, V) {
+    const rows = rowsOf(v);
+    v.focus = Math.min(v.focus, Math.max(0, rows.length - 1));
+    const list = $('.dps-cards');
+    if (V.search) $('.dps-search b').textContent = `${rows.length}/${V.all(v).length}`;
+    if (!rows.length) {
+      list.classList.remove('more');
+      list.innerHTML = `<li class="dps-card empty"><div class="who"><div class="label">${esc(V.none || 'Nothing here')}</div></div></li>`;
+      return null;
+    }
+    const start = Math.max(0, Math.min(v.focus - 2, rows.length - SHOW));
+    list.classList.toggle('more', start + SHOW < rows.length);
+    list.innerHTML = rows.slice(start, start + SHOW).map((r, i) => {
+      const c = V.card(r);
+      return `<li class="dps-card${start + i === v.focus ? ' selected' : ''}" data-i="${start + i}">
+        <div class="who"><div class="label">${esc(c.label)}</div>${c.line ? `<div class="line">${esc(c.line)}</div>` : ''}</div>
+        ${c.tag ? `<span class="tag${c.tag[1] ? ' on' : ''}">${esc(c.tag[0])}</span>` : ''}</li>`;
+    }).join('');
+    return rows[v.focus];
+  }
+
+  function drawInfo(info) {
+    const box = $('.dps-info');
+    if (!info) { box.style.display = 'none'; return; }
+    box.style.display = '';
+    box.innerHTML = `
+      <header class="dps-title"><span class="mark"></span><div>
+        <p class="eyebrow">${esc(info.eyebrow)}</p><h2>${esc(info.title)}</h2>
+      </div></header>
+      <dl>${info.facts.filter((f) => f[1]).map((f) => `<div><dt>${f[0]}</dt><dd>${f[1]}</dd></div>`).join('')}</dl>
+      ${info.says ? `<p class="says">${esc(info.says)}</p>` : ''}`;
+  }
+
+  function draw() {
+    const v = top();
+    if (!v) return;
+    const V = views[v.name];
+    $('.eyebrow').textContent = V.eyebrow(v);
+    $('h2').textContent = V.title(v);
+    root.classList.toggle('has-search', !!V.search);
+    root.classList.toggle('has-form', !!V.fields);
+    root.classList.toggle('asking', !!asking);
+    $('.dps-hints').innerHTML = (asking ? [['Enter', 'Yes'], BACK] : V.hints(v))
+      .map((h) => `<div class="dps-hint">${h[0].split(' ').map((k) => `<kbd>${esc(k)}</kbd>`).join('')}<span>${esc(h[1])}</span></div>`).join('');
+    if (V.fields) { drawForm(v, V); return drawInfo(null); }
+    const row = drawCards(v, V);
+    if (v.name === 'shells') look(row);
+    drawInfo(V.info && (row || v.name === 'home') ? V.info(row, v) : null);
+    const input = $('.dps-search input');
+    if (V.search) { input.placeholder = V.search; if (!asking) input.focus(); }
+    else if (document.activeElement) document.activeElement.blur();
+  }
+
+  function move(by) {
+    const v = top();
+    if (!v || asking) return;
+    const V = views[v.name];
+    if (V.fields) { const n = V.fields(v).length; v.at = (v.at + by + n) % n; return draw(); }
+    const n = rowsOf(v).length;
+    if (n) { v.focus = (v.focus + by + n) % n; draw(); }
+  }
+  // Left and right: the shell type, or the choice in a form field. False when the key is not ours.
+  function side(by) {
+    const v = top(), V = views[v.name];
+    if (V.side) { V.side(v, by); return true; }
+    if (!V.fields) return false;
+    const f = V.fields(v)[v.at];
+    if (!f.choices) return false;
+    const at = f.choices.findIndex((c) => c[0] === v.values[f.key]);
+    v.values[f.key] = f.choices[(at + by + f.choices.length) % f.choices.length][0];
+    draw();
+    return true;
+  }
+  function enter(i) {
+    const v = top();
+    if (!v) return;
+    if (asking) return answer(true);
+    const V = views[v.name];
+    if (V.fields) return V.submit(v);
+    const row = rowsOf(v)[i === undefined ? v.focus : i];
+    if (row) V.enter(row, v);
+  }
+
+  window.addEventListener('message', (e) => {
+    const d = e.data || {};
+    if (d.action === 'dpsHousing') {
+      me = d.me || { can: {} }; homes = d.homes || []; here = d.here || {}; types = d.types || [];
+      stack = []; asking = null;
+      root.classList.add('open');
+      go(me.can.list ? 'parts' : 'homes');
+    } else if (d.action === 'dpsHousingClose') {
+      if (root.classList.contains('open')) close(false);
+    } else if (d.action === 'dpsShellDims') {
+      const s = shells.find((x) => x.model === d.model);
+      if (s) { s.dims = d.dims; if (top() && top().name === 'shells') draw(); }
+    }
+  });
+
+  root.addEventListener('input', (e) => {
+    const v = top();
+    if (!v) return;
+    const key = e.target.dataset.key;
+    if (!key) { v.q = e.target.value.trim().toLowerCase(); v.focus = 0; return draw(); }
+    const f = views[v.name].fields(v).find((x) => x.key === key);
+    if (f.digits) e.target.value = e.target.value.replace(/\D/g, '');
+    v.values[key] = e.target.value;
+  });
+  root.addEventListener('click', (e) => {
+    const b = e.target.closest('.dps-button');
+    if (b) return answer(b.dataset.a === 'yes');
+    if (asking) return;
+    const c = e.target.closest('.dps-card[data-i]');
+    if (c) return enter(+c.dataset.i);
+    const f = e.target.closest('.dps-form .dps-field');
+    if (f && top().at !== +f.dataset.i) { top().at = +f.dataset.i; draw(); }
+  });
+  root.addEventListener('wheel', (e) => move(e.deltaY > 0 ? 1 : -1));
+
+  // Dragging on the game side looks around inside the shell.
+  let held = false, dx = 0, dy = 0, lookTimer = null;
+  root.addEventListener('mousedown', (e) => {
+    if (e.target.classList.contains('dps-look') && top() && top().name === 'shells') { held = true; e.target.classList.add('held'); e.preventDefault(); }
+  });
+  window.addEventListener('mouseup', () => {
+    if (!held) return;
+    held = false;
+    $('.dps-look').classList.remove('held');
+    $('.dps-search input').focus();
+  });
+  window.addEventListener('mousemove', (e) => {
+    if (!held) return;
+    dx += e.movementX; dy += e.movementY;
+    if (lookTimer) return;
+    lookTimer = setTimeout(() => { post('dpsPickerLook', { dx, dy }); dx = 0; dy = 0; lookTimer = null; }, 30);
+  });
+  window.addEventListener('keydown', (e) => {
+    if (!root.classList.contains('open')) return;
+    const k = { ArrowDown: () => move(1), ArrowUp: () => move(-1), Tab: () => move(e.shiftKey ? -1 : 1),
+      ArrowRight: () => !!asking || side(1), ArrowLeft: () => !!asking || side(-1),
+      Enter: () => enter(), Escape: () => back() }[e.key];
+    if (!k) return;
+    if (k() !== false) e.preventDefault();
+  });
+})();

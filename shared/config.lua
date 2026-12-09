@@ -41,6 +41,8 @@ Config.DoorHeldOpen = 6
 
 Config.DoorCameraItem = 'home_camera'
 
+Config.RealtorGrades = { list = 0, sale = 0, manage = 1, delete = 2 }
+
 Config.MinGradeToRaid = 3  -- Minimum grade to raid a property
 
 Config.RaidNeedsWarrant = true

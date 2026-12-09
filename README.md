@@ -29,8 +29,9 @@ with credit, never sold.
 - **Buy at the door.** Anyone can buy alone at the door, or buy through an agent for less.
 - **Every sale is in the record.** Listings, sales, keys, furniture and raids are written to the
   `dps_core` record, searched in game with `/dpslogs`.
-- **The DPS look.** The shell picker is drawn from the parts of the DPS look: one tall panel,
-  detail cards, key hints. The fonts ship inside this resource.
+- **One screen, one command.** `/housing` opens the housing screen: the homes, a new home, the
+  shells. It is drawn from the parts of the DPS look: one tall panel, detail cards, a form, key
+  hints. The fonts ship inside this resource.
 
 ## Prices
 
@@ -71,33 +72,40 @@ ensure dps_housing
 [dps_housing] 0 shells set up in game
 ```
 
-The number grows as staff and agents set up shells with `/shelldoor`.
+The number grows as staff and agents set up shells under Shell doors on the housing screen.
 
 ## How to use it in game
 
 | Command or option | Who | What it does |
 |---|---|---|
-| `/newproperty` | Staff, or real estate on duty | Stand at the front door, facing it. Pick a shell, then the street, deal, prices, description and garage. |
-| `/shelldoor` | Staff, or real estate on duty | Set up a shell: you stand inside it, walk to the front door, face into the room and press E, then check its name, type and description. |
+| `/housing` | Anyone | The housing screen. Everyone sees the homes for sale and their own, and can set a waypoint to one. |
+| `/housing`, Homes | Staff, or real estate on duty | Every home. Open one to put it up for sale or take it off, change its price, description or shell, move its front door, add or remove its garage, or delete it. |
+| `/housing`, New home | Staff, or real estate on duty | Stand at the front door, facing it. Pick a shell, then the street, deal, prices, description and garage. |
+| `/housing`, Shell doors | Staff, or real estate on duty | Set up a shell: you stand inside it, walk to the front door, face into the room and press E, then check its name, type and description. |
 | Buy Property (at the door) | Anyone | Buy alone, for the price + 40%. |
 | Broker Sale (at the door) | Real estate on duty | Pick the buyer standing at the door. They are asked, and pay the price + your cut. |
 
-In the shell picker: type to search (a name, a type, "small", "2 floors", "furnished"), up and
-down to move, left and right to change the type, Enter to choose, Esc to close.
+On the screen: up and down to move, Enter to choose, Esc to go back one step. In a list with a
+search box, type to search (a street, a shell name, a type, "small", "2 floors", "furnished").
+In the shell list, left and right change the type.
+
+**Who may change a home.** The server checks every change against the agent's job grade:
+`Config.RealtorGrades` (list and sell from grade 0, change a home from 1, delete from 2). Staff
+may do all of it. A home someone owns can be deleted by staff only.
 
 **The info card.** Beside the list, a card shows what is known about the shell in focus: use,
 type, style, tier, floor area, size, floors, height, rooms, furniture, front door, pack and model.
 Rooms is worked out from the type and floor space as "Under 4" or "4 or more". A count typed in
-`/shelldoor` (rooms, bedrooms, bathrooms) replaces the guess.
+under Shell doors (rooms, bedrooms, bathrooms) replaces the guess.
 
-**The look inside.** While the picker is open, the game shows the inside of the shell in focus:
+**The look inside.** While the shell list is open, the game shows the inside of the shell in focus:
 from its front door if the door is set, from inside the room if not. Drag the mouse on the game
 side to look around.
 
 **The starter shells.** The 16 K4MB1 starter shells that ship inside this resource show in the
-picker as ready: their front doors come from `shared/config.lua`.
+shell list as ready: their front doors come from `shared/config.lua`.
 
-**The home's garage.** With JG Advanced Garages running, a home made with "Has a garage" gets a
+**The home's garage.** With JG Advanced Garages running, a home with a garage spot gets a
 garage of its own there, named `House <id>`. At the garage spot the owner and key holders press
 E on foot to open it, or E in a car to park it. No staff step.
 
@@ -131,11 +139,15 @@ your inventory's item list and to a shop:
 - Leases: a year or more, about 25% cheaper than rent. Leaving early pays out what is left.
 - Owners renting out homes they own.
 - Agency offices, ads for players selling their homes, and for-sale signs set by agents.
-- The furniture screen and the realtor screens redrawn in the DPS look.
+- On the housing screen: My home (keys, furniture, camera), homes inside a building (MLO),
+  gardens and apartments.
+- The furniture screen redrawn in the DPS look.
 
 ## Change it
 
-- Prices: `MARKUP`, `CUT` and `CUT_MAX` in `server/dps_make.lua`.
+- Prices: `MARKUP`, `CUT` and `CUT_MAX` in `server/realtor.lua`.
+- Who may change a home: `Config.RealtorGrades` in `shared/config.lua`.
 - Shell types and first descriptions: `shared/dps_shell_info.lua`.
-- The look of the picker: `ui/public/dps_picker.css`. Build the screens with `npm ci` and
-  `npm run build` in `ui`; they are written to `html`.
+- The housing screen: `ui/public/housing.js` and `ui/public/housing.css`, plain files. The
+  furniture screen is still the Svelte one in `ui`. `npm ci` and `npm run build` in `ui` write
+  both to `html`.

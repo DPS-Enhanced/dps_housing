@@ -476,7 +476,7 @@ function Property:UpdateGarage(data)
 
     local newData = {}
 
-    if data ~= nil then 
+    if garage then
         newData = {
             x = math.floor(garage.x * 10000) / 10000,
             y = math.floor(garage.y * 10000) / 10000,

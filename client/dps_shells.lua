@@ -1,5 +1,5 @@
 -- DPS: shells set up in game. Loads the ones in the database into Config.Shells, and
--- /shelldoor lets staff set a shell up: you stand inside, walk to the front door, face into
+-- Shell doors on the housing screen lets staff set a shell up: you stand inside, walk to the front door, face into
 -- the room and press E, then check its name, type and description.
 
 CreateThread(function()
@@ -51,11 +51,13 @@ local function setUp(s)
     DoScreenFadeOut(250)
     while not IsScreenFadedOut() do Wait(0) end
     lib.requestModel(joaat(model))
+    print(('[dps_housing] building shell %s (set-up)'):format(model))
     local shell = CreateObjectNoOffset(joaat(model), origin.x, origin.y, origin.z, false, false, false)
     FreezeEntityPosition(shell, true)
     SetEntityRotation(shell, 0.0, 0.0, 0.0, 2, true)
     SetModelAsNoLongerNeeded(joaat(model))
     SetEntityCoordsNoOffset(ped, origin.x, origin.y, origin.z + 1.0, false, false, true)
+    TriggerEvent('qb-weathersync:client:DisableSync')   -- a shell is a prop: no rain inside (dps_core)
     Wait(500)
     DoScreenFadeIn(250)
 
@@ -78,6 +80,7 @@ local function setUp(s)
     DoScreenFadeOut(250)
     while not IsScreenFadedOut() do Wait(0) end
     DeleteEntity(shell)
+    TriggerEvent('qb-weathersync:client:EnableSync')
     SetEntityCoordsNoOffset(ped, back.x, back.y, back.z, false, false, true)
     SetEntityHeading(ped, backH)
     Wait(250)
@@ -93,7 +96,8 @@ local function setUp(s)
     return label
 end
 
----Used by /newproperty when the chosen shell has no front door yet. Returns the shell's name once saved.
+---Sets a shell up: used by Shell doors on the housing screen, and by New home when the chosen
+---shell has no front door yet. Returns the shell's name once saved.
 DpsShellSetUp = setUp
 
 local pickerList
@@ -126,10 +130,7 @@ local function measure(list)
     if #out > 0 then lib.callback.await('dps_housing:saveDims', false, out) end
 end
 
-local pickerDone     -- what happens with the chosen shell: set it up, or make a property with it
-local pickerClosed   -- what happens if the picker is closed with nothing chosen
-
--- The look inside: while the picker is open, the shell in focus is built far below the player
+-- The look inside: while the shell list is open, the shell in focus is built far below the player
 -- and a camera stands in it. At the front door if the shell has one, facing into the room; if
 -- not, a third of the way along the room, facing down its length. Dragging the mouse looks around.
 local view = { turn = 0 }   -- origin, shell, cam, yaw, pitch, turn (counts up, so a slow load that was overtaken gives way)
@@ -140,6 +141,7 @@ local function viewClear()
         RenderScriptCams(false, false, 0, true, false)
         DestroyCam(view.cam, false)
         view.cam = nil
+        TriggerEvent('qb-weathersync:client:EnableSync')
     end
     if view.shell then
         DeleteEntity(view.shell)
@@ -154,6 +156,7 @@ local function viewShow(s)
     local hash = joaat(s.model)
     if not view.origin or not IsModelInCdimage(hash) then return end
 
+    print(('[dps_housing] loading shell %s (look inside)'):format(s.model))
     RequestModel(hash)
     local giveUp = GetGameTimer() + 8000
     while not HasModelLoaded(hash) do
@@ -167,6 +170,7 @@ local function viewShow(s)
 
     if view.shell then DeleteEntity(view.shell) end
     local o = view.origin
+    print(('[dps_housing] building shell %s (look inside)'):format(s.model))
     local shell = CreateObjectNoOffset(hash, o.x, o.y, o.z, false, false, false)
     FreezeEntityPosition(shell, true)
     SetEntityRotation(shell, 0.0, 0.0, 0.0, 2, true)
@@ -194,6 +198,7 @@ local function viewShow(s)
 
     if not view.cam then
         view.cam = CreateCam('DEFAULT_SCRIPTED_CAMERA', true)
+        TriggerEvent('qb-weathersync:client:DisableSync')
         SetCamFov(view.cam, 75.0)
     end
     SetCamCoord(view.cam, at.x, at.y, at.z)
@@ -224,22 +229,6 @@ AddEventHandler('onResourceStop', function(res)
     if res == GetCurrentResourceName() then viewClear() end
 end)
 
-RegisterNUICallback('dpsPickerClose', function(_, cb)
-    SetNuiFocus(false, false)
-    cb('ok')
-    viewClear()
-    if pickerClosed then pickerClosed() end
-end)
-
-RegisterNUICallback('dpsPickerPick', function(data, cb)
-    SetNuiFocus(false, false)
-    cb('ok')
-    viewClear()
-    for _, s in ipairs(pickerList or {}) do
-        if s.model == data.model then return pickerDone(s) end
-    end
-end)
-
 ---Gets the shell list (nil and a message if this player may not use it).
 function DpsShellList()
     local list = lib.callback.await('dps_housing:shellList', false)
@@ -254,24 +243,21 @@ function DpsShellList()
     return list
 end
 
----Opens the shell picker. mode 'setup' or 'make'; onPick gets the chosen shell; onClose if closed.
-function DpsOpenPicker(list, mode, onPick, onClose)
+---The screen is about to show the shell list: the look inside gets its place, far below the
+---player, and shells with no size yet are measured.
+function DpsViewStart(list)
     pickerList = list
-    pickerDone = onPick
-    pickerClosed = onClose
     local c = GetEntityCoords(cache.ped)
     view.origin = vector3(c.x, c.y, c.z - 120.0)
-    SetNuiFocus(true, true)
-    SendNUIMessage({ action = 'dpsShellPicker', shells = list, types = ShellTypes, mode = mode })
     CreateThread(function() measure(list) end)
 end
 
-RegisterCommand('shelldoor', function(_, args)
-    local list = DpsShellList()
-    if not list then return end
-    if args[1] then
-        for _, s in ipairs(list) do if s.model == args[1] then return setUp(s) end end
-        return lib.notify({ type = 'error', description = ('%s is not in the shell list'):format(args[1]) })
+---The screen left the shell list.
+DpsViewClear = viewClear
+
+---The shell the screen named, from the list it was given.
+function DpsShellOf(model)
+    for _, s in ipairs(pickerList or {}) do
+        if s.model == model then return s end
     end
-    DpsOpenPicker(list, 'setup', setUp)
-end, false)
+end

@@ -1,6 +1,6 @@
 -- DPS: properties made at their front door, and bought at the door.
 -- Staff, or a real estate agent on duty (any job of type 'realestate'), stands at the front
--- door and runs /newproperty: picks a shell, then the street, the deal (sale, rent, or both),
+-- door and opens /housing, New home: picks a shell, then the street, the deal (sale, rent, or both),
 -- the prices, a description and an optional garage spot.
 -- A new property has no owner: the bank holds it and rents it out until someone buys it.
 -- Rent itself (every 10 hours online, notices, eviction, leases) is the next step.
@@ -232,4 +232,126 @@ lib.callback.register('dps_housing:brokerSale', function(src, id, buyerSrc)
     TriggerClientEvent('ox_lib:notify', buyerSrc, { type = ok and 'success' or 'error',
         description = ok and ('You bought %s'):format(pd.street) or res })
     return ok, ok and agentCut(price) or res
+end)
+
+-- The housing screen (/housing). Everyone sees homes for sale and their own. Staff and real
+-- estate agents on duty see every home and change them, by grade (Config.RealtorGrades).
+
+local function who(src)
+    local ok, agency = CanMakeProperty(src)
+    local player = QBCore.Functions.GetPlayer(src)
+    if not player then return nil end
+    local staff = ok and agency == 'staff'
+    local grade = -1
+    if staff then grade = 99
+    elseif ok then grade = tonumber(player.PlayerData.job.grade.level) or 0 end
+    local function may(what) return grade >= (Config.RealtorGrades[what] or 99) end
+    return {
+        cid = player.PlayerData.citizenid,
+        staff = staff,
+        agent = ok and not staff,
+        grade = grade,
+        can = { list = may('list'), sale = may('sale'), manage = may('manage'), delete = may('delete') },
+    }
+end
+
+local function row(id, property, me)
+    local pd = property.propertyData
+    local d = Deals[tostring(id)] or {}
+    local price = tonumber(pd.price) or 0
+    local door = pd.door_data
+    return {
+        id = tostring(id),
+        street = pd.street or pd.apartment or ('Home ' .. tostring(id)),
+        region = pd.region or '',
+        description = pd.description or '',
+        shell = pd.shell,
+        price = price,
+        alone = alonePrice(price),
+        forSale = forSale(pd),
+        owned = pd.owner ~= nil,
+        mine = property:CheckForAccess(me.cid),
+        deal = d.deal,
+        rent = d.rent,
+        garage = type(pd.garage_data) == 'table' and pd.garage_data.x ~= nil,
+        camera = DpsHasCamera(id),
+        door = type(door) == 'table' and door.x and { x = door.x, y = door.y } or nil,
+    }
+end
+
+lib.callback.register('dps_housing:screen:homes', function(src)
+    local me = who(src)
+    if not me then return nil end
+    local homes = {}
+    for id, property in pairs(PropertiesTable) do
+        local pd = property.propertyData
+        if me.grade >= 0 or property:CheckForAccess(me.cid) or (forSale(pd) and not pd.owner) then
+            homes[#homes + 1] = row(id, property, me)
+        end
+    end
+    table.sort(homes, function(a, b) return a.street < b.street end)
+    return { me = { staff = me.staff, agent = me.agent, can = me.can }, homes = homes }
+end)
+
+local NEEDS = { forsale = 'sale', price = 'manage', description = 'manage', shell = 'manage',
+    door = 'manage', garage = 'manage', delete = 'delete' }
+
+lib.callback.register('dps_housing:screen:act', function(src, id, what, value)
+    local me = who(src)
+    local need = NEEDS[what]
+    if not me or not need or not me.can[need] then return false, 'you may not do that' end
+    local property = Property.Get(tostring(id))
+    if not property then return false, 'that home is gone' end
+    local pd = property.propertyData
+    local data = { realtorSrc = src }
+
+    if what == 'forsale' then
+        data.forsale = value == true
+        property:UpdateForSale(data)
+    elseif what == 'price' then
+        data.price = money(value)
+        if not data.price then return false, 'set a price' end
+        property:UpdatePrice(data)
+    elseif what == 'description' then
+        data.description = clean(value, 300)
+        if not data.description then return false, 'write a description, 300 letters at most' end
+        property:UpdateDescription(data)
+    elseif what == 'shell' then
+        if type(value) ~= 'string' or not Config.Shells[value] then return false, 'that shell has no front door yet' end
+        if pd.shell == 'mlo' then return false, 'this home is a building, not a shell' end
+        if next(property.playersInside) then return false, 'someone is inside' end
+        data.shell = value
+        property:UpdateShell(data)
+    elseif what == 'door' then
+        local door = spot(value)
+        if not door then return false, 'bad door spot' end
+        if #(GetEntityCoords(GetPlayerPed(src)) - door) > 15.0 then return false, 'stand at the front door' end
+        data.door = { x = value.x, y = value.y, z = value.z, h = value.h }
+        data.street = clean(value.street, 100) or pd.street
+        data.region = clean(value.region, 100) or pd.region
+        property:UpdateDoor(data)
+    elseif what == 'garage' then
+        if value == false then
+            property:UpdateGarage(data)
+        else
+            local garage = spot(value)
+            local door = doorOf(pd)
+            if not garage then return false, 'bad garage spot' end
+            if door and #(garage - door) > 100.0 then return false, 'the garage is too far from the door' end
+            data.garage = { x = value.x, y = value.y, z = value.z, h = value.h }
+            property:UpdateGarage(data)
+        end
+    elseif what == 'delete' then
+        if pd.owner and not me.staff then return false, 'someone owns this home: staff only' end
+        if next(property.playersInside) then return false, 'someone is inside' end
+        property:DeleteProperty(data)
+        Deals[tostring(id)] = nil
+        MySQL.query('DELETE FROM dps_housing_deals WHERE property_id = ?', { tonumber(id) })
+        DpsCameraRemoved(id)
+        print(('[dps_housing] property %s deleted by %s'):format(tostring(id), me.cid))
+        return true, nil, nil
+    end
+
+    print(('[dps_housing] property %s: %s changed by %s'):format(tostring(id), what, me.cid))
+    return true, nil, row(id, property, me)
 end)

@@ -32,7 +32,7 @@ client_script {
   'client/modeler.lua',
   'client/migrate.lua',
   'client/dps_shells.lua',
-  'client/dps_make.lua',
+  'client/realtor.lua',
   'client/dps_cameras.lua'
 }
 
@@ -42,7 +42,7 @@ server_script {
   "server/server.lua",
   "server/migrate.lua",
   "server/dps_shells.lua",
-  "server/dps_make.lua",
+  "server/realtor.lua",
   "server/dps_cameras.lua",
 }
 
