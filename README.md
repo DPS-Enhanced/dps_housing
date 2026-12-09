@@ -113,6 +113,17 @@ can raid a home only when the MDT holds an active warrant on its owner or one of
 holders. The raid is logged with the warrant number. A home nobody owns cannot be raided.
 Without the MDT, raids work as before: job, duty, rank and the ram item.
 
+**Door cameras.** The owner carries a `home_camera` item (`Config.DoorCameraItem`) to the front
+door and picks "Fit Door Camera". The owner and key holders then get the home in the Home
+Cameras app on the sd-phone: "Watch" opens the live view from the door, mouse to look around,
+Backspace to close. The app marks a home when someone is ringing. The item needs adding to
+your inventory's item list and to a shop:
+
+```lua
+['home_camera'] = { label = 'Home Camera', weight = 500, stack = true, close = true,
+    description = 'A door camera. Fit it at the front door of a home you own.' },
+```
+
 ## Still to come
 
 - Rent: due every 10 hours the renter is online, paid by hand or by an automatic draw set up

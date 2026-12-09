@@ -395,6 +395,15 @@ Framework.ox = {
                     end,
                 },
                 {
+                    label = "Fit Door Camera",
+                    icon = "fas fa-video",
+                    onSelect = said("Fit Door Camera", function() TriggerServerEvent('dps_housing:cameras:fit', property_id) end),
+                    canInteract = function()
+                        local property = Property.Get(property_id)
+                        return property.owner == true and exports.ox_inventory:Search('count', Config.DoorCameraItem) > 0
+                    end,
+                },
+                {
                     label = "Slip In",
                     icon = "fas fa-person-walking-arrow-right",
                     onSelect = said("Slip In", function() TriggerServerEvent('dps_housing:server:slipIn', property_id) end),
