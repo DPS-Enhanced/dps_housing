@@ -29,7 +29,7 @@ with credit, never sold.
 - **Buy at the door.** Anyone can buy alone at the door, or buy through an agent for less.
 - **Every sale is in the record.** Listings, sales, keys, furniture and raids are written to the
   `dps_core` record, searched in game with `/dpslogs`.
-- **One screen, one command.** `/housing` opens the housing screen: the homes, a new home, the
+- **One screen, one command.** `/realestate` opens the real estate screen: the homes, a new home, the
   shells. It is drawn from the parts of the DPS look: one tall panel, detail cards, a form, key
   hints. The fonts ship inside this resource.
 
@@ -95,11 +95,11 @@ The number grows as staff and agents set up shells under Shell doors on the hous
 
 | Command or option | Who | What it does |
 |---|---|---|
-| `/housing` | Anyone | The housing screen. Everyone gets My places and For sale, and can set a waypoint to a home. |
-| `/housing`, My places | Anyone | The homes you own or hold a key to. Open one for its keys (owner: give a key to someone standing near you, or take one back), its furniture (when you stand inside) and its door camera. |
-| `/housing`, All properties | Staff, or real estate on duty | Every home. Open one to put it up for sale or take it off, change its price, description or shell, move its front door, add or remove its garage, or delete it. |
-| `/housing`, New home | Staff, or real estate on duty | Stand at the front door, facing it. Pick a shell, then the street, deal, prices, description and garage. |
-| `/housing`, Shell doors | Staff, or real estate on duty | Set up a shell: you stand inside it, walk to the front door, face into the room and press E, then check its name, type and description. |
+| `/realestate` | Anyone | The housing screen. Everyone gets My places and For sale, and can set a waypoint to a home. |
+| `/realestate`, My places | Anyone | The homes you own or hold a key to. Open one for its keys (owner: give a key to someone standing near you, or take one back), its furniture (when you stand inside) and its door camera. |
+| `/realestate`, All properties | Staff, or real estate on duty | Every home. Open one to put it up for sale or take it off, change its price, description or shell, move its front door, add or remove its garage, or delete it. |
+| `/realestate`, New home | Staff, or real estate on duty | Stand at the front door, facing it. Pick a shell, then the street, deal, prices, description and garage. |
+| `/realestate`, Shell doors | Staff, or real estate on duty | Set up a shell: you stand inside it, walk to the front door, face into the room and press E, then check its name, type and description. |
 | Buy Property (at the door) | Anyone | Buy alone, for the price + 40%. |
 | Broker Sale (at the door) | Real estate on duty | Pick the buyer standing at the door. They are asked, and pay the price + your cut. |
 

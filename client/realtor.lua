@@ -1,4 +1,4 @@
--- The housing screen (/housing) and buying a home at its door. See server/realtor.lua.
+-- The real estate screen (/realestate) and buying a home at its door. See server/realtor.lua.
 -- Everyone sees homes for sale and their own. Staff and real estate agents on duty also list
 -- new homes (standing at the front door), change them, and give shells their front door.
 
@@ -45,7 +45,7 @@ local function close()
     SendNUIMessage({ action = 'dpsHousingClose' })
 end
 
-RegisterCommand('housing', function()
+RegisterCommand('realestate', function()
     if open then return end
     local data = lib.callback.await('dps_housing:screen:homes', false)
     if not data then return end

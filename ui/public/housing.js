@@ -1,4 +1,4 @@
-// The housing screen (/housing), built from the DPS Look parts: Panel, Title, Form, CardDetail,
+// The real estate screen (/realestate), built from the DPS Look parts: Panel, Title, Form, CardDetail,
 // Confirm, KeyHint. One panel, one list at a time: the parts, the homes, one home, the shells,
 // the form for a new home. Up and down move, Enter chooses, Esc goes back one step.
 (() => {
@@ -185,7 +185,7 @@
   const MOVE = ['↑ ↓', 'Move'], BACK = ['Esc', 'Back'], CLOSE = ['Esc', 'Close'];
   const views = {
     parts: {
-      eyebrow: () => 'Real estate', title: () => 'Housing',
+      eyebrow: () => 'Property', title: () => 'Real estate',
       rows: () => [
         { label: 'My places', line: 'Places you own or hold a key to', tag: [String(homes.filter(SHOWN.mine).length), false], run: () => go('homes', { show: 'mine' }) },
         { label: 'For sale', line: 'Places on the market', tag: [String(homes.filter(SHOWN.market).length), false], run: () => go('homes', { show: 'market' }) },

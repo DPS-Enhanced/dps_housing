@@ -1,6 +1,6 @@
 -- DPS: properties made at their front door, and bought at the door.
 -- Staff, or a real estate agent on duty (any job of type 'realestate'), stands at the front
--- door and opens /housing, New home: picks a shell, then the street, the deal (sale, rent, or both),
+-- door and opens /realestate, New home: picks a shell, then the street, the deal (sale, rent, or both),
 -- the prices, a description and an optional garage spot.
 -- A new property has no owner: the bank holds it and rents it out until someone buys it.
 -- Rent itself (every 10 hours online, notices, eviction, leases) is the next step.
@@ -234,7 +234,7 @@ lib.callback.register('dps_housing:brokerSale', function(src, id, buyerSrc)
     return ok, ok and agentCut(price) or res
 end)
 
--- The housing screen (/housing). Everyone sees homes for sale and their own. Staff and real
+-- The real estate screen (/realestate). Everyone sees homes for sale and their own. Staff and real
 -- estate agents on duty see every home and change them, by grade (Config.RealtorGrades).
 
 local function who(src)
