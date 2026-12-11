@@ -137,5 +137,6 @@ your inventory's item list and to a shop:
 
 - Prices: `MARKUP`, `CUT` and `CUT_MAX` in `server/dps_make.lua`.
 - Shell types and first descriptions: `shared/dps_shell_info.lua`.
+- Furniture: `Config.Furnitures` in `shared/config.lua`. Four categories (Kawaii Gaming, Killstore, Lunatic Studio, GCOM and MURM; 169 pieces) need their prop pack started: `KawaiixQuasar_props`, `KillstorexQuasar_props`, `lunaticstudio_promo001`, `murm_dec_pack`. Without the pack, take that category out.
 - The look of the picker: `ui/public/dps_picker.css`. Build the screens with `npm ci` and
   `npm run build` in `ui`; they are written to `html`.
