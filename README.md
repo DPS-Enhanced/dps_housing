@@ -63,8 +63,13 @@ A $100,000 home costs $140,000 alone, or $120,000 through an agent, who earns $2
 
 ## Real estate agencies
 
-Any job with `type = 'realestate'` in `qbx_core` is a real estate agency. Add a second job of that
-type and the city has two agencies. An agent must be on duty to make properties or broker a sale.
+Any job with `type = 'realestate'` is a real estate agency. The DPS job list,
+[dps_jobs](https://github.com/DPS-Enhanced/dps_jobs), has one: `realestate`. Add a second job of
+that type there and the city has two agencies.
+
+An agent must be on duty to make properties, broker a sale, show a home, or read who owns one.
+Every check asks the same thing: is the job's type `realestate`, and is the player on duty. There
+is no list of job names in the config.
 
 ## Install
 
@@ -102,6 +107,8 @@ The number grows as staff and agents set up shells under Shell doors on the hous
 | `/realestate`, Shell doors | Staff, or real estate on duty | Set up a shell: you stand inside it, walk to the front door, face into the room and press E, then check its name, type and description. |
 | Buy Property (at the door) | Anyone | Buy alone, for the price + 40%. |
 | Broker Sale (at the door) | Real estate on duty | Pick the buyer standing at the door. They are asked, and pay the price + your cut. |
+| Showcase Property (at the door) | Real estate on duty | Go inside to show the home. |
+| Property Info (at the door) | Real estate on duty | The owner's name, the street, the price and the shell. No other player is told who owns a home. |
 
 On the screen: up and down to move, Enter to choose, Esc to go back one step. In a list with a
 search box, type to search (a street, a shell name, a type, "small", "2 floors", "furnished").
@@ -160,6 +167,14 @@ your inventory's item list and to a shop:
 - On the housing screen: commercial spaces (shop shells), homes inside a building (MLO),
   gardens and apartments.
 - The furniture screen redrawn in the DPS look.
+
+## Recent changes
+
+- **12 December 2026.** One check for who is a real estate agent: the job's type is `realestate`
+  and the player is on duty. `Config.RealtorJobNames` is removed. Showcase Property now needs the
+  agent on duty in the door menu, as the server already did. Property Info is answered only to an
+  agent on duty: before, any other player could be told the owner's name. Starts clean. Not yet
+  tried in game.
 
 ## Change it
 
