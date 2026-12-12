@@ -1,4 +1,4 @@
--- DPS: shells set up in game with /shelldoor, kept in the database and added to Config.Shells.
+-- DPS: shells set up in game (Shell doors on the housing screen), kept in the database and added to Config.Shells.
 -- A shell needs its front door spot (doorOffset, from the shell's centre), a name, a type and a
 -- description. Staff set them once per shell, standing inside; they are live at once.
 -- The name is the key realtors pick and properties store, so it is fixed once a property uses it.

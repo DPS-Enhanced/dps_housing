@@ -476,7 +476,7 @@ function Property:UpdateGarage(data)
 
     local newData = {}
 
-    if data ~= nil then 
+    if garage then
         newData = {
             x = math.floor(garage.x * 10000) / 10000,
             y = math.floor(garage.y * 10000) / 10000,
@@ -631,10 +631,8 @@ RegisterNetEvent("ps-housing:server:showcaseProperty", function(property_id)
 
     local PlayerData = GetPlayerData(src)
     local job = PlayerData.job
-    local jobName = job.name
-    local onDuty = job.onduty
 
-    if RealtorJobs[jobName] and onDuty then
+    if job and job.type == 'realestate' and job.onduty then
         local showcase = lib.callback.await('ps-housing:cb:showcase', src)
         if showcase == "confirm" then
             property:PlayerEnter(src)
@@ -962,9 +960,17 @@ RegisterNetEvent("ps-housing:server:addAccess", function(property_id, srcToAdd)
     local property = Property.Get(property_id)
     if not property then return end
 
-    if not property.propertyData.owner == citizenid then
-        -- hacker ban or something
+    if property.propertyData.owner ~= citizenid then
         Framework[Config.Notify].Notify(src, "You are not the owner of this property!", "error")
+        return
+    end
+
+    -- a key is handed over in person: the other player is inside the home, or stands by the owner
+    srcToAdd = tonumber(srcToAdd)
+    local targetPed = srcToAdd and srcToAdd ~= src and GetPlayerPed(srcToAdd)
+    if not targetPed or targetPed == 0 then return end
+    if not property.playersInside[tostring(srcToAdd)] and #(GetEntityCoords(GetPlayerPed(src)) - GetEntityCoords(targetPed)) > 5.0 then
+        Framework[Config.Notify].Notify(src, "They are not near you", "error")
         return
     end
 
@@ -1017,15 +1023,14 @@ RegisterNetEvent("ps-housing:server:removeAccess", function(property_id, citizen
     local property = Property.Get(property_id)
     if not property then return end
 
-    if not property.propertyData.owner == citizenid then
-        -- hacker ban or something
+    if property.propertyData.owner ~= citizenid then
         Framework[Config.Notify].Notify(src, "You are not the owner of this property!", "error")
         return
     end
 
     local has_access = property.propertyData.has_access
 
-    if property:CheckForAccess(citizenidToRemove) then
+    if lib.table.contains(has_access, citizenidToRemove) then
         for i = 1, #has_access do
             if has_access[i] == citizenidToRemove then
                 table.remove(has_access, i)
@@ -1084,12 +1089,12 @@ lib.callback.register('ps-housing:cb:getPropertyInfo', function (source, propert
     if not property then return end
 
     
+    -- DPS: only an agent on duty is told who owns a home. This used to turn away an agent off
+    -- duty and answer everyone else.
     local PlayerData = GetPlayerData(src)
     local job = PlayerData.job
-    local jobName = job.name
-    local onDuty = job.onduty
 
-    if RealtorJobs[jobName] and not onDuty then return end
+    if not (job and job.type == 'realestate' and job.onduty) then return end
 
     local data = {}
 

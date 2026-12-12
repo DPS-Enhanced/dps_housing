@@ -1,0 +1,170 @@
+/* The housing screen, built from the DPS Look parts: Panel, Title, Form, CardDetail, Confirm, KeyHint.
+   Every size goes through --u: one 1080th of the screen height. */
+
+@font-face { font-family: 'Barlow Condensed'; src: url('fonts/BarlowCondensed-SemiBoldItalic.woff2') format('woff2'); font-style: italic; font-weight: 600; font-display: block; }
+@font-face { font-family: 'Barlow Condensed'; src: url('fonts/BarlowCondensed-BoldItalic.woff2') format('woff2'); font-style: italic; font-weight: 700; font-display: block; }
+@font-face { font-family: 'Roboto'; src: url('fonts/Roboto-Medium.ttf') format('truetype'); font-weight: 500; font-display: block; }
+@font-face { font-family: 'Roboto'; src: url('fonts/Roboto-Bold.ttf') format('truetype'); font-weight: 700; font-display: block; }
+@font-face { font-family: 'Unbounded'; src: url('fonts/Unbounded-Variable.woff2') format('woff2'); font-weight: 200 900; font-display: block; }
+
+#dps-housing {
+  --u: calc(100vh / 1080);
+  --cream: #f2ead9;
+  --cream-dim: rgba(242, 234, 217, 0.72);
+  --cream-faint: rgba(242, 234, 217, 0.16);
+  --navy: #0e1a2b;
+  --haze: rgba(8, 16, 28, 0.62);
+  --panel-near: rgba(8, 16, 28, 0.9);
+  --fill-from: #ffc24a;
+  --edge: #ff8a3d;
+  --fill: linear-gradient(90deg, var(--fill-from), var(--edge));
+  --edge-line: inset 0 calc(var(--u) * -2) 0 0 var(--edge);
+  --tide: cubic-bezier(0.16, 0.8, 0.3, 1);
+  --font-label: "Barlow Condensed", Roboto, Arial, sans-serif;
+  --font-body: Roboto, Arial, sans-serif;
+  --font-number: Unbounded, Roboto, Arial, sans-serif;
+
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  display: none;
+  color: var(--cream);
+  font-family: var(--font-body);
+  font-weight: 500;
+}
+#dps-housing.open { display: flex; }
+/* The furniture screen sets a font and a colour on every element. Inside this screen, each part takes them from the part that holds it. */
+#dps-housing * { box-sizing: border-box; margin: 0; padding: 0; font-family: inherit; color: inherit; }
+
+/* Panel: a full screen choice, a tall panel down the left that fades into the game. */
+#dps-housing .dps-panel {
+  width: calc(var(--u) * 480);
+  height: 100vh;
+  padding: calc(var(--u) * 40) calc(var(--u) * 28) calc(var(--u) * 28) calc(var(--u) * 44);
+  display: flex;
+  flex-direction: column;
+  background: linear-gradient(90deg, var(--panel-near) 0%, rgba(8, 16, 28, 0.78) 62%, rgba(8, 16, 28, 0) 100%);
+  animation: dps-in 0.5s var(--tide);
+}
+@keyframes dps-in { from { transform: translateX(-100%); } to { transform: none; } }
+
+/* The rest of the screen is the look inside the shell in focus. Drag on it to look around. */
+#dps-housing .dps-look { flex: 1; cursor: grab; }
+#dps-housing .dps-look.held { cursor: grabbing; }
+
+/* The info card: a box beside the list with everything known about the shell in focus. */
+#dps-housing .dps-info {
+  position: absolute;
+  left: calc(var(--u) * 492);
+  top: calc(var(--u) * 196);
+  width: calc(var(--u) * 340);
+  padding: calc(var(--u) * 20) calc(var(--u) * 20) calc(var(--u) * 18);
+  border-radius: calc(var(--u) * 11);
+  background: rgba(8, 16, 28, 0.74);
+  box-shadow: var(--edge-line);
+  filter: drop-shadow(0 calc(var(--u) * 2) calc(var(--u) * 8) rgba(0, 0, 0, 0.35));
+  pointer-events: none;
+}
+#dps-housing .dps-info .dps-title { padding-bottom: calc(var(--u) * 16); }
+#dps-housing .dps-info .dps-title .mark { height: calc(var(--u) * 44); }
+#dps-housing .dps-info .dps-title .eyebrow { font-size: calc(var(--u) * 15); }
+#dps-housing .dps-info .dps-title h2 { font-size: calc(var(--u) * 26); }
+#dps-housing .dps-info dl > div { display: flex; justify-content: space-between; align-items: baseline; gap: calc(var(--u) * 14); padding: calc(var(--u) * 4) 0; }
+#dps-housing .dps-info dt { font: italic 600 calc(var(--u) * 15) var(--font-label); letter-spacing: 0.08em; text-transform: uppercase; color: var(--cream-dim); }
+#dps-housing .dps-info dd { font: 500 calc(var(--u) * 15) var(--font-body); text-align: right; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#dps-housing .dps-info dd b { font: 800 calc(var(--u) * 13) var(--font-number); }
+#dps-housing .dps-info dd i { font-style: normal; color: var(--cream-dim); }
+#dps-housing .dps-info .says { margin-top: calc(var(--u) * 12); font: 500 calc(var(--u) * 14) / 1.5 var(--font-body); color: var(--cream-dim); }
+
+/* Title */
+#dps-housing .dps-title { display: flex; align-items: center; gap: calc(var(--u) * 14); padding-bottom: calc(var(--u) * 24); }
+#dps-housing .dps-title .mark { flex: none; width: calc(var(--u) * 8); height: calc(var(--u) * 54); border-radius: calc(var(--u) * 3); background: linear-gradient(180deg, var(--fill-from), var(--edge)); }
+#dps-housing .dps-title .eyebrow { font: italic 600 calc(var(--u) * 17) var(--font-label); letter-spacing: 0.2em; text-transform: uppercase; color: var(--fill-from); }
+#dps-housing .dps-title h2 { font: italic 700 calc(var(--u) * 34) / 1.05 var(--font-label); letter-spacing: 0.03em; text-transform: uppercase; }
+
+/* Form field: the search box, always typing */
+#dps-housing .dps-field { display: block; width: calc(var(--u) * 400); margin-bottom: calc(var(--u) * 14); }
+#dps-housing .dps-field .name { display: flex; justify-content: space-between; margin-bottom: calc(var(--u) * 5); font: italic 600 calc(var(--u) * 15) var(--font-label); letter-spacing: 0.08em; text-transform: uppercase; color: var(--cream-dim); }
+#dps-housing .dps-field .name b { font: 800 calc(var(--u) * 13) var(--font-number); letter-spacing: 0; color: var(--cream); }
+#dps-housing .dps-field input {
+  width: 100%;
+  height: calc(var(--u) * 40);
+  padding: 0 calc(var(--u) * 12);
+  border: 0;
+  outline: 0;
+  border-radius: calc(var(--u) * 8);
+  background: var(--cream-faint);
+  box-shadow: var(--edge-line);
+  color: var(--cream);
+  font: 500 calc(var(--u) * 15) var(--font-body);
+}
+#dps-housing .dps-field input::placeholder { color: var(--cream-dim); }
+#dps-housing .dps-field .box { display: flex; align-items: center; justify-content: space-between; height: calc(var(--u) * 40); padding: 0 calc(var(--u) * 12); border-radius: calc(var(--u) * 8); background: var(--cream-faint); font: 500 calc(var(--u) * 15) var(--font-body); }
+#dps-housing .dps-field .box i { font-style: normal; color: var(--cream-dim); }
+
+/* Form: the fields of a new home. Only the field being typed in carries the edge line. */
+#dps-housing .dps-form { display: none; flex: 1; min-height: 0; }
+#dps-housing .dps-form .dps-field:not(.typing) input,
+#dps-housing .dps-form .dps-field:not(.typing) .box { box-shadow: none; }
+#dps-housing .dps-form .dps-field.typing .box { box-shadow: var(--edge-line); }
+#dps-housing .dps-form .dps-field.typing .name { color: var(--cream); }
+#dps-housing .dps-search { display: none; }
+#dps-housing.has-search .dps-search { display: block; }
+#dps-housing.has-form .dps-form { display: block; }
+#dps-housing.has-form .dps-cards { display: none; }
+
+/* Confirm: a box beside the list with one question and two answers. */
+#dps-housing .dps-confirm {
+  display: none;
+  position: absolute;
+  left: calc(var(--u) * 492);
+  top: calc(var(--u) * 196);
+  width: calc(var(--u) * 340);
+  padding: calc(var(--u) * 20);
+  border-radius: calc(var(--u) * 11);
+  background: rgba(8, 16, 28, 0.74);
+  box-shadow: var(--edge-line);
+  filter: drop-shadow(0 calc(var(--u) * 2) calc(var(--u) * 8) rgba(0, 0, 0, 0.35));
+}
+#dps-housing.asking .dps-confirm { display: block; }
+#dps-housing.asking .dps-info { display: none; }
+#dps-housing .dps-confirm .says { font: 500 calc(var(--u) * 15) / 1.5 var(--font-body); }
+#dps-housing .dps-buttons { display: flex; gap: calc(var(--u) * 10); margin-top: calc(var(--u) * 16); }
+#dps-housing .dps-button { display: flex; align-items: center; height: calc(var(--u) * 34); padding: 0 calc(var(--u) * 16); border-radius: calc(var(--u) * 8); background: var(--cream-faint); font: italic 700 calc(var(--u) * 17) var(--font-label); letter-spacing: 0.03em; text-transform: uppercase; cursor: pointer; }
+#dps-housing .dps-button.lead { background: var(--fill); color: var(--navy); }
+
+/* Cards: one joined column of detail cards */
+#dps-housing .dps-cards { list-style: none; display: flex; flex-direction: column; gap: calc(var(--u) * 2); width: calc(var(--u) * 400); flex: 1; min-height: 0; overflow: hidden; }
+#dps-housing .dps-cards.more { -webkit-mask: linear-gradient(180deg, #000 78%, transparent 100%); }
+#dps-housing .dps-card {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: calc(var(--u) * 14);
+  min-height: calc(var(--u) * 84);
+  padding: calc(var(--u) * 8) calc(var(--u) * 16) calc(var(--u) * 10);
+  background: var(--haze);
+  box-shadow: var(--edge-line);
+  transition: background 0.18s linear, color 0.18s linear, transform 0.22s var(--tide);
+}
+#dps-housing .dps-card:first-child { border-top-left-radius: calc(var(--u) * 11); border-top-right-radius: calc(var(--u) * 11); }
+#dps-housing .dps-card:last-child { border-bottom-left-radius: calc(var(--u) * 11); border-bottom-right-radius: calc(var(--u) * 11); }
+#dps-housing .dps-card.selected { background: var(--cream); color: var(--navy); transform: translateX(calc(var(--u) * 8)); }
+#dps-housing .dps-card .who { flex: 1; min-width: 0; }
+#dps-housing .dps-card .label { font: italic 700 calc(var(--u) * 22) / 1.1 var(--font-label); letter-spacing: 0.03em; text-transform: uppercase; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#dps-housing .dps-card .line { margin-top: calc(var(--u) * 2); font: 500 calc(var(--u) * 14) / 1.3 var(--font-body); color: var(--cream-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#dps-housing .dps-card.selected .line { color: var(--navy); opacity: 0.75; }
+#dps-housing .dps-card .tag { flex: none; padding: calc(var(--u) * 3) calc(var(--u) * 10); border-radius: calc(var(--u) * 5); font: italic 700 calc(var(--u) * 15) / 1.2 var(--font-label); letter-spacing: 0.08em; text-transform: uppercase; color: var(--cream); background: var(--cream-faint); }
+#dps-housing .dps-card.selected .tag { background: var(--navy); color: var(--cream); }
+#dps-housing .dps-card .tag.on { background: var(--cream); color: var(--navy); }
+#dps-housing .dps-card.selected .tag.on { background: var(--navy); color: var(--cream); }
+#dps-housing .dps-card.empty .label { color: var(--cream-dim); }
+#dps-housing .dps-card.off:not(.selected) .label { color: var(--cream-dim); }
+#dps-housing .dps-card.off.selected { opacity: 0.8; }
+
+/* Key hints */
+#dps-housing .dps-hints { display: flex; flex-wrap: wrap; gap: calc(var(--u) * 10); padding-top: calc(var(--u) * 22); }
+#dps-housing .dps-hint { display: flex; align-items: center; height: calc(var(--u) * 34); padding-right: calc(var(--u) * 14); border-radius: calc(var(--u) * 11); overflow: hidden; background: var(--haze); box-shadow: var(--edge-line); font: italic 700 calc(var(--u) * 17) var(--font-label); letter-spacing: 0.03em; text-transform: uppercase; }
+#dps-housing .dps-hint kbd { display: flex; align-items: center; justify-content: center; min-width: calc(var(--u) * 34); height: calc(var(--u) * 34); padding: 0 calc(var(--u) * 9); background: var(--fill); color: var(--navy); font: 700 calc(var(--u) * 15) var(--font-body); }
+#dps-housing .dps-hint kbd + kbd { margin-left: calc(var(--u) * 2); }
+#dps-housing .dps-hint span { margin-left: calc(var(--u) * 12); }

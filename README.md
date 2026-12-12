@@ -25,12 +25,34 @@ with credit, never sold.
   from the model.
 - **Make a property at its front door.** Staff, or a real estate agent on duty, stand at the door
   and pick the shell, the deal (for sale, for rent, or both), the prices, and a garage spot.
-- **The bank holds every home nobody owns,** and rents it out until someone buys it.
+- **Make a home in a real building.** For a house on the map with a real inside (an MLO), they
+  mark its doors and walk its outline. The doors lock. The agency can open them to show the home
+  until it is sold. After that only the owner and their key holders can.
+- **The bank holds every home nobody owns** until someone buys it. A rent can be set on a listing.
+  Taking rent is still to come.
 - **Buy at the door.** Anyone can buy alone at the door, or buy through an agent for less.
 - **Every sale is in the record.** Listings, sales, keys, furniture and raids are written to the
   `dps_core` record, searched in game with `/dpslogs`.
-- **The DPS look.** The shell picker is drawn from the parts of the DPS look: one tall panel,
-  detail cards, key hints. The fonts ship inside this resource.
+- **One screen, one command.** `/realestate` opens the real estate screen: the homes, a new home, the
+  shells. It is drawn from the parts of the DPS look: one tall panel, detail cards, a form, key
+  hints. The fonts ship inside this resource.
+
+## What it looks like
+
+Preview pictures: the real screen drawn in a browser with sample data, on a plain background.
+In game the world shows behind it.
+
+| The parts | One home, for an agent |
+|---|---|
+| ![The parts of the housing screen](docs/housing-parts.png) | ![One home open with its actions and facts](docs/housing-all.png) |
+
+| The shell list | The form for a new home |
+|---|---|
+| ![The shell list with the info card](docs/housing-shells.png) | ![The form for a new home](docs/housing-form.png) |
+
+| Keys |
+|---|
+| ![The keys of a home](docs/housing-keys.png) |
 
 ## Prices
 
@@ -39,14 +61,24 @@ The seller, the bank or a player, always gets the price that was set.
 | How it is bought | The buyer pays | Where the extra goes |
 |---|---|---|
 | Alone, at the door (and online, when that is built) | The price + 40% | The bank |
-| Through a real estate agent | The price + the agent's cut | The agent: 20% of the price, at most $50,000 |
+| Through a real estate agent | The price + the agent's cut | The cut is 20% of the price, at most $50,000. 70% of it goes to the agent and 30% to the agency's account in the bank. |
 
-A $100,000 home costs $140,000 alone, or $120,000 through an agent, who earns $20,000.
+A $100,000 home costs $140,000 alone, or $120,000 through an agent. Of that $20,000 cut the agent
+earns $14,000 and the agency $6,000.
+
+The agency is the agent's own real estate job. Its part is paid with `dps_core`'s `AccountAdd`, so
+the manager sees it in the job's account at the bank. If that account cannot be paid, the agent
+gets the whole cut, so no money is lost. Staff who broker a sale without the job keep the whole cut.
 
 ## Real estate agencies
 
-Any job with `type = 'realestate'` in `qbx_core` is a real estate agency. Add a second job of that
-type and the city has two agencies. An agent must be on duty to make properties or broker a sale.
+Any job with `type = 'realestate'` is a real estate agency. The DPS job list,
+[dps_jobs](https://github.com/DPS-Enhanced/dps_jobs), has one: `realestate`. Add a second job of
+that type there and the city has two agencies.
+
+An agent must be on duty to make properties, broker a sale, show a home, or read who owns one.
+Every check asks the same thing: is the job's type `realestate`, and is the player on duty. There
+is no list of job names in the config.
 
 ## Install
 
@@ -71,33 +103,44 @@ ensure dps_housing
 [dps_housing] 0 shells set up in game
 ```
 
-The number grows as staff and agents set up shells with `/shelldoor`.
+The number grows as staff and agents set up shells under Shell doors on the housing screen.
 
 ## How to use it in game
 
 | Command or option | Who | What it does |
 |---|---|---|
-| `/newproperty` | Staff, or real estate on duty | Stand at the front door, facing it. Pick a shell, then the street, deal, prices, description and garage. |
-| `/shelldoor` | Staff, or real estate on duty | Set up a shell: you stand inside it, walk to the front door, face into the room and press E, then check its name, type and description. |
+| `/realestate` | Anyone | The housing screen. Everyone gets My places and For sale, and can set a waypoint to a home. |
+| `/realestate`, My places | Anyone | The homes you own or hold a key to. Open one for its keys (owner: give a key to someone standing near you, or take one back), its furniture (when you stand inside) and its door camera. |
+| `/realestate`, All properties | Staff, or real estate on duty | Every home. Open one to put it up for sale or take it off, change its price, description or shell, move its front door, add or remove its garage, or delete it. |
+| `/realestate`, New home | Staff, or real estate on duty | Stand at the front door, facing it. Pick a shell, then the street, deal, prices, description and garage. |
+| `/realestate`, New home in a building | Staff, or real estate on duty | For a house on the map with a real inside. Fill in the street, deal, prices, description, floors and garage. Then, in the world: look at each closed door and press E, front door first (G adds the other half of a double door). Walk to each corner of the building and press E. Enter ends each step, Backspace undoes one. |
+| `/realestate`, Shell doors | Staff, or real estate on duty | Set up a shell: you stand inside it, walk to the front door, face into the room and press E, then check its name, type and description. |
 | Buy Property (at the door) | Anyone | Buy alone, for the price + 40%. |
 | Broker Sale (at the door) | Real estate on duty | Pick the buyer standing at the door. They are asked, and pay the price + your cut. |
+| Showcase Property (at the door) | Real estate on duty | Go inside to show the home. |
+| Property Info (at the door) | Real estate on duty | The owner's name, the street, the price and the shell. No other player is told who owns a home. |
 
-In the shell picker: type to search (a name, a type, "small", "2 floors", "furnished"), up and
-down to move, left and right to change the type, Enter to choose, Esc to close.
+On the screen: up and down to move, Enter to choose, Esc to go back one step. In a list with a
+search box, type to search (a street, a shell name, a type, "small", "2 floors", "furnished").
+In the shell list, left and right change the type.
+
+**Who may change a home.** The server checks every change against the agent's job grade:
+`Config.RealtorGrades` (list and sell from grade 0, change a home from 1, delete from 2). Staff
+may do all of it. A home someone owns can be deleted by staff only.
 
 **The info card.** Beside the list, a card shows what is known about the shell in focus: use,
 type, style, tier, floor area, size, floors, height, rooms, furniture, front door, pack and model.
 Rooms is worked out from the type and floor space as "Under 4" or "4 or more". A count typed in
-`/shelldoor` (rooms, bedrooms, bathrooms) replaces the guess.
+under Shell doors (rooms, bedrooms, bathrooms) replaces the guess.
 
-**The look inside.** While the picker is open, the game shows the inside of the shell in focus:
+**The look inside.** While the shell list is open, the game shows the inside of the shell in focus:
 from its front door if the door is set, from inside the room if not. Drag the mouse on the game
 side to look around.
 
 **The starter shells.** The 16 K4MB1 starter shells that ship inside this resource show in the
-picker as ready: their front doors come from `shared/config.lua`.
+shell list as ready: their front doors come from `shared/config.lua`.
 
-**The home's garage.** With JG Advanced Garages running, a home made with "Has a garage" gets a
+**The home's garage.** With JG Advanced Garages running, a home with a garage spot gets a
 garage of its own there, named `House <id>`. At the garage spot the owner and key holders press
 E on foot to open it, or E in a car to park it. No staff step.
 
@@ -131,12 +174,35 @@ your inventory's item list and to a shop:
 - Leases: a year or more, about 25% cheaper than rent. Leaving early pays out what is left.
 - Owners renting out homes they own.
 - Agency offices, ads for players selling their homes, and for-sale signs set by agents.
-- The furniture screen and the realtor screens redrawn in the DPS look.
+- On the housing screen: commercial spaces (shop shells), gardens and apartments.
+- For a home in a building: moving or adding doors after it is made.
+- The furniture screen redrawn in the DPS look.
+
+## Recent changes
+
+- **12 December 2026, 2.0.10.** The agent's cut on a sale is shared with the agency: 30% goes to
+  the agency's account in the bank (`Config.AgencyShare`), 70% to the agent. Before, the agency
+  earned nothing. Needs `dps_core` 0.9.1 for the money to reach the bank. Starts clean. Not yet
+  tried in game.
+- **12 December 2026, 2.0.9.** Homes in real buildings can be made on the `/realestate` screen:
+  New home in a building. The agent marks the doors and the outline in the world. The doors are
+  made in `ox_doorlock` by the server, so the agent needs no admin right. Buying a building home
+  now gives the buyer its doors and takes them from the seller and the agency: before, the new
+  sale did not touch the doors. Buy and Broker Sale now find the front door of a building home.
+  Starts clean. Not yet tried in game.
+- **12 December 2026.** One check for who is a real estate agent: the job's type is `realestate`
+  and the player is on duty. `Config.RealtorJobNames` is removed. Showcase Property now needs the
+  agent on duty in the door menu, as the server already did. Property Info is answered only to an
+  agent on duty: before, any other player could be told the owner's name. Starts clean. Not yet
+  tried in game.
 
 ## Change it
 
-- Prices: `MARKUP`, `CUT` and `CUT_MAX` in `server/dps_make.lua`.
+- Prices: `MARKUP`, `CUT` and `CUT_MAX` in `server/realtor.lua`.
+- The agency's part of the cut: `Config.AgencyShare` in `shared/config.lua`.
+- Who may change a home: `Config.RealtorGrades` in `shared/config.lua`.
 - Shell types and first descriptions: `shared/dps_shell_info.lua`.
 - Furniture: `Config.Furnitures` in `shared/config.lua`. Four categories (Kawaii Gaming, Killstore, Lunatic Studio, GCOM and MURM; 169 pieces) need their prop pack started: `KawaiixQuasar_props`, `KillstorexQuasar_props`, `lunaticstudio_promo001`, `murm_dec_pack`. Without the pack, take that category out.
-- The look of the picker: `ui/public/dps_picker.css`. Build the screens with `npm ci` and
-  `npm run build` in `ui`; they are written to `html`.
+- The housing screen: `ui/public/housing.js` and `ui/public/housing.css`, plain files. The
+  furniture screen is still the Svelte one in `ui`. `npm ci` and `npm run build` in `ui` write
+  both to `html`.

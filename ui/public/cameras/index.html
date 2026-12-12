@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Home Cameras</title>
+<script src="https://cfx-nui-sd-phone/web/build/sdphone-sdk.js"></script>
+<style>
+@font-face { font-family: 'Barlow Condensed'; src: url('../fonts/BarlowCondensed-SemiBoldItalic.woff2') format('woff2'); font-weight: 600; font-style: italic; }
+@font-face { font-family: 'Barlow Condensed'; src: url('../fonts/BarlowCondensed-BoldItalic.woff2') format('woff2'); font-weight: 700; font-style: italic; }
+@font-face { font-family: 'Unbounded'; src: url('../fonts/Unbounded-Variable.woff2') format('woff2'); font-weight: 200 900; }
+:root {
+  --bg: #0e1a2b; --row: #1b2e45; --line: #2b4057; --text: #f2ead9; --quiet: rgba(242, 234, 217, 0.68);
+  --edge: #ff8a3d; --fill: linear-gradient(90deg, #ffc24a, #ff8a3d); --on-fill: #0e1a2b;
+  --label: 'Barlow Condensed', system-ui, sans-serif;
+}
+body[data-theme="light"] { --bg: #f2ead9; --row: #e3d8c1; --line: #c9bda3; --text: #0e1a2b; --quiet: #5b6b7c; }
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); font: 400 14px system-ui, sans-serif; -webkit-font-smoothing: antialiased; }
+.lab { font-family: var(--label); font-style: italic; font-weight: 700; text-transform: uppercase; letter-spacing: 0.03em; }
+header { position: sticky; top: 0; z-index: 2; background: var(--bg); padding: 54px 18px 12px; }
+header h1 { margin: 0; font-size: 30px; }
+.mark { display: inline-block; width: 12px; height: 12px; border-radius: 4px; background: var(--fill); margin-right: 8px; vertical-align: 3px; }
+main { padding: 0 14px 28px; display: flex; flex-direction: column; gap: 8px; }
+.cam { background: var(--row); border-radius: 14px; overflow: hidden; }
+.cam.ring { box-shadow: inset 0 -2px 0 0 var(--edge); }
+.cam .head { padding: 12px 14px 4px; }
+.cam .name { font-size: 19px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cam .sub { padding: 0 14px 12px; color: var(--quiet); font-size: 12px; }
+.cam .at { display: inline-block; margin-left: 8px; padding: 2px 8px; border-radius: 8px; background: var(--fill); color: var(--on-fill); font-size: 12px; }
+.cam .go { width: 100%; border: 0; border-top: 1px solid var(--line); background: transparent; color: var(--text); padding: 10px; cursor: pointer; font-size: 15px; }
+.cam .go:active { background: var(--line); }
+.empty { color: var(--quiet); text-align: center; padding: 40px 20px; line-height: 1.5; }
+</style>
+</head>
+<body data-theme="dark">
+<header><h1 class="lab"><span class="mark"></span>Home Cameras</h1></header>
+<main id="list"><div class="empty">Looking for your cameras…</div></main>
+<script>
+'use strict';
+(() => {
+  const list = document.getElementById('list');
+  function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = String(text); return e; }
+  function call(name, data) {
+    if (typeof fetchNui === 'function') return fetchNui(name, data || {});
+    return fetch(`https://dps_housing/${name}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data || {}) }).then(r => r.json()).catch(() => null);
+  }
+
+  function draw(cams) {
+    list.replaceChildren();
+    if (!Array.isArray(cams) || !cams.length) {
+      list.append(el('div', 'empty', 'No cameras yet. Buy a home camera and fit it at your front door.'));
+      return;
+    }
+    for (const c of cams) {
+      const card = el('div', 'cam' + (c.atDoor ? ' ring' : ''));
+      const head = el('div', 'head');
+      const name = el('span', 'name lab', c.street);
+      head.append(name);
+      if (c.atDoor) head.append(el('span', 'at lab', 'Someone at the door'));
+      card.append(head, el('div', 'sub', c.region ? `Front door · ${c.region}` : 'Front door'));
+      const go = el('button', 'go lab', 'Watch');
+      go.addEventListener('click', () => call('camWatch', { id: c.id }));
+      card.append(go);
+      list.append(card);
+    }
+  }
+
+  let timer = null;
+  async function load() { const cams = await call('camList', {}); if (cams) draw(cams); }
+  function start() { if (timer) return; load(); timer = setInterval(load, 5000); }
+  function stop() { clearInterval(timer); timer = null; }
+
+  function theme(s) { const th = s && (s.theme || (s.display && s.display.theme)); document.body.dataset.theme = th === 'light' ? 'light' : 'dark'; }
+  function boot() {
+    try { if (typeof GetSettings === 'function') Promise.resolve(GetSettings()).then(theme).catch(() => {}); } catch {}
+    try { if (typeof OnSettingsChange === 'function') OnSettingsChange(theme); } catch {}
+    try { if (typeof OnAppOpen === 'function') OnAppOpen(start); if (typeof OnAppClose === 'function') OnAppClose(stop); } catch {}
+    start();
+  }
+  if (window.sdphone && window.sdphone.ready && typeof window.sdphone.ready.then === 'function') window.sdphone.ready.then(boot).catch(boot);
+  else boot();
+})();
+</script>
+</body>
+</html>

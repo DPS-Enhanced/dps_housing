@@ -1,5 +1,5 @@
 -- DPS: a first type and description for a shell, read from its model name and pack. Staff
--- correct them in /shelldoor while standing inside; what they save is what realtors see.
+-- correct them under Shell doors while standing inside; what they save is what realtors see.
 -- Size and floors are not guessed here: they are measured from the model (see dps_shells).
 
 ShellTypes = {

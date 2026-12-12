@@ -1,0 +1,545 @@
+-- DPS: properties made at their front door, and bought at the door.
+-- Staff, or a real estate agent on duty (any job of type 'realestate'), stands at the front
+-- door and opens /realestate, New home: picks a shell, then the street, the deal (sale, rent, or both),
+-- the prices, a description and an optional garage spot. New home in a building does the same for a
+-- house on the map: the agent marks its doors and its outline (dps_housing:makeBuilding).
+-- A new property has no owner: the bank holds it and rents it out until someone buys it.
+-- Rent itself (every 10 hours online, notices, eviction, leases) is the next step.
+
+local DEALS = { sale = true, rent = true, both = true }
+local MAX_PRICE = 100000000
+local Deals = {}   -- property id (string) -> { deal, rent, agency }
+
+CreateThread(function()
+    MySQL.query.await([[CREATE TABLE IF NOT EXISTS dps_housing_deals (
+        property_id INT NOT NULL,
+        deal VARCHAR(4) NOT NULL DEFAULT 'sale',
+        rent INT NOT NULL DEFAULT 0,
+        agency VARCHAR(50) DEFAULT NULL,
+        made_by VARCHAR(50) DEFAULT NULL,
+        made_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        PRIMARY KEY (property_id))]])
+    for _, row in ipairs(MySQL.query.await('SELECT property_id, deal, rent, agency FROM dps_housing_deals') or {}) do
+        Deals[tostring(row.property_id)] = { deal = row.deal, rent = row.rent, agency = row.agency }
+    end
+end)
+
+local function clean(s, max)
+    if type(s) ~= 'string' then return nil end
+    s = s:gsub('[%c<>]', ''):gsub('^%s+', ''):gsub('%s+$', '')
+    if #s == 0 or #s > max then return nil end
+    return s
+end
+
+local function spot(t)
+    if type(t) ~= 'table' then return nil end
+    for _, k in ipairs({ 'x', 'y', 'z', 'h' }) do
+        if type(t[k]) ~= 'number' or t[k] ~= t[k] or math.abs(t[k]) > 10000 then return nil end
+    end
+    return vector3(t.x, t.y, t.z)
+end
+
+local function money(v)
+    v = math.floor(tonumber(v) or 0)
+    return (v >= 1 and v <= MAX_PRICE) and v or nil
+end
+
+local function forSale(pd)
+    return pd.for_sale == true or pd.for_sale == 1
+end
+
+---The words and prices of a new listing, checked. Returns the listing, or nil and why not.
+local function listing(data, fallback)
+    local deal = DEALS[data.deal] and data.deal
+    if not deal then return nil, 'choose sale, rent, or both' end
+    local price = deal ~= 'rent' and money(data.price)
+    local rent = deal ~= 'sale' and money(data.rent)
+    if deal ~= 'rent' and not price then return nil, 'set a sale price' end
+    if deal ~= 'sale' and not rent then return nil, 'set the rent' end
+    local street = clean(data.street, 100)
+    if not street then return nil, 'set the street' end
+    return {
+        deal = deal, price = price, rent = rent, street = street,
+        region = clean(data.region, 100) or 'Los Santos',
+        description = clean(data.description, 300) or fallback or '',
+    }
+end
+
+---Saves the deal of a new property and writes the log line.
+local function listed(src, id, l, agency)
+    local player = QBCore.Functions.GetPlayer(src)
+    agency = agency ~= 'staff' and agency or nil
+    MySQL.insert.await('INSERT INTO dps_housing_deals (property_id, deal, rent, agency, made_by) VALUES (?, ?, ?, ?, ?)',
+        { tonumber(id), l.deal, l.rent or 0, agency, player and player.PlayerData.citizenid })
+    Deals[tostring(id)] = { deal = l.deal, rent = l.rent or 0, agency = agency }
+    Framework.ox.SendLog(('property %s listed: %s, %s, sale $%s, rent $%s'):format(id, l.street, l.deal, l.price or 0, l.rent or 0),
+        'house.listed', src, { property_id = id, deal = l.deal, price = l.price, rent = l.rent, agency = agency or 'staff' })
+end
+
+lib.callback.register('dps_housing:makeProperty', function(src, data)
+    local ok, agency = CanMakeProperty(src)
+    if not ok then return false, 'real estate on duty, or staff, only' end
+    if type(data) ~= 'table' then return false, 'bad data' end
+
+    local shell = type(data.shell) == 'string' and Config.Shells[data.shell]
+    if not shell then return false, 'that shell has no front door yet' end
+
+    local l, why = listing(data, shell.description)
+    if not l then return false, why end
+
+    local door = spot(data.door)
+    if not door then return false, 'bad door spot' end
+    if #(GetEntityCoords(GetPlayerPed(src)) - door) > 15.0 then return false, 'stand at the front door' end
+    local garage = data.garage and spot(data.garage)
+    if data.garage and not garage then return false, 'bad garage spot' end
+    if garage and #(garage - door) > 100.0 then return false, 'the garage is too far from the door' end
+
+    local id = RegisterProperty({
+        street = l.street,
+        region = l.region,
+        description = l.description,
+        for_sale = l.deal ~= 'rent' and 1 or 0,
+        price = l.price or 0,
+        shell = data.shell,
+        door_data = { x = data.door.x, y = data.door.y, z = data.door.z, h = data.door.h, length = 2.0, width = 1.0 },
+        garage_data = garage and { x = data.garage.x, y = data.garage.y, z = data.garage.z, h = data.garage.h, length = 3.0, width = 5.0 } or {},
+    }, true, src)
+    if not id then return false, 'not saved' end
+
+    listed(src, id, l, agency)
+    return true, id
+end)
+
+-- A home in a real building (an MLO): the house on the map is the home, with no shell. The agent
+-- marks its doors and walks its outline. The doors are made in ox_doorlock, here on the server,
+-- locked. Until the home is sold the agency's agents can open them, to show it.
+local REACH = 80.0          -- how far from the agent a door or a corner may be
+local MAX_DOORS = 12
+local MAX_CORNERS = 40
+local FLOOR = 4.0           -- metres for each floor
+
+---One door leaf as the agent marked it. Returns it in ox_doorlock's form, or nil.
+local function leaf(t, at)
+    if type(t) ~= 'table' or type(t.model) ~= 'number' or type(t.heading) ~= 'number' then return nil end
+    local c = spot({ x = t.x, y = t.y, z = t.z, h = t.heading })
+    if not c or #(c - at) > REACH then return nil end
+    return { model = math.floor(t.model), coords = c, heading = math.floor(t.heading + 0.5) }
+end
+
+lib.callback.register('dps_housing:makeBuilding', function(src, data)
+    local ok, agency = CanMakeProperty(src)
+    if not ok then return false, 'real estate on duty, or staff, only' end
+    if type(data) ~= 'table' then return false, 'bad data' end
+    if DoorResource ~= 'ox' then return false, 'homes in buildings need ox_doorlock' end
+
+    local l, why = listing(data)
+    if not l then return false, why end
+
+    local at = GetEntityCoords(GetPlayerPed(src))
+
+    -- the doors: one leaf, or two for a double door. The first one is the front door.
+    if type(data.doors) ~= 'table' or #data.doors < 1 or #data.doors > MAX_DOORS then return false, 'mark at least one door' end
+    local taken = {}
+    for _, d in ipairs(exports.ox_doorlock:getAllDoors() or {}) do
+        if d.coords then taken[#taken + 1] = vector3(d.coords.x, d.coords.y, d.coords.z) end
+    end
+    local doors, leaves = {}, {}
+    for i, d in ipairs(data.doors) do
+        local a = leaf(d, at)
+        local b = type(d) == 'table' and d.other and leaf(d.other, at)
+        if not a or (d.other and not b) then return false, 'a door is too far away, or not a door' end
+        if b and #(a.coords - b.coords) > 4.0 then return false, 'the two halves of a double door are too far apart' end
+        local centre = b and (a.coords - ((a.coords - b.coords) / 2)) or a.coords
+        for _, c in ipairs(taken) do
+            if #(c - centre) < 0.3 then return false, 'one of those doors already has a lock' end
+        end
+        for _, c in ipairs(leaves) do
+            if #(c - a.coords) < 0.1 or (b and #(c - b.coords) < 0.1) then return false, 'the same door is marked twice' end
+        end
+        leaves[#leaves + 1] = a.coords
+        if b then leaves[#leaves + 1] = b.coords end
+        local door = b and { doors = { a, b }, coords = centre } or a
+        door.maxDistance = 2.5
+        door.state = 1
+        if agency ~= 'staff' then door.groups = { [agency] = 0 } end
+        doors[i] = door
+    end
+
+    -- the outline: the corners the agent walked. Height comes from the number of floors.
+    if type(data.outline) ~= 'table' or #data.outline < 3 or #data.outline > MAX_CORNERS then return false, 'mark at least three corners' end
+    local low, high, corners = math.huge, -math.huge, {}
+    for i, p in ipairs(data.outline) do
+        local c = type(p) == 'table' and spot({ x = p.x, y = p.y, z = p.z, h = 0.0 })
+        if not c or #(c - at) > REACH then return false, 'a corner is too far away' end
+        low, high = math.min(low, c.z), math.max(high, c.z)
+        corners[i] = c
+    end
+    local floors = math.max(1, math.min(6, math.floor(tonumber(data.floors) or 1)))
+    -- from under the lowest floor to over the highest. The game reads a zone as half as tall as
+    -- its number, and the client adds 3 to the number and lowers the corners by 1.
+    local height = math.max(floors * FLOOR, (high - low) + FLOOR) + 3.0
+    local z = (low - 3.0) + height / 2 + 1.0
+    local points = {}
+    for i, c in ipairs(corners) do points[i] = { x = c.x, y = c.y, z = z } end
+
+    local front = doors[1].coords
+    local garage = data.garage and spot(data.garage)
+    if data.garage and not garage then return false, 'bad garage spot' end
+    if garage and #(garage - front) > 100.0 then return false, 'the garage is too far from the door' end
+
+    local id = RegisterProperty({
+        street = l.street,
+        region = l.region,
+        description = l.description,
+        for_sale = l.deal ~= 'rent' and 1 or 0,
+        price = l.price or 0,
+        shell = 'mlo',
+        door_data = doors,
+        zone_data = { points = points, thickness = height * 2 - 3.0 },
+        garage_data = garage and { x = data.garage.x, y = data.garage.y, z = data.garage.z, h = data.garage.h, length = 3.0, width = 5.0 } or {},
+    }, true, src)
+    if not id then return false, 'not saved' end
+
+    listed(src, id, l, agency)
+    return true, id
+end)
+
+-- Prices (Damon): the seller, bank or player, always gets the price. Bought alone, online or at
+-- the door, the buyer pays the price + 40%; the 40% goes to the bank. Bought through an agent,
+-- the buyer pays the price + the agent's cut: 20% of the price, at most $50,000.
+-- The cut is shared: Config.AgencyShare of it goes to the agency's account, the rest to the agent.
+local MARKUP = 0.40
+local CUT = 0.20
+local CUT_MAX = 50000
+
+local function alonePrice(price) return price + math.floor(price * MARKUP) end
+local function agentCut(price) return math.min(math.floor(price * CUT), CUT_MAX) end
+
+---Pays the cut on a sale: the agency's part to its account, the rest to the agent.
+---The agency is the agent's own real estate job. Staff who are not agents keep the whole cut.
+---If the agency's account cannot be paid, the agent gets all of it, so no money is lost.
+---@return integer agentPart, integer agencyPart, string? agency
+local function payCut(agent, cut, street)
+    local job = agent.PlayerData.job
+    local agency = job and job.type == 'realestate' and job.name or nil
+    local share = math.max(0, math.min(1, tonumber(Config.AgencyShare) or 0))
+    local agencyPart = agency and math.floor(cut * share) or 0
+
+    if agencyPart > 0 then
+        local ok, paid = pcall(function()
+            return exports.dps_core:AccountAdd(agency, agencyPart, ('Sale of %s'):format(street), agent.PlayerData.citizenid)
+        end)
+        if not (ok and paid) then agencyPart = 0 end
+    end
+
+    local agentPart = cut - agencyPart
+    if agentPart > 0 then agent.Functions.AddMoney('bank', agentPart, ('Commission %s'):format(street)) end
+    return agentPart, agencyPart, agencyPart > 0 and agency or nil
+end
+
+---The front door. A building's is its first door in ox_doorlock.
+local function doorOf(pd)
+    local d = pd.door_data
+    if pd.shell == 'mlo' then
+        local door = DoorResource == 'ox' and pd.property_id
+            and exports.ox_doorlock:getDoorFromName(('ps_mloproperty%s_1'):format(pd.property_id))
+        local c = door and door.coords
+        return c and vector3(c.x, c.y, c.z)
+    end
+    return d and d.x and vector3(d.x, d.y, d.z)
+end
+
+---A building changes hands: the buyer opens its doors, the seller and the agency no longer do.
+local function buildingSold(property, buyerCid, sellerCid)
+    local pd = property.propertyData
+    if pd.shell ~= 'mlo' or DoorResource ~= 'ox' then return end
+    for i = 1, (type(pd.door_data) == 'table' and pd.door_data.count or 0) do
+        local door = exports.ox_doorlock:getDoorFromName(('ps_mloproperty%s_%s'):format(property.property_id, i))
+        if door then
+            local who = {}
+            for _, cid in ipairs(door.characters or {}) do
+                if cid ~= sellerCid and cid ~= buyerCid then who[#who + 1] = cid end
+            end
+            who[#who + 1] = buyerCid
+            exports.ox_doorlock:editDoor(door.id, { characters = who })
+            if door.groups then exports.ox_doorlock:editDoor(door.id, { groups = '' }) end
+        end
+    end
+end
+
+local function nearDoor(src, pd, dist)
+    local door = doorOf(pd)
+    return door and #(GetEntityCoords(GetPlayerPed(src)) - door) <= dist
+end
+
+---What a player at the door is told before buying.
+lib.callback.register('dps_housing:dealInfo', function(_, id)
+    local property = Property.Get(id)
+    if not property then return nil end
+    local pd = property.propertyData
+    local d = Deals[tostring(id)] or {}
+    local shell = Config.Shells[pd.shell]
+    local price = pd.price or 0
+    return {
+        street = pd.street,
+        region = pd.region,
+        description = pd.description,
+        type = shell and shell.type,
+        forSale = forSale(pd),
+        price = alonePrice(price),
+        agentPrice = price + agentCut(price),
+        deal = d.deal,
+        rent = d.rent,
+    }
+end)
+
+---Hands the property to the buyer. total = what the buyer pays; agent and cut only when brokered.
+---Returns ok, message.
+local function sell(id, buyerSrc, agentSrc)
+    local property = Property.Get(id)
+    if not property then return false, 'no such property' end
+    local pd = property.propertyData
+    if not forSale(pd) then return false, 'not for sale' end
+    local price = pd.price or 0
+    if price < 1 then return false, 'no price set' end
+
+    local buyer = QBCore.Functions.GetPlayer(buyerSrc)
+    if not buyer then return false, 'no buyer' end
+    local cid = buyer.PlayerData.citizenid
+    if pd.owner == cid then return false, 'the buyer already owns it' end
+    if not nearDoor(buyerSrc, pd, 6.0) then return false, 'the buyer must be at the front door' end
+
+    local agent = agentSrc and QBCore.Functions.GetPlayer(agentSrc)
+    if agentSrc and not agent then return false, 'no agent' end
+    local cut = agent and agentCut(price) or 0
+    local total = agent and (price + cut) or alonePrice(price)
+
+    local sellerCid = pd.owner
+    local seller = sellerCid and QBCore.Functions.GetPlayerByCitizenId(sellerCid)
+    if sellerCid and not seller then return false, 'the owner must be in the city to sell' end
+    if (buyer.PlayerData.money.bank or 0) < total then return false, 'not enough money in the bank' end
+    if not buyer.Functions.RemoveMoney('bank', total, ('Bought %s'):format(pd.street)) then return false, 'payment failed' end
+    if seller then seller.Functions.AddMoney('bank', price, ('Sold %s'):format(pd.street)) end
+    local agentPart, agencyPart, agency = 0, 0, nil
+    if agent then agentPart, agencyPart, agency = payCut(agent, cut, pd.street) end
+
+    local key = tostring(id)
+    pd.owner = cid
+    pd.for_sale = false
+    pd.furnitures = {}
+    MySQL.update.await('UPDATE properties SET owner_citizenid = ?, for_sale = 0 WHERE property_id = ?', { cid, tonumber(id) })
+    if Deals[key] then
+        Deals[key].deal = 'none'
+        MySQL.update.await('UPDATE dps_housing_deals SET deal = "none" WHERE property_id = ?', { tonumber(id) })
+    end
+    buildingSold(property, cid, sellerCid)
+    TriggerClientEvent('ps-housing:client:updateProperty', -1, 'UpdateOwner', key, cid)
+    TriggerClientEvent('ps-housing:client:updateProperty', -1, 'UpdateForSale', key, 0)
+
+    Framework.ox.SendLog(('property %s bought for $%s from %s%s'):format(id, total, sellerCid or 'the bank',
+        agent and (', agent %s cut $%s (agent $%s, agency $%s)'):format(agent.PlayerData.citizenid, cut, agentPart, agencyPart)
+            or ', no agent'),
+        'house.bought', buyerSrc, { property_id = id, price = price, paid = total, seller = sellerCid or 'bank',
+            agent = agent and agent.PlayerData.citizenid, cut = cut,
+            agent_part = agentPart, agency_part = agencyPart, agency = agency })
+    return true, total, agentPart
+end
+
+---Buying alone at the door: the price + 40%.
+lib.callback.register('dps_housing:buy', function(src, id)
+    return sell(id, src)
+end)
+
+---An agent at the door: who could buy (players by the door, not the agent).
+lib.callback.register('dps_housing:nearBuyers', function(src, id)
+    if not CanMakeProperty(src) then return nil end
+    local property = Property.Get(id)
+    if not property or not nearDoor(src, property.propertyData, 6.0) then return nil end
+    local list = {}
+    for _, p in ipairs(GetPlayers()) do
+        local s = tonumber(p)
+        if s ~= src and nearDoor(s, property.propertyData, 6.0) then
+            local pl = QBCore.Functions.GetPlayer(s)
+            local ci = pl and pl.PlayerData.charinfo
+            if ci then list[#list + 1] = { src = s, name = ('%s %s'):format(ci.firstname, ci.lastname) } end
+        end
+    end
+    return list
+end)
+
+---An agent brokers the sale: the buyer is asked, then pays the price + the agent's cut.
+lib.callback.register('dps_housing:brokerSale', function(src, id, buyerSrc)
+    if not CanMakeProperty(src) then return false, 'real estate on duty only' end
+    buyerSrc = tonumber(buyerSrc)
+    if not buyerSrc or buyerSrc == src or not GetPlayerName(buyerSrc) then return false, 'no buyer' end
+    local property = Property.Get(id)
+    if not property then return false, 'no such property' end
+    local pd = property.propertyData
+    if not forSale(pd) then return false, 'not for sale' end
+    if not nearDoor(src, pd, 6.0) then return false, 'stand at the front door' end
+
+    local agent = QBCore.Functions.GetPlayer(src)
+    local ci = agent and agent.PlayerData.charinfo
+    local price = pd.price or 0
+    local answer = lib.callback.await('dps_housing:brokerAsk', buyerSrc, {
+        street = pd.street,
+        price = price + agentCut(price),
+        alone = alonePrice(price),
+        agent = ci and ('%s %s'):format(ci.firstname, ci.lastname) or 'An agent',
+    })
+    if answer ~= 'confirm' then return false, 'the buyer said no' end
+    local ok, res, mine = sell(id, buyerSrc, src)
+    TriggerClientEvent('ox_lib:notify', buyerSrc, { type = ok and 'success' or 'error',
+        description = ok and ('You bought %s'):format(pd.street) or res })
+    return ok, ok and mine or res
+end)
+
+-- The real estate screen (/realestate). Everyone sees homes for sale and their own. Staff and real
+-- estate agents on duty see every home and change them, by grade (Config.RealtorGrades).
+
+local function who(src)
+    local ok, agency = CanMakeProperty(src)
+    local player = QBCore.Functions.GetPlayer(src)
+    if not player then return nil end
+    local staff = ok and agency == 'staff'
+    local grade = -1
+    if staff then grade = 99
+    elseif ok then grade = tonumber(player.PlayerData.job.grade.level) or 0 end
+    local function may(what) return grade >= (Config.RealtorGrades[what] or 99) end
+    return {
+        cid = player.PlayerData.citizenid,
+        staff = staff,
+        agent = ok and not staff,
+        grade = grade,
+        can = { list = may('list'), sale = may('sale'), manage = may('manage'), delete = may('delete') },
+    }
+end
+
+local function row(id, property, me)
+    local pd = property.propertyData
+    local d = Deals[tostring(id)] or {}
+    local price = tonumber(pd.price) or 0
+    local door = doorOf(pd)
+    return {
+        id = tostring(id),
+        street = pd.street or pd.apartment or ('Home ' .. tostring(id)),
+        region = pd.region or '',
+        description = pd.description or '',
+        shell = pd.shell,
+        building = pd.shell == 'mlo',
+        price = price,
+        alone = alonePrice(price),
+        forSale = forSale(pd),
+        owned = pd.owner ~= nil,
+        mine = property:CheckForAccess(me.cid),
+        owner = pd.owner ~= nil and pd.owner == me.cid,
+        keys = #(pd.has_access or {}),
+        deal = d.deal,
+        rent = d.rent,
+        garage = type(pd.garage_data) == 'table' and pd.garage_data.x ~= nil,
+        camera = DpsHasCamera(id),
+        door = door and { x = door.x, y = door.y } or nil,
+    }
+end
+
+lib.callback.register('dps_housing:screen:homes', function(src)
+    local me = who(src)
+    if not me then return nil end
+    local homes = {}
+    for id, property in pairs(PropertiesTable) do
+        local pd = property.propertyData
+        if me.grade >= 0 or property:CheckForAccess(me.cid) or (forSale(pd) and not pd.owner) then
+            homes[#homes + 1] = row(id, property, me)
+        end
+    end
+    table.sort(homes, function(a, b) return a.street < b.street end)
+    return { me = { staff = me.staff, agent = me.agent, can = me.can }, homes = homes }
+end)
+
+---Keys of a home, for its owner: who holds one, and who stands near enough to be given one.
+lib.callback.register('dps_housing:screen:keys', function(src, id)
+    local me = who(src)
+    local property = me and Property.Get(tostring(id))
+    if not property or property.propertyData.owner ~= me.cid then return nil end
+    local holders, near = {}, {}
+    for _, cid in ipairs(property.propertyData.has_access or {}) do
+        local p = QBCore.Functions.GetPlayerByCitizenId(cid) or QBCore.Functions.GetOfflinePlayerByCitizenId(cid)
+        local ci = p and p.PlayerData.charinfo
+        holders[#holders + 1] = { cid = cid, name = ci and ('%s %s'):format(ci.firstname, ci.lastname) or cid }
+    end
+    local at = GetEntityCoords(GetPlayerPed(src))
+    for _, other in ipairs(GetPlayers()) do
+        other = tonumber(other)
+        local p = other ~= src and QBCore.Functions.GetPlayer(other)
+        if p and not property:CheckForAccess(p.PlayerData.citizenid)
+            and (property.playersInside[tostring(other)] or #(GetEntityCoords(GetPlayerPed(other)) - at) <= 5.0) then
+            near[#near + 1] = { src = other, name = GetCharName(other) }
+        end
+    end
+    return { holders = holders, near = near }
+end)
+
+local NEEDS = { forsale = 'sale', price = 'manage', description = 'manage', shell = 'manage',
+    door = 'manage', garage = 'manage', delete = 'delete' }
+
+lib.callback.register('dps_housing:screen:act', function(src, id, what, value)
+    local me = who(src)
+    local need = NEEDS[what]
+    if not me or not need or not me.can[need] then return false, 'you may not do that' end
+    local property = Property.Get(tostring(id))
+    if not property then return false, 'that home is gone' end
+    local pd = property.propertyData
+    -- a home someone owns is theirs: an agent changes only homes the bank holds
+    if pd.owner and not me.staff then return false, 'someone owns this home: staff only' end
+    local data = { realtorSrc = src }
+
+    if what == 'forsale' then
+        data.forsale = value == true
+        property:UpdateForSale(data)
+    elseif what == 'price' then
+        data.price = money(value)
+        if not data.price then return false, 'set a price' end
+        property:UpdatePrice(data)
+    elseif what == 'description' then
+        data.description = clean(value, 300)
+        if not data.description then return false, 'write a description, 300 letters at most' end
+        property:UpdateDescription(data)
+    elseif what == 'shell' then
+        if type(value) ~= 'string' or not Config.Shells[value] then return false, 'that shell has no front door yet' end
+        if pd.shell == 'mlo' then return false, 'this home is a building, not a shell' end
+        if next(property.playersInside) then return false, 'someone is inside' end
+        data.shell = value
+        property:UpdateShell(data)
+    elseif what == 'door' then
+        if pd.shell == 'mlo' then return false, 'a building keeps its own doors' end
+        local door = spot(value)
+        if not door then return false, 'bad door spot' end
+        if #(GetEntityCoords(GetPlayerPed(src)) - door) > 15.0 then return false, 'stand at the front door' end
+        data.door = { x = value.x, y = value.y, z = value.z, h = value.h }
+        data.street = clean(value.street, 100) or pd.street
+        data.region = clean(value.region, 100) or pd.region
+        property:UpdateDoor(data)
+    elseif what == 'garage' then
+        if value == false then
+            property:UpdateGarage(data)
+        else
+            local garage = spot(value)
+            local door = doorOf(pd)
+            if not garage then return false, 'bad garage spot' end
+            if door and #(garage - door) > 100.0 then return false, 'the garage is too far from the door' end
+            data.garage = { x = value.x, y = value.y, z = value.z, h = value.h }
+            property:UpdateGarage(data)
+        end
+    elseif what == 'delete' then
+        if next(property.playersInside) then return false, 'someone is inside' end
+        property:DeleteProperty(data)
+        Deals[tostring(id)] = nil
+        MySQL.query('DELETE FROM dps_housing_deals WHERE property_id = ?', { tonumber(id) })
+        DpsCameraRemoved(id)
+        print(('[dps_housing] property %s deleted by %s'):format(tostring(id), me.cid))
+        return true, nil, nil
+    end
+
+    print(('[dps_housing] property %s: %s changed by %s'):format(tostring(id), what, me.cid))
+    return true, nil, row(id, property, me)
+end)

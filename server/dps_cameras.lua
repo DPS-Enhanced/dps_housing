@@ -19,6 +19,18 @@ CreateThread(function()
     print(('[dps_housing] door cameras: %d fitted'):format(#rows))
 end)
 
+function DpsHasCamera(id)
+    return fitted[tostring(id)] == true
+end
+
+---A home was deleted: its camera goes with it.
+function DpsCameraRemoved(id)
+    id = tostring(id)
+    if not fitted[id] then return end
+    fitted[id] = nil
+    MySQL.query('DELETE FROM dps_housing_cameras WHERE property_id = ?', { id })
+end
+
 local function doorOf(property)
     local door = property.propertyData.door_data
     if type(door) ~= 'table' or not door.x then return nil end
