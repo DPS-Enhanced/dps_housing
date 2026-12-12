@@ -136,6 +136,10 @@ RegisterNUICallback('housingGarage', function(data, cb)
     end)
 end)
 
+RegisterNUICallback('housingRecord', function(_, cb)
+    cb(lib.callback.await('dps_housing:screen:record', false) or false)
+end)
+
 RegisterNUICallback('housingSign', function(data, cb)
     cb('ok')
     close()

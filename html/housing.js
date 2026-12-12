@@ -183,6 +183,23 @@
     if (top() && top().name === 'shells') back(); else draw();
   }
 
+  // The agent record: your totals, each agent's totals for a boss, then your last deals.
+  const KIND = { sale: 'Sale', lease: 'Lease', listing: 'Listing' };
+  const tally = (t) => `${t.sales} ${t.sales === 1 ? 'sale' : 'sales'} · ${t.leases} ${t.leases === 1 ? 'lease' : 'leases'} · ${t.listings} ${t.listings === 1 ? 'listing' : 'listings'}`;
+  function recordRows(d) {
+    const rows = [];
+    if (d.mine) rows.push({ label: 'You', line: tally(d.mine), tag: [money(d.mine.earned), true], off: true, run: () => {} });
+    (d.agents || []).forEach((t) => rows.push({ label: t.name || 'An agent', line: `${tally(t)} · agency earned ${money(t.agency_earned)}`,
+      tag: [money(t.earned), false], off: true, run: () => {} }));
+    (d.recent || []).forEach((r) => rows.push({ label: `${KIND[r.kind] || r.kind} · ${r.street || 'A home'}`,
+      line: `${r.day} · ${money(r.amount)}${r.kind === 'lease' ? ' rent' : ''}`, tag: r.agent_part > 0 ? [money(r.agent_part), false] : null, off: true, run: () => {} }));
+    return rows;
+  }
+  async function openRecord() {
+    const data = await post('housingRecord');
+    if (data) go('record', { data });
+  }
+
   async function openKeys(id) {
     const data = await post('housingKeys', { id });
     if (data) go('keys', { id, data });
@@ -221,6 +238,7 @@
         { label: 'New home in a building', line: 'A real house on the map. You mark its doors and outline', run: () =>
           go('form', { building: true, at: 0, values: { street: here.street || '', deal: 'sale', price: '', rent: '', description: '', floors: '1', garage: 'no' } }) },
         { label: 'Shell doors', line: 'Give a shell its front door', run: () => openShells('setup') },
+        { label: 'My record', line: 'Your listings, sales and leases, and what you earned', run: () => openRecord() },
       ] : []),
       card: (r) => r, enter: (r) => r.run(),
       hints: () => [MOVE, ['Enter', 'Open'], CLOSE],
@@ -236,6 +254,13 @@
       enter: (h) => go('home', { id: h.id }),
       hints: () => [MOVE, ['Enter', 'Open'], BACK],
       none: 'Nothing here yet',
+    },
+    record: {
+      eyebrow: () => 'Real estate', title: () => 'My record',
+      rows: (v) => recordRows(v.data),
+      card: (r) => r, enter: () => {},
+      hints: () => [MOVE, BACK],
+      none: 'Nothing on your record yet',
     },
     keys: {
       eyebrow: (v) => homeOf(v.id).street, title: () => 'Keys',

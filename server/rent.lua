@@ -333,6 +333,7 @@ local function start(id, tenantSrc, agentSrc)
     save(id)
     publish()
     lease(id, pd, tenantSrc, agent, rent, landlord)
+    if agent and DpsAgentRecord then DpsAgentRecord(agent, 'lease', id, pd.street, rent, agentPart, agencyPart) end
 
     Framework.ox.SendLog(('property %s rented by %s at %s%s'):format(id, cid, cash(rent),
         agent and (', agent %s'):format(agent.PlayerData.citizenid) or ', no agent'),
