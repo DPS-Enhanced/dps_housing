@@ -1,15 +1,10 @@
 Framework = {}
 
 PoliceJobs = {}
-RealtorJobs = {}
 
 -- Convert config table to usable keys
 for i = 1, #Config.PoliceJobNames do
     PoliceJobs[Config.PoliceJobNames[i]] = true
-end
-
-for i = 1, #Config.RealtorJobNames do
-    RealtorJobs[Config.RealtorJobNames[i]] = true
 end
 
 if IsDuplicityVersion() then
@@ -105,10 +100,10 @@ Framework.qb = {
                         icon = "fas fa-eye",
                         action = showcase,
                         canInteract = function()
+                            -- DPS: an agent is any job of type 'realestate', on duty. The same rule as
+                            -- CanMakeProperty on the server.
                             local job = PlayerData.job
-                            local jobName = job.name
-                            local onDuty = job.onduty
-                            return RealtorJobs[jobName] and onDuty
+                            return job and job.type == 'realestate' and job.onduty
                         end,
                     },
                     {
@@ -116,10 +111,10 @@ Framework.qb = {
                         icon = "fas fa-circle-info",
                         action = showData,
                         canInteract = function()
+                            -- DPS: an agent is any job of type 'realestate', on duty. The same rule as
+                            -- CanMakeProperty on the server.
                             local job = PlayerData.job
-                            local jobName = job.name
-                            local onDuty = job.onduty
-                            return RealtorJobs[jobName] and onDuty
+                            return job and job.type == 'realestate' and job.onduty
                         end,
                     },
                     {
@@ -368,9 +363,7 @@ Framework.ox = {
                         -- if property.propertyData.owner ~= nil then return false end -- if its owned, it cannot be showcased
                         
                         local job = PlayerData.job
-                        local jobName = job.name
-
-                        return RealtorJobs[jobName]
+                        return job and job.type == 'realestate' and job.onduty
                     end,
                 },
                 {
@@ -379,9 +372,7 @@ Framework.ox = {
                     onSelect = said("Property Info", showData),
                     canInteract = function()
                         local job = PlayerData.job
-                        local jobName = job.name
-                        local onDuty = job.onduty
-                        return RealtorJobs[jobName] and onDuty
+                        return job and job.type == 'realestate' and job.onduty
                     end,
                 },
                 {
