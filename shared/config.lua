@@ -56,6 +56,18 @@ Config.Rent = {
     agentCut = 0.50, -- the agent's cut of the first rent when an agent signs the tenant, from 0 to 1. Shared with the agency like a sale's cut.
 }
 
+-- Sale signs an agent stands near a home that is on the market.
+Config.SaleSigns = {
+    limit = 3,       -- signs one home may have
+    reach = 150.0,   -- metres from the home's front door a sign may stand
+    -- the signs to choose from: a name for the agent, and the game's prop
+    models = {
+        { label = 'Small sign', model = 'prop_forsale_dyn_01' },
+        { label = 'Post sign', model = 'prop_forsale_sign_01' },
+        { label = 'Large board', model = 'prop_forsale_lrg_01' },
+    },
+}
+
 Config.MinGradeToRaid = 3  -- Minimum grade to raid a property
 
 Config.RaidNeedsWarrant = true

@@ -120,6 +120,19 @@ An owner puts their own home on the market through a real estate agent.
   Anything the tenant left is the owner's. The home is for rent again until the owner takes it off.
 - A let home cannot be sold until the tenant is gone.
 
+## Sale signs
+
+An agent on duty stands a sale sign anywhere near a home that is on the market.
+
+- On `/realestate`, open the home and pick **Place a sale sign**. Choose the kind, walk to the
+  spot, face the way the sign should face, and press E.
+- Anyone can look at a sign and pick **Read the Sign**. It shows the price or the rent and marks
+  the front door on their map.
+- An agent on duty takes a sign down at the sign: **Take the Sign Down**.
+- A sign comes down by itself when the home is sold, rented or taken off the market.
+- A home has 3 signs at most, within 150 metres of its front door. Both numbers, and the signs to
+  choose from, are in `Config.SaleSigns`. The signs are the game's own for-sale props.
+
 ## Papers
 
 Official city papers go to the phone's Files app, in a folder named Housing. Each has a number, the
@@ -236,7 +249,7 @@ your inventory's item list and to a shop:
 ## Still to come
 
 - Leases: a year or more, about 25% cheaper than rent. Leaving early pays out what is left.
-- Agency offices, ads for players selling their homes, and for-sale signs set by agents.
+- Agency offices, and ads for players selling their homes.
 - On the housing screen: commercial spaces (shop shells), gardens and apartments.
 - For a home in a building: moving or adding doors after it is made.
 - The furniture screen redrawn in the DPS look.
@@ -248,6 +261,9 @@ your inventory's item list and to a shop:
   or by hand. Three notices, then eviction, with the tenant's things kept for 7 days. Rent goes to
   the city's account. Before, a rent could be set on a listing and nothing else happened. New
   file `server/rent.lua`, new table `dps_housing_rent`. Starts clean. Not yet tried in game.
+- **12 December 2026, 2.3.0.** Sale signs. An agent stands a sign near a home on the market, and
+  anyone can read it. New files `server/signs.lua` and `client/signs.lua`, new table
+  `dps_housing_signs`. Starts clean. Not yet tried in game: the sign props are not yet seen.
 - **12 December 2026, 2.2.0.** Owners sell and rent out their own homes through an agent. The agent
   lists it at the front door and the owner is asked. Rent is paid to the owner, less the agency's
   share. New columns `dps_housing_deals.lessor` and `dps_housing_rent.landlord`, added at start.
@@ -283,6 +299,7 @@ your inventory's item list and to a shop:
 
 - Prices: `MARKUP`, `CUT` and `CUT_MAX` in `server/realtor.lua`.
 - The agency's part of the cut: `Config.AgencyShare` in `shared/config.lua`.
+- Sale signs: `Config.SaleSigns` in `shared/config.lua`.
 - The agency's share of an owner's rent: `Config.Rent.agencyShare` in `shared/config.lua`.
 - Rent: `Config.Rent` in `shared/config.lua` (the clock, the notices, the days things are kept, the agent's cut).
 - Who may change a home: `Config.RealtorGrades` in `shared/config.lua`.

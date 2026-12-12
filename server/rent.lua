@@ -58,6 +58,8 @@ local function publish()
         if forRent(id) then open[id] = true end
     end
     GlobalState.dpsForRent = open
+    -- a home that left the market loses its sale signs
+    if DpsSignsSweep then DpsSignsSweep() end
 end
 
 ---The doors of a building home, with nobody living in it: the agency's agents can open them
