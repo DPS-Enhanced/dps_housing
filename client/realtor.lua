@@ -136,6 +136,16 @@ RegisterNUICallback('housingGarage', function(data, cb)
     end)
 end)
 
+RegisterNUICallback('housingRecord', function(_, cb)
+    cb(lib.callback.await('dps_housing:screen:record', false) or false)
+end)
+
+RegisterNUICallback('housingSign', function(data, cb)
+    cb('ok')
+    close()
+    CreateThread(function() DpsPlaceSign(data.id) end)
+end)
+
 RegisterNUICallback('housingSetup', function(data, cb)
     cb('ok')
     local s = DpsShellOf(data.model)
@@ -277,6 +287,41 @@ function DpsBrokerLease(id)
 end
 
 ---The tenant is asked by the agent's lease.
+---An agent lists an owner's own home. The owner stands at the door with them and is asked.
+function DpsListForOwner(id)
+    local r = lib.inputDialog('List for the owner', {
+        { type = 'select', label = 'Deal', required = true, default = 'sale', options = {
+            { value = 'sale', label = 'For sale' }, { value = 'rent', label = 'For rent' }, { value = 'both', label = 'For sale or rent' } } },
+        { type = 'number', label = 'Sale price', description = 'Leave empty for rent only', min = 1 },
+        { type = 'number', label = 'Rent', description = 'Leave empty for sale only', min = 1 },
+    })
+    if not r then return end
+    lib.notify({ type = 'info', description = 'Waiting for the owner' })
+    local ok, res = lib.callback.await('dps_housing:listForOwner', false, id, { deal = r[1], price = r[2], rent = r[3] })
+    lib.notify({ type = ok and 'success' or 'error', description = ok and 'Listed' or res })
+end
+
+lib.callback.register('dps_housing:ownerAsk', function(offer)
+    local lines = {}
+    if offer.deal ~= 'rent' then
+        lines[#lines + 1] = ('For sale at %s. You are paid the price when it sells.'):format(money(offer.price))
+    end
+    if offer.deal ~= 'sale' then
+        lines[#lines + 1] = ('For rent at %s every %d hours the tenant is in the city. The agency keeps %d%% for managing it.')
+            :format(money(offer.rent), offer.hours, offer.share)
+        lines[#lines + 1] = 'While a tenant lives there you cannot go in, and the keys you gave out stop working.'
+        lines[#lines + 1] = 'The tenant can use your furniture and storage. Empty your storage first.'
+    end
+    lines[#lines + 1] = 'You can take it off the market on /realestate.'
+    return lib.alertDialog({
+        header = ('List %s'):format(offer.street),
+        content = ('%s wants to put your home on the market.  \n'):format(offer.agent) .. table.concat(lines, '  \n'),
+        centered = true,
+        cancel = true,
+        labels = { confirm = 'Agree', cancel = 'No' },
+    })
+end)
+
 lib.callback.register('dps_housing:leaseAsk', function(offer)
     return lib.alertDialog({
         header = ('Rent %s'):format(offer.street),
