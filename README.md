@@ -202,6 +202,7 @@ your inventory's item list and to a shop:
 - The agency's part of the cut: `Config.AgencyShare` in `shared/config.lua`.
 - Who may change a home: `Config.RealtorGrades` in `shared/config.lua`.
 - Shell types and first descriptions: `shared/dps_shell_info.lua`.
+- Furniture: `Config.Furnitures` in `shared/config.lua`. Four categories (Kawaii Gaming, Killstore, Lunatic Studio, GCOM and MURM; 169 pieces) need their prop pack started: `KawaiixQuasar_props`, `KillstorexQuasar_props`, `lunaticstudio_promo001`, `murm_dec_pack`. Without the pack, take that category out.
 - The housing screen: `ui/public/housing.js` and `ui/public/housing.css`, plain files. The
   furniture screen is still the Svelte one in `ui`. `npm ci` and `npm run build` in `ui` write
   both to `html`.
