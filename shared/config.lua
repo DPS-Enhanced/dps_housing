@@ -52,7 +52,20 @@ Config.Rent = {
     period = 600,    -- minutes the tenant is in the city between one rent and the next. 600 = 10 hours.
     notices = 3,     -- missed rents that bring a notice. The next missed rent after these evicts.
     holdDays = 7,    -- real days an evicted tenant's furniture and stash are kept, and they can pay to move back in.
+    agencyShare = 0.10, -- an owner's own home, let through an agency: the agency's share of each rent for managing it, from 0 to 1. The owner gets the rest.
     agentCut = 0.50, -- the agent's cut of the first rent when an agent signs the tenant, from 0 to 1. Shared with the agency like a sale's cut.
+}
+
+-- Sale signs an agent stands near a home that is on the market.
+Config.SaleSigns = {
+    limit = 3,       -- signs one home may have
+    reach = 150.0,   -- metres from the home's front door a sign may stand
+    -- the signs to choose from: a name for the agent, and the game's prop
+    models = {
+        { label = 'Small sign', model = 'prop_forsale_dyn_01' },
+        { label = 'Post sign', model = 'prop_forsale_sign_01' },
+        { label = 'Large board', model = 'prop_forsale_lrg_01' },
+    },
 }
 
 Config.MinGradeToRaid = 3  -- Minimum grade to raid a property
