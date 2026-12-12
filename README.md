@@ -61,9 +61,14 @@ The seller, the bank or a player, always gets the price that was set.
 | How it is bought | The buyer pays | Where the extra goes |
 |---|---|---|
 | Alone, at the door (and online, when that is built) | The price + 40% | The bank |
-| Through a real estate agent | The price + the agent's cut | The agent: 20% of the price, at most $50,000 |
+| Through a real estate agent | The price + the agent's cut | The cut is 20% of the price, at most $50,000. 70% of it goes to the agent and 30% to the agency's account in the bank. |
 
-A $100,000 home costs $140,000 alone, or $120,000 through an agent, who earns $20,000.
+A $100,000 home costs $140,000 alone, or $120,000 through an agent. Of that $20,000 cut the agent
+earns $14,000 and the agency $6,000.
+
+The agency is the agent's own real estate job. Its part is paid with `dps_core`'s `AccountAdd`, so
+the manager sees it in the job's account at the bank. If that account cannot be paid, the agent
+gets the whole cut, so no money is lost. Staff who broker a sale without the job keep the whole cut.
 
 ## Real estate agencies
 
@@ -175,6 +180,10 @@ your inventory's item list and to a shop:
 
 ## Recent changes
 
+- **12 December 2026, 2.0.10.** The agent's cut on a sale is shared with the agency: 30% goes to
+  the agency's account in the bank (`Config.AgencyShare`), 70% to the agent. Before, the agency
+  earned nothing. Needs `dps_core` 0.9.1 for the money to reach the bank. Starts clean. Not yet
+  tried in game.
 - **12 December 2026, 2.0.9.** Homes in real buildings can be made on the `/realestate` screen:
   New home in a building. The agent marks the doors and the outline in the world. The doors are
   made in `ox_doorlock` by the server, so the agent needs no admin right. Buying a building home
@@ -190,6 +199,7 @@ your inventory's item list and to a shop:
 ## Change it
 
 - Prices: `MARKUP`, `CUT` and `CUT_MAX` in `server/realtor.lua`.
+- The agency's part of the cut: `Config.AgencyShare` in `shared/config.lua`.
 - Who may change a home: `Config.RealtorGrades` in `shared/config.lua`.
 - Shell types and first descriptions: `shared/dps_shell_info.lua`.
 - The housing screen: `ui/public/housing.js` and `ui/public/housing.css`, plain files. The

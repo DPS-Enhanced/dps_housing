@@ -207,12 +207,35 @@ end)
 -- Prices (Damon): the seller, bank or player, always gets the price. Bought alone, online or at
 -- the door, the buyer pays the price + 40%; the 40% goes to the bank. Bought through an agent,
 -- the buyer pays the price + the agent's cut: 20% of the price, at most $50,000.
+-- The cut is shared: Config.AgencyShare of it goes to the agency's account, the rest to the agent.
 local MARKUP = 0.40
 local CUT = 0.20
 local CUT_MAX = 50000
 
 local function alonePrice(price) return price + math.floor(price * MARKUP) end
 local function agentCut(price) return math.min(math.floor(price * CUT), CUT_MAX) end
+
+---Pays the cut on a sale: the agency's part to its account, the rest to the agent.
+---The agency is the agent's own real estate job. Staff who are not agents keep the whole cut.
+---If the agency's account cannot be paid, the agent gets all of it, so no money is lost.
+---@return integer agentPart, integer agencyPart, string? agency
+local function payCut(agent, cut, street)
+    local job = agent.PlayerData.job
+    local agency = job and job.type == 'realestate' and job.name or nil
+    local share = math.max(0, math.min(1, tonumber(Config.AgencyShare) or 0))
+    local agencyPart = agency and math.floor(cut * share) or 0
+
+    if agencyPart > 0 then
+        local ok, paid = pcall(function()
+            return exports.dps_core:AccountAdd(agency, agencyPart, ('Sale of %s'):format(street), agent.PlayerData.citizenid)
+        end)
+        if not (ok and paid) then agencyPart = 0 end
+    end
+
+    local agentPart = cut - agencyPart
+    if agentPart > 0 then agent.Functions.AddMoney('bank', agentPart, ('Commission %s'):format(street)) end
+    return agentPart, agencyPart, agencyPart > 0 and agency or nil
+end
 
 ---The front door. A building's is its first door in ox_doorlock.
 local function doorOf(pd)
@@ -297,7 +320,8 @@ local function sell(id, buyerSrc, agentSrc)
     if (buyer.PlayerData.money.bank or 0) < total then return false, 'not enough money in the bank' end
     if not buyer.Functions.RemoveMoney('bank', total, ('Bought %s'):format(pd.street)) then return false, 'payment failed' end
     if seller then seller.Functions.AddMoney('bank', price, ('Sold %s'):format(pd.street)) end
-    if agent then agent.Functions.AddMoney('bank', cut, ('Commission %s'):format(pd.street)) end
+    local agentPart, agencyPart, agency = 0, 0, nil
+    if agent then agentPart, agencyPart, agency = payCut(agent, cut, pd.street) end
 
     local key = tostring(id)
     pd.owner = cid
@@ -313,10 +337,12 @@ local function sell(id, buyerSrc, agentSrc)
     TriggerClientEvent('ps-housing:client:updateProperty', -1, 'UpdateForSale', key, 0)
 
     Framework.ox.SendLog(('property %s bought for $%s from %s%s'):format(id, total, sellerCid or 'the bank',
-        agent and (', agent %s cut $%s'):format(agent.PlayerData.citizenid, cut) or ', no agent'),
+        agent and (', agent %s cut $%s (agent $%s, agency $%s)'):format(agent.PlayerData.citizenid, cut, agentPart, agencyPart)
+            or ', no agent'),
         'house.bought', buyerSrc, { property_id = id, price = price, paid = total, seller = sellerCid or 'bank',
-            agent = agent and agent.PlayerData.citizenid, cut = cut })
-    return true, total
+            agent = agent and agent.PlayerData.citizenid, cut = cut,
+            agent_part = agentPart, agency_part = agencyPart, agency = agency })
+    return true, total, agentPart
 end
 
 ---Buying alone at the door: the price + 40%.
@@ -362,10 +388,10 @@ lib.callback.register('dps_housing:brokerSale', function(src, id, buyerSrc)
         agent = ci and ('%s %s'):format(ci.firstname, ci.lastname) or 'An agent',
     })
     if answer ~= 'confirm' then return false, 'the buyer said no' end
-    local ok, res = sell(id, buyerSrc, src)
+    local ok, res, mine = sell(id, buyerSrc, src)
     TriggerClientEvent('ox_lib:notify', buyerSrc, { type = ok and 'success' or 'error',
         description = ok and ('You bought %s'):format(pd.street) or res })
-    return ok, ok and agentCut(price) or res
+    return ok, ok and mine or res
 end)
 
 -- The real estate screen (/realestate). Everyone sees homes for sale and their own. Staff and real

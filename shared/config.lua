@@ -43,6 +43,10 @@ Config.DoorCameraItem = 'home_camera'
 
 Config.RealtorGrades = { list = 0, sale = 0, manage = 1, delete = 2 }
 
+-- The agency's part of an agent's cut on a sale, from 0 to 1. 0.30 = 30% goes to the agency's
+-- account in the bank and 70% to the agent. 0 gives the agent all of it.
+Config.AgencyShare = 0.30
+
 Config.MinGradeToRaid = 3  -- Minimum grade to raid a property
 
 Config.RaidNeedsWarrant = true

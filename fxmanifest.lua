@@ -5,7 +5,7 @@ game "gta5"
 name 'dps_housing'
 author 'DPS Enhanced. A port of ps-housing by Xirvin and Project Sloth.'
 license 'CC-BY-NC-SA-4.0'
-version '2.0.9'
+version '2.0.10'
 
 repository 'Project-Sloth/ps-housing'
 
