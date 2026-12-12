@@ -631,10 +631,8 @@ RegisterNetEvent("ps-housing:server:showcaseProperty", function(property_id)
 
     local PlayerData = GetPlayerData(src)
     local job = PlayerData.job
-    local jobName = job.name
-    local onDuty = job.onduty
 
-    if RealtorJobs[jobName] and onDuty then
+    if job and job.type == 'realestate' and job.onduty then
         local showcase = lib.callback.await('ps-housing:cb:showcase', src)
         if showcase == "confirm" then
             property:PlayerEnter(src)
@@ -1091,12 +1089,12 @@ lib.callback.register('ps-housing:cb:getPropertyInfo', function (source, propert
     if not property then return end
 
     
+    -- DPS: only an agent on duty is told who owns a home. This used to turn away an agent off
+    -- duty and answer everyone else.
     local PlayerData = GetPlayerData(src)
     local job = PlayerData.job
-    local jobName = job.name
-    local onDuty = job.onduty
 
-    if RealtorJobs[jobName] and not onDuty then return end
+    if not (job and job.type == 'realestate' and job.onduty) then return end
 
     local data = {}
 
