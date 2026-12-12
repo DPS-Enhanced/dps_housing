@@ -3,8 +3,8 @@
 -- door and opens /realestate, New home: picks a shell, then the street, the deal (sale, rent, or both),
 -- the prices, a description and an optional garage spot. New home in a building does the same for a
 -- house on the map: the agent marks its doors and its outline (dps_housing:makeBuilding).
--- A new property has no owner: the bank holds it and rents it out until someone buys it.
--- Rent itself (every 10 hours online, notices, eviction, leases) is the next step.
+-- A new property has no owner: the bank holds it until someone buys or rents it.
+-- Rent is in server/rent.lua.
 
 local DEALS = { sale = true, rent = true, both = true }
 local MAX_PRICE = 100000000
@@ -54,6 +54,7 @@ local function listing(data, fallback)
     if not deal then return nil, 'choose sale, rent, or both' end
     local price = deal ~= 'rent' and money(data.price)
     local rent = deal ~= 'sale' and money(data.rent)
+    if rent and rent > 10000000 then return nil, 'the rent is $10,000,000 at most' end
     if deal ~= 'rent' and not price then return nil, 'set a sale price' end
     if deal ~= 'sale' and not rent then return nil, 'set the rent' end
     local street = clean(data.street, 100)
@@ -72,6 +73,7 @@ local function listed(src, id, l, agency)
     MySQL.insert.await('INSERT INTO dps_housing_deals (property_id, deal, rent, agency, made_by) VALUES (?, ?, ?, ?, ?)',
         { tonumber(id), l.deal, l.rent or 0, agency, player and player.PlayerData.citizenid })
     Deals[tostring(id)] = { deal = l.deal, rent = l.rent or 0, agency = agency }
+    if DpsRentChanged then DpsRentChanged() end
     Framework.ox.SendLog(('property %s listed: %s, %s, sale $%s, rent $%s'):format(id, l.street, l.deal, l.price or 0, l.rent or 0),
         'house.listed', src, { property_id = id, deal = l.deal, price = l.price, rent = l.rent, agency = agency or 'staff' })
 end
@@ -300,6 +302,7 @@ local function sell(id, buyerSrc, agentSrc)
     if not property then return false, 'no such property' end
     local pd = property.propertyData
     if not forSale(pd) then return false, 'not for sale' end
+    if DpsRentBusy and DpsRentBusy(id) then return false, 'this home has a tenant' end
     local price = pd.price or 0
     if price < 1 then return false, 'no price set' end
 
@@ -319,6 +322,10 @@ local function sell(id, buyerSrc, agentSrc)
     if sellerCid and not seller then return false, 'the owner must be in the city to sell' end
     if (buyer.PlayerData.money.bank or 0) < total then return false, 'not enough money in the bank' end
     if not buyer.Functions.RemoveMoney('bank', total, ('Bought %s'):format(pd.street)) then return false, 'payment failed' end
+    -- The home changes hands now, before anything below waits. A second buyer or a renter arriving
+    -- in the same moment finds it gone.
+    pd.owner = cid
+    pd.for_sale = false
     if seller then seller.Functions.AddMoney('bank', price, ('Sold %s'):format(pd.street)) end
     local agentPart, agencyPart, agency = 0, 0, nil
     if agent then agentPart, agencyPart, agency = payCut(agent, cut, pd.street) end
@@ -333,6 +340,7 @@ local function sell(id, buyerSrc, agentSrc)
         MySQL.update.await('UPDATE dps_housing_deals SET deal = "none" WHERE property_id = ?', { tonumber(id) })
     end
     buildingSold(property, cid, sellerCid)
+    if DpsRentChanged then DpsRentChanged() end
     TriggerClientEvent('ps-housing:client:updateProperty', -1, 'UpdateOwner', key, cid)
     TriggerClientEvent('ps-housing:client:updateProperty', -1, 'UpdateForSale', key, 0)
 
@@ -420,7 +428,10 @@ local function row(id, property, me)
     local d = Deals[tostring(id)] or {}
     local price = tonumber(pd.price) or 0
     local door = doorOf(pd)
+    local r = DpsRentRow and DpsRentRow(id, me) or {}
     return {
+        forRent = r.forRent, rented = r.rented, held = r.held, tenant = r.tenant, owed = r.owed, auto = r.auto,
+        missed = r.missed, notices = r.notices, dueIn = r.dueIn, holdDays = r.holdDays,
         id = tostring(id),
         street = pd.street or pd.apartment or ('Home ' .. tostring(id)),
         region = pd.region or '',
@@ -448,7 +459,8 @@ lib.callback.register('dps_housing:screen:homes', function(src)
     local homes = {}
     for id, property in pairs(PropertiesTable) do
         local pd = property.propertyData
-        if me.grade >= 0 or property:CheckForAccess(me.cid) or (forSale(pd) and not pd.owner) then
+        if me.grade >= 0 or property:CheckForAccess(me.cid) or (forSale(pd) and not pd.owner)
+            or (DpsForRent and DpsForRent(id)) or (DpsRentMine and DpsRentMine(id, me.cid)) then
             homes[#homes + 1] = row(id, property, me)
         end
     end
@@ -482,15 +494,26 @@ end)
 local NEEDS = { forsale = 'sale', price = 'manage', description = 'manage', shell = 'manage',
     door = 'manage', garage = 'manage', delete = 'delete' }
 
+local RENT_ACTS = { rentpay = true, rentauto = true, rentleave = true }
+
 lib.callback.register('dps_housing:screen:act', function(src, id, what, value)
     local me = who(src)
+    -- the tenant's own buttons: pay, pay automatically or by hand, move out
+    if me and RENT_ACTS[what] and DpsRentAct then
+        local ok, msg = DpsRentAct(src, id, what, value)
+        local property = Property.Get(tostring(id))
+        return ok, msg, property and row(id, property, who(src)) or nil
+    end
     local need = NEEDS[what]
     if not me or not need or not me.can[need] then return false, 'you may not do that' end
     local property = Property.Get(tostring(id))
     if not property then return false, 'that home is gone' end
     local pd = property.propertyData
     -- a home someone owns is theirs: an agent changes only homes the bank holds
-    if pd.owner and not me.staff then return false, 'someone owns this home: staff only' end
+    local rented = DpsRentBusy ~= nil and DpsRentBusy(id)
+    if (pd.owner or rented) and not me.staff then return false, 'someone owns this home: staff only' end
+    -- a tenant's things are inside, also while an evicted tenant's things are kept
+    if rented and (what == 'forsale' or what == 'shell') then return false, 'this home has a tenant' end
     local data = { realtorSrc = src }
 
     if what == 'forsale' then
@@ -532,9 +555,11 @@ lib.callback.register('dps_housing:screen:act', function(src, id, what, value)
         end
     elseif what == 'delete' then
         if next(property.playersInside) then return false, 'someone is inside' end
+        if DpsRentBusy and DpsRentBusy(id) and not me.staff then return false, 'this home has a tenant: staff only' end
         property:DeleteProperty(data)
         Deals[tostring(id)] = nil
         MySQL.query('DELETE FROM dps_housing_deals WHERE property_id = ?', { tonumber(id) })
+        if DpsRentChanged then DpsRentChanged(id, true) end
         DpsCameraRemoved(id)
         print(('[dps_housing] property %s deleted by %s'):format(tostring(id), me.cid))
         return true, nil, nil
@@ -543,3 +568,6 @@ lib.callback.register('dps_housing:screen:act', function(src, id, what, value)
     print(('[dps_housing] property %s: %s changed by %s'):format(tostring(id), what, me.cid))
     return true, nil, row(id, property, me)
 end)
+
+-- What server/rent.lua shares with this file.
+DpsRealtor = { deals = Deals, doorOf = doorOf, nearDoor = nearDoor, payCut = payCut, buildingSold = buildingSold }

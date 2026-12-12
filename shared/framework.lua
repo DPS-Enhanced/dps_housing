@@ -355,6 +355,25 @@ Framework.ox = {
                     end,
                 },
                 {
+                    label = "Rent Property",
+                    icon = "fas fa-key",
+                    onSelect = said("Rent Property", function() DpsRentProperty(property_id) end),
+                    canInteract = function()
+                        local open = GlobalState.dpsForRent
+                        return open ~= nil and open[tostring(property_id)] == true
+                    end,
+                },
+                {
+                    label = "Broker Lease",
+                    icon = "fas fa-file-signature",
+                    onSelect = said("Broker Lease", function() DpsBrokerLease(property_id) end),
+                    canInteract = function()
+                        local open = GlobalState.dpsForRent
+                        local job = PlayerData.job
+                        return open ~= nil and open[tostring(property_id)] == true and job and job.type == 'realestate' and job.onduty
+                    end,
+                },
+                {
                     label = "Showcase Property",
                     icon = "fas fa-eye",
                     onSelect = said("Showcase Property", showcase),

@@ -75,10 +75,11 @@ function Property:PlayerLeave(src)
 
     local citizenid = GetCitizenid(src)
 
-    if self:CheckForAccess(citizenid) then
-        local Player = QBCore.Functions.GetPlayer(src)
-        local insideMeta = Player.PlayerData.metadata["inside"]
-
+    -- Anyone marked as inside this home is cleared, access or not. An evicted tenant walking out
+    -- has no access any more and was left marked as inside.
+    local Player = QBCore.Functions.GetPlayer(src)
+    local insideMeta = Player and Player.PlayerData.metadata["inside"]
+    if insideMeta and (self:CheckForAccess(citizenid) or tostring(insideMeta.property_id) == tostring(self.property_id)) then
         insideMeta.property_id = nil
         Player.Functions.SetMetaData("inside", insideMeta)
     end

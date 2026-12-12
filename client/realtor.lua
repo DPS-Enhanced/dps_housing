@@ -236,6 +236,58 @@ function DpsBrokerSale(id)
     lib.notify({ type = ok and 'success' or 'error', description = ok and ('Sold. Your cut: %s'):format(money(res)) or res })
 end
 
+---The Rent option at the door.
+function DpsRentProperty(id)
+    local info = lib.callback.await('dps_housing:rentInfo', false, id)
+    if not info then return lib.notify({ type = 'error', description = 'Not for rent' }) end
+    local lines = {
+        ('%s now, from your bank. That is the first rent.'):format(money(info.rent)),
+        ('Then %s every %d hours you are in the city.'):format(money(info.rent), info.hours),
+        ('Miss it and you get a notice. After %d notices you are evicted.'):format(info.notices),
+    }
+    if info.type then lines[#lines + 1] = info.type end
+    if info.description and info.description ~= '' then lines[#lines + 1] = info.description end
+    local answer = lib.alertDialog({
+        header = ('Rent %s'):format(info.street),
+        content = table.concat(lines, '  \n'),
+        centered = true,
+        cancel = true,
+        labels = { confirm = 'Rent', cancel = 'Not now' },
+    })
+    if answer ~= 'confirm' then return end
+    local ok, res = lib.callback.await('dps_housing:rent', false, id)
+    lib.notify({ type = ok and 'success' or 'error',
+        description = ok and ('You rent %s. Pay and manage it on /realestate.'):format(info.street) or res })
+end
+
+---The Broker Lease option at the door, for an agent: pick the tenant standing by the door.
+function DpsBrokerLease(id)
+    local near = lib.callback.await('dps_housing:nearBuyers', false, id)
+    if not near then return lib.notify({ type = 'error', description = 'Stand at the front door, on duty' }) end
+    if #near == 0 then return lib.notify({ type = 'error', description = 'No tenant at the door' }) end
+    local options = {}
+    for _, b in ipairs(near) do options[#options + 1] = { value = b.src, label = b.name } end
+    local r = lib.inputDialog('Broker lease', {
+        { type = 'select', label = 'Tenant', options = options, default = options[1].value, required = true },
+    })
+    if not r then return end
+    lib.notify({ type = 'info', description = 'Waiting for the tenant' })
+    local ok, res = lib.callback.await('dps_housing:brokerLease', false, id, r[1])
+    lib.notify({ type = ok and 'success' or 'error', description = ok and ('Rented. Your cut: %s'):format(money(res)) or res })
+end
+
+---The tenant is asked by the agent's lease.
+lib.callback.register('dps_housing:leaseAsk', function(offer)
+    return lib.alertDialog({
+        header = ('Rent %s'):format(offer.street),
+        content = ('%s offers it for %s now, from your bank.  \nThen %s every %d hours you are in the city.')
+            :format(offer.agent, money(offer.rent), money(offer.rent), offer.hours),
+        centered = true,
+        cancel = true,
+        labels = { confirm = 'Rent', cancel = 'Not now' },
+    })
+end)
+
 ---The buyer is asked by the agent's sale.
 lib.callback.register('dps_housing:brokerAsk', function(offer)
     return lib.alertDialog({

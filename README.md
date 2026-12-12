@@ -28,8 +28,9 @@ with credit, never sold.
 - **Make a home in a real building.** For a house on the map with a real inside (an MLO), they
   mark its doors and walk its outline. The doors lock. The agency can open them to show the home
   until it is sold. After that only the owner and their key holders can.
-- **The bank holds every home nobody owns** until someone buys it. A rent can be set on a listing.
-  Taking rent is still to come.
+- **The bank holds every home nobody owns** until someone buys or rents it.
+- **Rent.** A home listed for rent is rented at its front door, alone or through an agent. Rent
+  falls due every 10 hours the tenant is in the city. Three notices, then eviction. See "Rent".
 - **Buy at the door.** Anyone can buy alone at the door, or buy through an agent for less.
 - **Every sale is in the record.** Listings, sales, keys, furniture and raids are written to the
   `dps_core` record, searched in game with `/dpslogs`.
@@ -70,6 +71,34 @@ The agency is the agent's own real estate job. Its part is paid with `dps_core`'
 the manager sees it in the job's account at the bank. If that account cannot be paid, the agent
 gets the whole cut, so no money is lost. Staff who broker a sale without the job keep the whole cut.
 
+## Rent
+
+A home listed for rent, or for sale and rent, can be rented while the bank holds it.
+
+| Step | What happens |
+|---|---|
+| Moving in | At the front door: Rent Property, or an agent's Broker Lease. The tenant pays the first rent from the bank. |
+| The rent clock | Counts only the minutes the tenant is in the city. Every 10 hours of that, the next rent is owed. |
+| Paying | From the bank by itself (the default), or by hand on `/realestate`. The tenant can switch. |
+| A missed rent | If the last rent is still owed when the next falls due, the tenant gets a notice. |
+| Eviction | After three notices, the next missed rent evicts the tenant. |
+| After eviction | Furniture and storage are kept for 7 real days. Paying what is owed on `/realestate` moves the tenant back in. After 7 days the home is emptied and listed again. |
+| Moving out | On `/realestate`, once nothing is owed. The home is emptied and listed again. |
+
+- **Where the rent goes.** To the city's account, through `dps_core`. With an agent, half of the
+  first rent is the agent's cut, shared with the agency the same way as a sale's cut.
+- **A tenant lives in the home like an owner:** doors, keys for friends, furniture, storage and the
+  garage. In the data the tenant is the home's owner, and a row in `dps_housing_rent` marks it as
+  a tenancy. A rented home cannot be sold.
+- **Renting a second home** is refused while rent is owed on another.
+- A home for sale and rent comes off sale while it is rented, and goes back on sale after.
+- The numbers are in `Config.Rent` in `shared/config.lua`.
+- **The lease** is a paper in the tenant's Files app on the phone, in a folder named Housing. It is
+  an official city lease with a number. The text is locked, the tenant cannot delete it, and they
+  sign it with their phone signature. It needs `sd-phone`. Without the phone there is no paper and
+  rent still works.
+- Not built yet: long leases at a lower price, and owners renting out homes they own.
+
 ## Real estate agencies
 
 Any job with `type = 'realestate'` is a real estate agency. The DPS job list,
@@ -109,13 +138,15 @@ The number grows as staff and agents set up shells under Shell doors on the hous
 
 | Command or option | Who | What it does |
 |---|---|---|
-| `/realestate` | Anyone | The housing screen. Everyone gets My places and For sale, and can set a waypoint to a home. |
-| `/realestate`, My places | Anyone | The homes you own or hold a key to. Open one for its keys (owner: give a key to someone standing near you, or take one back), its furniture (when you stand inside) and its door camera. |
+| `/realestate` | Anyone | The housing screen. Everyone gets My places and For sale or rent, and can set a waypoint to a home. |
+| `/realestate`, My places | Anyone | The homes you own, rent or hold a key to. A tenant pays rent here, switches between paying by hand and from the bank, and moves out. Open one for its keys (owner: give a key to someone standing near you, or take one back), its furniture (when you stand inside) and its door camera. |
 | `/realestate`, All properties | Staff, or real estate on duty | Every home. Open one to put it up for sale or take it off, change its price, description or shell, move its front door, add or remove its garage, or delete it. |
 | `/realestate`, New home | Staff, or real estate on duty | Stand at the front door, facing it. Pick a shell, then the street, deal, prices, description and garage. |
 | `/realestate`, New home in a building | Staff, or real estate on duty | For a house on the map with a real inside. Fill in the street, deal, prices, description, floors and garage. Then, in the world: look at each closed door and press E, front door first (G adds the other half of a double door). Walk to each corner of the building and press E. Enter ends each step, Backspace undoes one. |
 | `/realestate`, Shell doors | Staff, or real estate on duty | Set up a shell: you stand inside it, walk to the front door, face into the room and press E, then check its name, type and description. |
 | Buy Property (at the door) | Anyone | Buy alone, for the price + 40%. |
+| Rent Property (at the door) | Anyone | Rent a home that is listed for rent. You pay the first rent. |
+| Broker Lease (at the door) | Real estate on duty | Pick the tenant standing at the door. They are asked, and pay the first rent. You earn a cut of it. |
 | Broker Sale (at the door) | Real estate on duty | Pick the buyer standing at the door. They are asked, and pay the price + your cut. |
 | Showcase Property (at the door) | Real estate on duty | Go inside to show the home. |
 | Property Info (at the door) | Real estate on duty | The owner's name, the street, the price and the shell. No other player is told who owns a home. |
@@ -169,8 +200,7 @@ your inventory's item list and to a shop:
 
 ## Still to come
 
-- Rent: due every 10 hours the renter is online, paid by hand or by an automatic draw set up
-  online. Three notices, then eviction.
+- The deed and the sale contract as papers in the phone's Files app, like the lease.
 - Leases: a year or more, about 25% cheaper than rent. Leaving early pays out what is left.
 - Owners renting out homes they own.
 - Agency offices, ads for players selling their homes, and for-sale signs set by agents.
@@ -180,6 +210,19 @@ your inventory's item list and to a shop:
 
 ## Recent changes
 
+- **12 December 2026, 2.1.0.** Rent works. A home listed for rent is rented at its door, alone or
+  through an agent. Rent falls due every 10 hours the tenant is in the city, paid from the bank
+  or by hand. Three notices, then eviction, with the tenant's things kept for 7 days. Rent goes to
+  the city's account. Before, a rent could be set on a listing and nothing else happened. New
+  file `server/rent.lua`, new table `dps_housing_rent`. Starts clean. Not yet tried in game.
+- **12 December 2026, 2.1.0.** The tenant gets the lease as an official paper in the phone's Files
+  app. Starts clean. Not yet tried in game.
+- **12 December 2026, 2.1.0.** Fixed with rent: two people buying the same home in the same moment
+  could both pay, and one got nothing. The home now changes hands the moment the money is taken.
+- **12 December 2026, 2.1.0.** Fixed with rent: every change of owner gave every player a new map
+  blip for the home, and a building's old owner kept its walk-in zone. Both are now removed first.
+- **12 December 2026, 2.1.0.** Fixed with rent: a player who lost access while inside a home stayed
+  marked as inside it after walking out.
 - **12 December 2026, 2.0.10.** The agent's cut on a sale is shared with the agency: 30% goes to
   the agency's account in the bank (`Config.AgencyShare`), 70% to the agent. Before, the agency
   earned nothing. Needs `dps_core` 0.9.1 for the money to reach the bank. Starts clean. Not yet
@@ -200,6 +243,7 @@ your inventory's item list and to a shop:
 
 - Prices: `MARKUP`, `CUT` and `CUT_MAX` in `server/realtor.lua`.
 - The agency's part of the cut: `Config.AgencyShare` in `shared/config.lua`.
+- Rent: `Config.Rent` in `shared/config.lua` (the clock, the notices, the days things are kept, the agent's cut).
 - Who may change a home: `Config.RealtorGrades` in `shared/config.lua`.
 - Shell types and first descriptions: `shared/dps_shell_info.lua`.
 - Furniture: `Config.Furnitures` in `shared/config.lua`. Four categories (Kawaii Gaming, Killstore, Lunatic Studio, GCOM and MURM; 169 pieces) need their prop pack started: `KawaiixQuasar_props`, `KillstorexQuasar_props`, `lunaticstudio_promo001`, `murm_dec_pack`. Without the pack, take that category out.

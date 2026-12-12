@@ -903,13 +903,24 @@ function Property:UpdateOwner(newOwner)
 
     self.owner = newOwner == citizenid
 
+    -- The old owner's map blip and building zones go first. Before, every change of owner left
+    -- them behind and gave every player a new blip.
+    self:RemoveBlip()
+    if self.mloData then
+        if self.mloData.point then self.mloData.point:remove() end
+        if self.mloData.poly then self.mloData.poly:remove() end
+        self.mloData = nil
+    end
+
     if self.propertyData.shell == 'mlo' then
         self:RegisterMlo()
     end
     self:UnregisterGarageZone()
     self:RegisterGarageZone()
 
-    self:CreateBlip()
+    if self.owner or self.has_access then
+        self:CreateBlip()
+    end
 
     if not self.inProperty then return end
 
