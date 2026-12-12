@@ -82,19 +82,20 @@
   };
 
   // ---- homes: what the list and the info card say about one
-  const homeTag = (h) => h.held && h.tenant ? ['Evicted', true] : h.mine ? [h.rented ? 'Renting' : 'Yours', true]
+  const homeTag = (h) => h.landlord ? ['Let out', true] : h.held && h.tenant ? ['Evicted', true] : h.mine ? [h.rented ? 'Renting' : 'Yours', true]
     : h.held ? ['Held', false] : h.rented ? ['Rented', false] : h.owned ? ['Owned', false]
     : h.forSale ? [h.forRent ? 'Sale or rent' : 'For sale', true] : h.forRent ? ['For rent', true] : ['Off market', false];
   // time left on the rent clock, which only runs while the tenant is in the city
   const playTime = (m) => m >= 60 ? `${Math.floor(m / 60)} h ${m % 60} min in the city` : `${m} min in the city`;
-  const homeOwner = (h) => h.rented ? (h.tenant ? 'The bank. You rent it' : 'The bank. Rented')
-    : h.held ? 'The bank. Held after an eviction' : h.mine ? 'You' : h.owned ? 'A resident' : 'The bank';
+  const homeOwner = (h) => h.landlord ? (h.held ? 'You. The tenant is evicted' : 'You. Let to a tenant')
+    : h.rented ? (h.byOwner ? (h.tenant ? 'A resident. You rent it' : 'A resident. Rented') : h.tenant ? 'The bank. You rent it' : 'The bank. Rented')
+    : h.held ? (h.byOwner ? 'A resident. Held after an eviction' : 'The bank. Held after an eviction') : h.mine ? 'You' : h.owned ? 'A resident' : 'The bank';
   const homeInfo = (h) => ({
     eyebrow: h.region,
     title: h.street,
     facts: [
       ['Price', num(money(h.price))],
-      ['Bought alone', !h.owned && h.forSale && num(money(h.alone))],
+      ['Bought alone', !h.mine && h.forSale && num(money(h.alone))],
       ['Rent', h.rent > 0 && h.deal !== 'sale' && num(money(h.rent))],
       ['Rent owed', h.owed > 0 && num(money(h.owed))],
       ['Next rent in', h.rented && h.dueIn != null && esc(playTime(h.dueIn))],
@@ -133,10 +134,13 @@
       a.push(h.auto
         ? { label: 'Pay rent by hand', line: 'Now it is taken from your bank by itself', run: () => act(h.id, 'rentauto', false) }
         : { label: 'Pay rent automatically', line: 'Now you pay it by hand, here', run: () => act(h.id, 'rentauto', true) });
-      a.push({ label: 'Move out', line: 'End the rent. The home is emptied', run: () =>
+      a.push({ label: 'Move out', line: h.byOwner ? 'End the rent. What you leave is the owner\'s' : 'End the rent. The home is emptied', run: () =>
         ask(`Move out of ${h.street}? Furniture and anything left in storage is lost.`, 'Move out', () => act(h.id, 'rentleave')) });
     }
     if (h.forRent && !h.mine) a.push({ label: 'Rent this home', line: `${money(h.rent)} each rent. Go to its front door to sign`, off: true, run: () => {} });
+    if (h.owner && !h.rented) a.push(h.forSale || h.forRent
+      ? { label: 'Take off the market', line: 'Nobody can buy or rent it', run: () => act(h.id, 'unlist') }
+      : { label: 'Sell or rent it out', line: 'Meet a real estate agent at your front door', off: true, run: () => {} });
     if (h.mine) {
       if (h.owner) a.push({ label: 'Keys', line: h.keys ? `${h.keys} ${h.keys === 1 ? 'key' : 'keys'} out` : 'No keys out', run: () => openKeys(h.id) });
       a.push(here.inside === h.id
@@ -146,6 +150,7 @@
         ? { label: 'Door camera', line: 'Watch the front door', run: () => { post('housingWatch', { id: h.id }); close(); } }
         : { label: 'Door camera', line: 'None fitted. Fit a Home Camera at the front door', off: true, run: () => {} });
     }
+    if (me.can.list && (h.forSale || h.forRent)) a.push({ label: 'Place a sale sign', line: 'Walk to the spot and face the way it should face', run: () => { post('housingSign', { id: h.id }); close(); } });
     // a home someone owns is theirs: only staff change it (the server checks the same)
     if (h.owned && !me.staff) return a;
     if (me.can.sale && !h.owned) a.push(h.forSale
@@ -178,6 +183,23 @@
     if (top() && top().name === 'shells') back(); else draw();
   }
 
+  // The agent record: your totals, each agent's totals for a boss, then your last deals.
+  const KIND = { sale: 'Sale', lease: 'Lease', listing: 'Listing' };
+  const tally = (t) => `${t.sales} ${t.sales === 1 ? 'sale' : 'sales'} · ${t.leases} ${t.leases === 1 ? 'lease' : 'leases'} · ${t.listings} ${t.listings === 1 ? 'listing' : 'listings'}`;
+  function recordRows(d) {
+    const rows = [];
+    if (d.mine) rows.push({ label: 'You', line: tally(d.mine), tag: [money(d.mine.earned), true], off: true, run: () => {} });
+    (d.agents || []).forEach((t) => rows.push({ label: t.name || 'An agent', line: `${tally(t)} · agency earned ${money(t.agency_earned)}`,
+      tag: [money(t.earned), false], off: true, run: () => {} }));
+    (d.recent || []).forEach((r) => rows.push({ label: `${KIND[r.kind] || r.kind} · ${r.street || 'A home'}`,
+      line: `${r.day} · ${money(r.amount)}${r.kind === 'lease' ? ' rent' : ''}`, tag: r.agent_part > 0 ? [money(r.agent_part), false] : null, off: true, run: () => {} }));
+    return rows;
+  }
+  async function openRecord() {
+    const data = await post('housingRecord');
+    if (data) go('record', { data });
+  }
+
   async function openKeys(id) {
     const data = await post('housingKeys', { id });
     if (data) go('keys', { id, data });
@@ -200,7 +222,7 @@
   }
 
   // The three lists of places: mine, on the market, all of them.
-  const SHOWN = { mine: (h) => h.mine || (h.held && h.tenant), market: (h) => (h.forSale || h.forRent) && !h.owned, all: () => true };
+  const SHOWN = { mine: (h) => h.mine || h.landlord || (h.held && h.tenant), market: (h) => (h.forSale || h.forRent) && !h.mine, all: () => true };
 
   // ---- the views. A list view has rows or all + hay; a form view has fields + submit.
   const MOVE = ['↑ ↓', 'Move'], BACK = ['Esc', 'Back'], CLOSE = ['Esc', 'Close'];
@@ -216,6 +238,7 @@
         { label: 'New home in a building', line: 'A real house on the map. You mark its doors and outline', run: () =>
           go('form', { building: true, at: 0, values: { street: here.street || '', deal: 'sale', price: '', rent: '', description: '', floors: '1', garage: 'no' } }) },
         { label: 'Shell doors', line: 'Give a shell its front door', run: () => openShells('setup') },
+        { label: 'My record', line: 'Your listings, sales and leases, and what you earned', run: () => openRecord() },
       ] : []),
       card: (r) => r, enter: (r) => r.run(),
       hints: () => [MOVE, ['Enter', 'Open'], CLOSE],
@@ -231,6 +254,13 @@
       enter: (h) => go('home', { id: h.id }),
       hints: () => [MOVE, ['Enter', 'Open'], BACK],
       none: 'Nothing here yet',
+    },
+    record: {
+      eyebrow: () => 'Real estate', title: () => 'My record',
+      rows: (v) => recordRows(v.data),
+      card: (r) => r, enter: () => {},
+      hints: () => [MOVE, BACK],
+      none: 'Nothing on your record yet',
     },
     keys: {
       eyebrow: (v) => homeOf(v.id).street, title: () => 'Keys',
