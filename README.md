@@ -100,7 +100,38 @@ A home listed for rent, or for sale and rent, can be rented while the bank holds
 - The letterhead and seal are the pictures in `html/lease/`. They are served from this script, and
   nothing loads from outside. Their lettering is the Cinzel font, under the SIL Open Font Licence:
   see `html/lease/OFL.txt`.
-- Not built yet: long leases at a lower price, and owners renting out homes they own.
+- Not built yet: long leases at a lower price.
+
+## Owners selling and renting out their homes
+
+An owner puts their own home on the market through a real estate agent.
+
+1. The owner and an agent on duty meet at the home's front door.
+2. The agent picks **List for Owner** on the door and sets the deal: for sale, for rent, or both.
+3. The owner is asked on their screen. Nothing is listed without their yes.
+4. The owner takes it off the market again on `/realestate`.
+
+- **A sale** pays the owner the price. The buyer pays the price and the fee, as for any home.
+- **Rent** is paid to the owner's bank, in the city or away. The agency keeps a share of each rent
+  for managing it: `Config.Rent.agencyShare`, 10% as shipped.
+- **While a tenant lives there** the owner cannot go in, and the keys the owner gave out stop
+  working. The tenant uses the furniture and storage that are there.
+- **When the tenant leaves or the hold time ends** the home goes back to the owner as it stands.
+  Anything the tenant left is the owner's. The home is for rent again until the owner takes it off.
+- A let home cannot be sold until the tenant is gone.
+
+## Papers
+
+Official city papers go to the phone's Files app, in a folder named Housing. Each has a number, the
+city letterhead and the city seal. The text is locked, and the holder signs with the phone signature.
+
+| Paper | Who gets it | When |
+|---|---|---|
+| Lease | The tenant | On renting. It cannot be deleted. |
+| Contract of Sale | The buyer, and an owner who sells | On a sale. |
+| Deed of Title | The buyer | On a sale. |
+
+They need `sd-phone`. Without the phone there are no papers, and sales and rent still work.
 
 ## Real estate agencies
 
@@ -149,6 +180,7 @@ The number grows as staff and agents set up shells under Shell doors on the hous
 | `/realestate`, Shell doors | Staff, or real estate on duty | Set up a shell: you stand inside it, walk to the front door, face into the room and press E, then check its name, type and description. |
 | Buy Property (at the door) | Anyone | Buy alone, for the price + 40%. |
 | Rent Property (at the door) | Anyone | Rent a home that is listed for rent. You pay the first rent. |
+| List for Owner (at the door) | Real estate on duty | Put an owner's own home on the market. The owner stands with you and is asked. |
 | Broker Lease (at the door) | Real estate on duty | Pick the tenant standing at the door. They are asked, and pay the first rent. You earn a cut of it. |
 | Broker Sale (at the door) | Real estate on duty | Pick the buyer standing at the door. They are asked, and pay the price + your cut. |
 | Showcase Property (at the door) | Real estate on duty | Go inside to show the home. |
@@ -203,9 +235,7 @@ your inventory's item list and to a shop:
 
 ## Still to come
 
-- The deed and the sale contract as papers in the phone's Files app, like the lease.
 - Leases: a year or more, about 25% cheaper than rent. Leaving early pays out what is left.
-- Owners renting out homes they own.
 - Agency offices, ads for players selling their homes, and for-sale signs set by agents.
 - On the housing screen: commercial spaces (shop shells), gardens and apartments.
 - For a home in a building: moving or adding doors after it is made.
@@ -218,6 +248,13 @@ your inventory's item list and to a shop:
   or by hand. Three notices, then eviction, with the tenant's things kept for 7 days. Rent goes to
   the city's account. Before, a rent could be set on a listing and nothing else happened. New
   file `server/rent.lua`, new table `dps_housing_rent`. Starts clean. Not yet tried in game.
+- **12 December 2026, 2.2.0.** Owners sell and rent out their own homes through an agent. The agent
+  lists it at the front door and the owner is asked. Rent is paid to the owner, less the agency's
+  share. New columns `dps_housing_deals.lessor` and `dps_housing_rent.landlord`, added at start.
+  Starts clean. Not yet tried in game.
+- **12 December 2026, 2.1.1.** A sale gives papers. The buyer gets a Deed of Title and a Contract of
+  Sale in the phone's Files app. An owner who sells gets the contract too. Both are official city
+  papers like the lease. Starts clean. Not yet tried in game.
 - **12 December 2026, 2.1.0.** The tenant gets the lease as an official paper in the phone's Files
   app. Starts clean. Not yet tried in game.
 - **12 December 2026, 2.1.0.** Fixed with rent: two people buying the same home in the same moment
@@ -246,6 +283,7 @@ your inventory's item list and to a shop:
 
 - Prices: `MARKUP`, `CUT` and `CUT_MAX` in `server/realtor.lua`.
 - The agency's part of the cut: `Config.AgencyShare` in `shared/config.lua`.
+- The agency's share of an owner's rent: `Config.Rent.agencyShare` in `shared/config.lua`.
 - Rent: `Config.Rent` in `shared/config.lua` (the clock, the notices, the days things are kept, the agent's cut).
 - Who may change a home: `Config.RealtorGrades` in `shared/config.lua`.
 - Shell types and first descriptions: `shared/dps_shell_info.lua`.
