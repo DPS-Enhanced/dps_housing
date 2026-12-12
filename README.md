@@ -94,9 +94,12 @@ A home listed for rent, or for sale and rent, can be rented while the bank holds
 - A home for sale and rent comes off sale while it is rented, and goes back on sale after.
 - The numbers are in `Config.Rent` in `shared/config.lua`.
 - **The lease** is a paper in the tenant's Files app on the phone, in a folder named Housing. It is
-  an official city lease with a number. The text is locked, the tenant cannot delete it, and they
+  an official city lease with a number, a city letterhead and a seal. The text is locked, the tenant cannot delete it, and they
   sign it with their phone signature. It needs `sd-phone`. Without the phone there is no paper and
   rent still works.
+- The letterhead and seal are the pictures in `html/lease/`. They are served from this script, and
+  nothing loads from outside. Their lettering is the Cinzel font, under the SIL Open Font Licence:
+  see `html/lease/OFL.txt`.
 - Not built yet: long leases at a lower price, and owners renting out homes they own.
 
 ## Real estate agencies

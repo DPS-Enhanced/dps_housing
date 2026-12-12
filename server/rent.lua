@@ -205,10 +205,11 @@ local function lease(id, pd, tenantSrc, agent, rent)
     local job = agent and agent.PlayerData.job
     local agentLine = agent and ('%s, %s'):format(GetCharName(agent.PlayerData.source) or 'An agent',
         job and job.label or 'Real Estate') or 'None. Signed at the door.'
+    -- The Files app shows a line that is only a web address as a picture. These two are files of
+    -- this script, so they are served from this server and nothing loads from outside.
+    local art = ('https://cfx-nui-%s/html/lease/'):format(GetCurrentResourceName())
     local text = table.concat({
-        'CITY OF LOS SANTOS',
-        'DEPARTMENT OF HOUSING',
-        '',
+        art .. 'letterhead.svg',
         'RESIDENTIAL LEASE AGREEMENT',
         ('Lease No. %s'):format(number),
         ('Issued %s'):format(os.date('%d %B %Y')),
@@ -244,9 +245,8 @@ local function lease(id, pd, tenantSrc, agent, rent)
         '5.1 The Tenant may end this lease at any time once no rent is owed.',
         '5.2 The premises are cleared when the lease ends.',
         '',
-        '________________________',
         'Issued under the authority of the City of Los Santos. This is an official record. Keep it.',
-        '',
+        art .. 'seal.svg',
         'The Tenant signs below.',
     }, '\n')
     local ok, docId, err = pcall(function()
