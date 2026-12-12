@@ -100,10 +100,14 @@ function RegisterProperty(propertyData, preventEnter, source)
 
     if source and propertyData.shell == 'mlo' then
         if DoorResource == 'ox' then
-            TriggerClientEvent("ps-housing:client:createOxDoors", source, {
-                id = id,
-                doors = propertyData.door_data
-            })
+            -- DPS: the doors are made here, on the server. It used to ask the maker's own game to
+            -- send them to ox_doorlock, which only takes them from an admin.
+            for i, door in ipairs(propertyData.door_data) do
+                if door[1] then door = { doors = { door[1], door[2] }, maxDistance = 2.5 } end
+                door.name = ('ps_mloproperty%s_%s'):format(id, i)
+                local made, err = pcall(function() return exports.ox_doorlock:createDoor(door) end)
+                if not made then print(('[dps_housing] property %s: door %s not made: %s'):format(id, i, err)) end
+            end
         else
             local qb_doorlock = exports['qb-doorlock']
             for _, v in ipairs(propertyData.door_data) do
@@ -125,7 +129,6 @@ function RegisterProperty(propertyData, preventEnter, source)
             end
         end
         propertyData.door_data = {count = #propertyData.door_data}
-        Wait(1000)
     end
 
     id = tostring(id)
