@@ -47,6 +47,14 @@ Config.RealtorGrades = { list = 0, sale = 0, manage = 1, delete = 2 }
 -- account in the bank and 70% to the agent. 0 gives the agent all of it.
 Config.AgencyShare = 0.30
 
+-- Rent, for a home listed for rent.
+Config.Rent = {
+    period = 600,    -- minutes the tenant is in the city between one rent and the next. 600 = 10 hours.
+    notices = 3,     -- missed rents that bring a notice. The next missed rent after these evicts.
+    holdDays = 7,    -- real days an evicted tenant's furniture and stash are kept, and they can pay to move back in.
+    agentCut = 0.50, -- the agent's cut of the first rent when an agent signs the tenant, from 0 to 1. Shared with the agency like a sale's cut.
+}
+
 Config.MinGradeToRaid = 3  -- Minimum grade to raid a property
 
 Config.RaidNeedsWarrant = true

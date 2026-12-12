@@ -82,7 +82,13 @@
   };
 
   // ---- homes: what the list and the info card say about one
-  const homeTag = (h) => h.mine ? ['Yours', true] : h.owned ? ['Owned', false] : h.forSale ? ['For sale', true] : ['Off market', false];
+  const homeTag = (h) => h.held && h.tenant ? ['Evicted', true] : h.mine ? [h.rented ? 'Renting' : 'Yours', true]
+    : h.held ? ['Held', false] : h.rented ? ['Rented', false] : h.owned ? ['Owned', false]
+    : h.forSale ? [h.forRent ? 'Sale or rent' : 'For sale', true] : h.forRent ? ['For rent', true] : ['Off market', false];
+  // time left on the rent clock, which only runs while the tenant is in the city
+  const playTime = (m) => m >= 60 ? `${Math.floor(m / 60)} h ${m % 60} min in the city` : `${m} min in the city`;
+  const homeOwner = (h) => h.rented ? (h.tenant ? 'The bank. You rent it' : 'The bank. Rented')
+    : h.held ? 'The bank. Held after an eviction' : h.mine ? 'You' : h.owned ? 'A resident' : 'The bank';
   const homeInfo = (h) => ({
     eyebrow: h.region,
     title: h.street,
@@ -90,7 +96,12 @@
       ['Price', num(money(h.price))],
       ['Bought alone', !h.owned && h.forSale && num(money(h.alone))],
       ['Rent', h.rent > 0 && h.deal !== 'sale' && num(money(h.rent))],
-      ['Owner', h.mine ? 'You' : h.owned ? 'A resident' : 'The bank'],
+      ['Rent owed', h.owed > 0 && num(money(h.owed))],
+      ['Next rent in', h.rented && h.dueIn != null && esc(playTime(h.dueIn))],
+      ['Rent is paid', h.rented && h.auto != null && (h.auto ? 'From the bank, by itself' : 'By hand')],
+      ['Notices', h.missed > 0 && `${num(h.missed)} of ${num(h.notices)}`],
+      ['Things kept for', h.held && h.holdDays != null && `${num(h.holdDays)} more ${h.holdDays === 1 ? 'day' : 'days'}`],
+      ['Owner', homeOwner(h)],
       [h.building ? 'Kind' : 'Shell', h.building ? 'Real building' : esc(bare(h.shell))],
       ['Garage', h.garage ? 'Yes' : 'No'],
       ['Door camera', h.camera ? 'Fitted' : null],
@@ -116,6 +127,16 @@
   function homeActions(h) {
     const a = [];
     if (h.door) a.push({ label: 'Set waypoint', line: 'Mark the front door on your map', run: () => { post('housingWaypoint', h.door); close(); } });
+    if (h.tenant && h.owed > 0) a.push({ label: h.held ? 'Pay and move back in' : 'Pay rent', line: `${money(h.owed)}, from your bank`, run: () =>
+      ask(`Pay ${money(h.owed)} rent for ${h.street}?`, 'Pay', () => act(h.id, 'rentpay')) });
+    if (h.tenant && h.rented) {
+      a.push(h.auto
+        ? { label: 'Pay rent by hand', line: 'Now it is taken from your bank by itself', run: () => act(h.id, 'rentauto', false) }
+        : { label: 'Pay rent automatically', line: 'Now you pay it by hand, here', run: () => act(h.id, 'rentauto', true) });
+      a.push({ label: 'Move out', line: 'End the rent. The home is emptied', run: () =>
+        ask(`Move out of ${h.street}? Furniture and anything left in storage is lost.`, 'Move out', () => act(h.id, 'rentleave')) });
+    }
+    if (h.forRent && !h.mine) a.push({ label: 'Rent this home', line: `${money(h.rent)} each rent. Go to its front door to sign`, off: true, run: () => {} });
     if (h.mine) {
       if (h.owner) a.push({ label: 'Keys', line: h.keys ? `${h.keys} ${h.keys === 1 ? 'key' : 'keys'} out` : 'No keys out', run: () => openKeys(h.id) });
       a.push(here.inside === h.id
@@ -179,7 +200,7 @@
   }
 
   // The three lists of places: mine, on the market, all of them.
-  const SHOWN = { mine: (h) => h.mine, market: (h) => h.forSale && !h.owned, all: () => true };
+  const SHOWN = { mine: (h) => h.mine || (h.held && h.tenant), market: (h) => (h.forSale || h.forRent) && !h.owned, all: () => true };
 
   // ---- the views. A list view has rows or all + hay; a form view has fields + submit.
   const MOVE = ['↑ ↓', 'Move'], BACK = ['Esc', 'Back'], CLOSE = ['Esc', 'Close'];
@@ -187,8 +208,8 @@
     parts: {
       eyebrow: () => 'Property', title: () => 'Real estate',
       rows: () => [
-        { label: 'My places', line: 'Places you own or hold a key to', tag: [String(homes.filter(SHOWN.mine).length), false], run: () => go('homes', { show: 'mine' }) },
-        { label: 'For sale', line: 'Places on the market', tag: [String(homes.filter(SHOWN.market).length), false], run: () => go('homes', { show: 'market' }) },
+        { label: 'My places', line: 'Places you own, rent or hold a key to', tag: [String(homes.filter(SHOWN.mine).length), false], run: () => go('homes', { show: 'mine' }) },
+        { label: 'For sale or rent', line: 'Places on the market', tag: [String(homes.filter(SHOWN.market).length), false], run: () => go('homes', { show: 'market' }) },
       ].concat(me.can.list ? [
         { label: 'All properties', line: 'Every place in the city', tag: [String(homes.length), false], run: () => go('homes', { show: 'all' }) },
         { label: 'New home', line: 'A shell. Stand at its front door, facing the door', run: () => openShells('make') },
@@ -202,10 +223,10 @@
     homes: {
       search: 'Street, area, shell',
       eyebrow: () => 'Real estate',
-      title: (v) => ({ mine: 'My places', market: 'For sale', all: 'All properties' }[v.show]),
+      title: (v) => ({ mine: 'My places', market: 'For sale or rent', all: 'All properties' }[v.show]),
       all: (v) => homes.filter(SHOWN[v.show]),
       hay: (h) => `${h.street} ${h.region} ${h.shell}`,
-      card: (h) => ({ label: h.street, line: [h.region, money(h.price)].filter(Boolean).join(' · '), tag: homeTag(h) }),
+      card: (h) => ({ label: h.street, line: [h.region, h.forSale || !(h.rent > 0) || h.deal === 'sale' ? money(h.price) : `${money(h.rent)} rent`].filter(Boolean).join(' · '), tag: homeTag(h) }),
       info: homeInfo,
       enter: (h) => go('home', { id: h.id }),
       hints: () => [MOVE, ['Enter', 'Open'], BACK],
