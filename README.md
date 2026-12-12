@@ -25,7 +25,11 @@ with credit, never sold.
   from the model.
 - **Make a property at its front door.** Staff, or a real estate agent on duty, stand at the door
   and pick the shell, the deal (for sale, for rent, or both), the prices, and a garage spot.
-- **The bank holds every home nobody owns,** and rents it out until someone buys it.
+- **Make a home in a real building.** For a house on the map with a real inside (an MLO), they
+  mark its doors and walk its outline. The doors lock. The agency can open them to show the home
+  until it is sold. After that only the owner and their key holders can.
+- **The bank holds every home nobody owns** until someone buys it. A rent can be set on a listing.
+  Taking rent is still to come.
 - **Buy at the door.** Anyone can buy alone at the door, or buy through an agent for less.
 - **Every sale is in the record.** Listings, sales, keys, furniture and raids are written to the
   `dps_core` record, searched in game with `/dpslogs`.
@@ -104,6 +108,7 @@ The number grows as staff and agents set up shells under Shell doors on the hous
 | `/realestate`, My places | Anyone | The homes you own or hold a key to. Open one for its keys (owner: give a key to someone standing near you, or take one back), its furniture (when you stand inside) and its door camera. |
 | `/realestate`, All properties | Staff, or real estate on duty | Every home. Open one to put it up for sale or take it off, change its price, description or shell, move its front door, add or remove its garage, or delete it. |
 | `/realestate`, New home | Staff, or real estate on duty | Stand at the front door, facing it. Pick a shell, then the street, deal, prices, description and garage. |
+| `/realestate`, New home in a building | Staff, or real estate on duty | For a house on the map with a real inside. Fill in the street, deal, prices, description, floors and garage. Then, in the world: look at each closed door and press E, front door first (G adds the other half of a double door). Walk to each corner of the building and press E. Enter ends each step, Backspace undoes one. |
 | `/realestate`, Shell doors | Staff, or real estate on duty | Set up a shell: you stand inside it, walk to the front door, face into the room and press E, then check its name, type and description. |
 | Buy Property (at the door) | Anyone | Buy alone, for the price + 40%. |
 | Broker Sale (at the door) | Real estate on duty | Pick the buyer standing at the door. They are asked, and pay the price + your cut. |
@@ -164,12 +169,18 @@ your inventory's item list and to a shop:
 - Leases: a year or more, about 25% cheaper than rent. Leaving early pays out what is left.
 - Owners renting out homes they own.
 - Agency offices, ads for players selling their homes, and for-sale signs set by agents.
-- On the housing screen: commercial spaces (shop shells), homes inside a building (MLO),
-  gardens and apartments.
+- On the housing screen: commercial spaces (shop shells), gardens and apartments.
+- For a home in a building: moving or adding doors after it is made.
 - The furniture screen redrawn in the DPS look.
 
 ## Recent changes
 
+- **12 December 2026, 2.0.9.** Homes in real buildings can be made on the `/realestate` screen:
+  New home in a building. The agent marks the doors and the outline in the world. The doors are
+  made in `ox_doorlock` by the server, so the agent needs no admin right. Buying a building home
+  now gives the buyer its doors and takes them from the seller and the agency: before, the new
+  sale did not touch the doors. Buy and Broker Sale now find the front door of a building home.
+  Starts clean. Not yet tried in game.
 - **12 December 2026.** One check for who is a real estate agent: the job's type is `realestate`
   and the player is on duty. `Config.RealtorJobNames` is removed. Showcase Property now needs the
   agent on duty in the door menu, as the server already did. Property Info is answered only to an

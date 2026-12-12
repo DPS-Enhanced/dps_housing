@@ -91,7 +91,7 @@
       ['Bought alone', !h.owned && h.forSale && num(money(h.alone))],
       ['Rent', h.rent > 0 && h.deal !== 'sale' && num(money(h.rent))],
       ['Owner', h.mine ? 'You' : h.owned ? 'A resident' : 'The bank'],
-      ['Shell', esc(bare(h.shell))],
+      [h.building ? 'Kind' : 'Shell', h.building ? 'Real building' : esc(bare(h.shell))],
       ['Garage', h.garage ? 'Yes' : 'No'],
       ['Door camera', h.camera ? 'Fitted' : null],
       ['Number', num(h.id)],
@@ -133,8 +133,8 @@
     if (me.can.manage) {
       a.push({ label: 'Change price', line: money(h.price), run: () => go('edit', { id: h.id, what: 'price' }) });
       a.push({ label: 'Change description', line: h.description || 'None', run: () => go('edit', { id: h.id, what: 'description' }) });
-      if (h.shell !== 'mlo') a.push({ label: 'Change shell', line: bare(h.shell), run: () => openShells('change', h.id) });
-      a.push({ label: 'Move front door here', line: 'Where you stand now, facing the door', run: () =>
+      if (!h.building) a.push({ label: 'Change shell', line: bare(h.shell), run: () => openShells('change', h.id) });
+      if (!h.building) a.push({ label: 'Move front door here', line: 'Where you stand now, facing the door', run: () =>
         ask(`Move the front door of ${h.street} to where you stand?`, 'Move it', () => act(h.id, 'door')) });
       a.push({ label: h.garage ? 'Move garage' : 'Add garage', line: 'Stand where cars come out and mark it', run: () => { post('housingGarage', { id: h.id }); close(); } });
       if (h.garage) a.push({ label: 'Remove garage', line: 'The home has no garage', run: () =>
@@ -191,7 +191,9 @@
         { label: 'For sale', line: 'Places on the market', tag: [String(homes.filter(SHOWN.market).length), false], run: () => go('homes', { show: 'market' }) },
       ].concat(me.can.list ? [
         { label: 'All properties', line: 'Every place in the city', tag: [String(homes.length), false], run: () => go('homes', { show: 'all' }) },
-        { label: 'New home', line: 'Stand at its front door, facing the door', run: () => openShells('make') },
+        { label: 'New home', line: 'A shell. Stand at its front door, facing the door', run: () => openShells('make') },
+        { label: 'New home in a building', line: 'A real house on the map. You mark its doors and outline', run: () =>
+          go('form', { building: true, at: 0, values: { street: here.street || '', deal: 'sale', price: '', rent: '', description: '', floors: '1', garage: 'no' } }) },
         { label: 'Shell doors', line: 'Give a shell its front door', run: () => openShells('setup') },
       ] : []),
       card: (r) => r, enter: (r) => r.run(),
@@ -246,13 +248,14 @@
       leave: lookEnd,
     },
     form: {
-      eyebrow: (v) => (shells.find((s) => s.model === v.model) || {}).label || '', title: () => 'New home',
+      eyebrow: (v) => (v.building ? 'Real building' : (shells.find((s) => s.model === v.model) || {}).label || ''), title: () => 'New home',
       fields: (v) => [
         { key: 'street', name: 'Street and number', max: 100 },
         { key: 'deal', name: 'Deal', choices: [['sale', 'For sale'], ['rent', 'For rent'], ['both', 'For sale or rent']] },
         v.values.deal !== 'rent' && { key: 'price', name: 'Sale price', digits: true, max: 9 },
         v.values.deal !== 'sale' && { key: 'rent', name: 'Rent each month (10 hours online)', digits: true, max: 9 },
         { key: 'description', name: 'Description', max: 300 },
+        v.building && { key: 'floors', name: 'Floors', choices: [['1', '1 floor'], ['2', '2 floors'], ['3', '3 floors'], ['4', '4 floors']] },
         { key: 'garage', name: 'Garage', choices: [['no', 'No garage'], ['yes', 'Mark the spot next']] },
       ].filter(Boolean),
       submit: (v) => {
@@ -260,11 +263,11 @@
         if (!x.street.trim()) return focusField(v, 'street');
         if (x.deal !== 'rent' && !(Number(x.price) >= 1)) return focusField(v, 'price');
         if (x.deal !== 'sale' && !(Number(x.rent) >= 1)) return focusField(v, 'rent');
-        post('housingMake', { model: v.model, street: x.street.trim(), deal: x.deal, price: Number(x.price) || 0,
-          rent: Number(x.rent) || 0, description: x.description.trim(), garage: x.garage === 'yes' });
+        post(v.building ? 'housingMakeBuilding' : 'housingMake', { model: v.model, street: x.street.trim(), deal: x.deal, price: Number(x.price) || 0,
+          rent: Number(x.rent) || 0, description: x.description.trim(), garage: x.garage === 'yes', floors: Number(x.floors) || 1 });
         close();
       },
-      hints: () => [['↑ ↓', 'Field'], ['← →', 'Change'], ['Enter', 'List it'], BACK],
+      hints: (v) => [['↑ ↓', 'Field'], ['← →', 'Change'], ['Enter', v.building ? 'Mark doors' : 'List it'], BACK],
     },
     edit: {
       eyebrow: (v) => homeOf(v.id).street, title: (v) => (v.what === 'price' ? 'Change price' : 'Change description'),

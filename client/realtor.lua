@@ -170,6 +170,34 @@ RegisterNUICallback('housingMake', function(data, cb)
     end)
 end)
 
+---A new home in a real building. The screen closes, then the agent marks the doors, walks the
+---outline and, if the home has one, marks the garage spot.
+RegisterNUICallback('housingMakeBuilding', function(data, cb)
+    cb('ok')
+    local at = here()
+    close()
+    CreateThread(function()
+        local doors = DpsMarkDoors()
+        if not doors then return lib.notify({ type = 'error', description = 'Not listed: no doors marked' }) end
+        local outline = DpsMarkOutline()
+        if not outline then return lib.notify({ type = 'error', description = 'Not listed: no outline marked' }) end
+        local garage = data.garage and markGarage() or nil
+        local ok, res = lib.callback.await('dps_housing:makeBuilding', false, {
+            doors = doors,
+            outline = outline,
+            floors = data.floors,
+            garage = garage,
+            street = data.street,
+            region = at.region,
+            deal = data.deal,
+            price = data.price,
+            rent = data.rent,
+            description = data.description,
+        })
+        lib.notify({ type = ok and 'success' or 'error', description = ok and ('Listed: %s'):format(data.street) or ('Not listed: %s'):format(res) })
+    end)
+end)
+
 ---The Buy option at the door.
 function DpsBuyProperty(id)
     local info = lib.callback.await('dps_housing:dealInfo', false, id)

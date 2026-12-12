@@ -1010,20 +1010,7 @@ RegisterNetEvent("ps-housing:client:openFurnitureMenu", function(data)
     Modeler:OpenMenu(data.options.propertyId)
 end)
 
-RegisterNetEvent("ps-housing:client:createOxDoors", function(data)
-    local doors, id in data
-
-    for index, door in ipairs(doors) do
-        local isArray = door[1] ~= nil
-        local name = ('ps_mloproperty%s_%s'):format(id, index)
-
-        door.name = not isArray and name
-
-        local payload = isArray and { doors = door, name = name, maxDistance = 2.5} or door
-
-        TriggerServerEvent('ox_doorlock:editDoorlock', false, payload)
-    end
-end)
+-- DPS: a building's doors are made on the server (RegisterProperty), so no client sends doors.
 
 -- DPS: door removal moved to the server (Property:DeleteProperty), so no client can delete doors.
 RegisterNetEvent("ps-housing:client:DeleteOxDoors", function() end)
