@@ -196,6 +196,70 @@ local function roll(id, player)
     if Rent[id] == t then save(id) end
 end
 
+---The lease, as a paper in the tenant's Files app on the phone. The text is locked, the tenant
+---cannot delete it, and they sign it with their own phone signature. No phone, no paper.
+local function lease(id, pd, tenantSrc, agent, rent)
+    if GetResourceState('sd-phone') ~= 'started' then return end
+    local hours = math.floor(CFG.period / 60)
+    local number = ('LS-%s-%s'):format(os.date('%y%m%d'), id)
+    local job = agent and agent.PlayerData.job
+    local agentLine = agent and ('%s, %s'):format(GetCharName(agent.PlayerData.source) or 'An agent',
+        job and job.label or 'Real Estate') or 'None. Signed at the door.'
+    local text = table.concat({
+        'CITY OF LOS SANTOS',
+        'DEPARTMENT OF HOUSING',
+        '',
+        'RESIDENTIAL LEASE AGREEMENT',
+        ('Lease No. %s'):format(number),
+        ('Issued %s'):format(os.date('%d %B %Y')),
+        '________________________',
+        '',
+        'THE PARTIES',
+        'Landlord: City of Los Santos',
+        ('Tenant: %s'):format(GetCharName(tenantSrc) or 'The tenant'),
+        ('Agent: %s'):format(agentLine),
+        '',
+        'THE PREMISES',
+        pd.street,
+        '',
+        'ARTICLE 1. RENT',
+        ('1.1 The rent is %s for each %d hours the Tenant is in the city.'):format(cash(rent), hours),
+        '1.2 The first rent was paid on signing.',
+        '1.3 Rent is taken from the Tenant\'s bank account when it falls due. The Tenant may choose to pay by hand.',
+        '',
+        'ARTICLE 2. MISSED RENT',
+        '2.1 Rent still unpaid when the next rent falls due is a missed rent. The Tenant is given a notice.',
+        ('2.2 After %d notices, the next missed rent ends this lease by eviction.'):format(CFG.notices),
+        '',
+        'ARTICLE 3. EVICTION',
+        ('3.1 The Tenant\'s belongings are kept in the premises for %d days after eviction.'):format(CFG.holdDays),
+        '3.2 Payment in full within that time restores this lease.',
+        '3.3 After that time the premises are cleared and let again.',
+        '',
+        'ARTICLE 4. USE OF THE PREMISES',
+        '4.1 The Tenant has the full use of the premises, its doors, storage and garage, and may give keys to others.',
+        '4.2 The premises are not sold while this lease stands.',
+        '',
+        'ARTICLE 5. ENDING THE LEASE',
+        '5.1 The Tenant may end this lease at any time once no rent is owed.',
+        '5.2 The premises are cleared when the lease ends.',
+        '',
+        '________________________',
+        'Issued under the authority of the City of Los Santos. This is an official record. Keep it.',
+        '',
+        'The Tenant signs below.',
+    }, '\n')
+    local ok, docId, err = pcall(function()
+        return exports['sd-phone']:createDocument(tenantSrc, {
+            name = ('Lease %s'):format(number), kind = 'text', content = text, folder = 'Housing',
+            locked = true, signable = true, deletable = false,
+        })
+    end)
+    if not ok or not docId then
+        print(('[dps_housing] no lease paper for home %s: %s'):format(id, tostring(ok and err or docId)))
+    end
+end
+
 ---Starts a tenancy. agentSrc only when an agent brokers it. Returns ok, message, the agent's part.
 local function start(id, tenantSrc, agentSrc)
     id = tostring(id)
@@ -233,6 +297,7 @@ local function start(id, tenantSrc, agentSrc)
     setHolder(id, cid, false)
     save(id)
     publish()
+    lease(id, pd, tenantSrc, agent, rent)
 
     Framework.ox.SendLog(('property %s rented by %s at %s%s'):format(id, cid, cash(rent),
         agent and (', agent %s'):format(agent.PlayerData.citizenid) or ', no agent'),

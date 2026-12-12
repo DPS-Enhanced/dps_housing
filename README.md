@@ -93,8 +93,11 @@ A home listed for rent, or for sale and rent, can be rented while the bank holds
 - **Renting a second home** is refused while rent is owed on another.
 - A home for sale and rent comes off sale while it is rented, and goes back on sale after.
 - The numbers are in `Config.Rent` in `shared/config.lua`.
-- Not built yet: the lease as a paper in the phone's Files app, long leases at a lower price, and
-  owners renting out homes they own.
+- **The lease** is a paper in the tenant's Files app on the phone, in a folder named Housing. It is
+  an official city lease with a number. The text is locked, the tenant cannot delete it, and they
+  sign it with their phone signature. It needs `sd-phone`. Without the phone there is no paper and
+  rent still works.
+- Not built yet: long leases at a lower price, and owners renting out homes they own.
 
 ## Real estate agencies
 
@@ -197,7 +200,7 @@ your inventory's item list and to a shop:
 
 ## Still to come
 
-- The lease as a real-looking paper, in the phone's Files app.
+- The deed and the sale contract as papers in the phone's Files app, like the lease.
 - Leases: a year or more, about 25% cheaper than rent. Leaving early pays out what is left.
 - Owners renting out homes they own.
 - Agency offices, ads for players selling their homes, and for-sale signs set by agents.
@@ -212,6 +215,8 @@ your inventory's item list and to a shop:
   or by hand. Three notices, then eviction, with the tenant's things kept for 7 days. Rent goes to
   the city's account. Before, a rent could be set on a listing and nothing else happened. New
   file `server/rent.lua`, new table `dps_housing_rent`. Starts clean. Not yet tried in game.
+- **12 December 2026, 2.1.0.** The tenant gets the lease as an official paper in the phone's Files
+  app. Starts clean. Not yet tried in game.
 - **12 December 2026, 2.1.0.** Fixed with rent: two people buying the same home in the same moment
   could both pay, and one got nothing. The home now changes hands the moment the money is taken.
 - **12 December 2026, 2.1.0.** Fixed with rent: every change of owner gave every player a new map
