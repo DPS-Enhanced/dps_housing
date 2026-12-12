@@ -94,7 +94,19 @@ local function refresh(list)
             p.point = lib.points.new({
                 coords = vec3(s.x, s.y, s.z),
                 distance = 80.0,
-                onEnter = function() if not p.entity then p.entity = stand(s) end end,
+                onEnter = function()
+                    if p.entity then return end
+                    -- guarded: a model that will not load must not stop every other point
+                    local ok, entity = pcall(stand, s)
+                    if not ok or not entity then return end
+                    -- the sign was taken down while its model loaded
+                    if points[s.id] ~= p then
+                        exports.ox_target:removeLocalEntity(entity)
+                        DeleteEntity(entity)
+                        return
+                    end
+                    p.entity = entity
+                end,
                 onExit = function()
                     if p.entity and DoesEntityExist(p.entity) then
                         exports.ox_target:removeLocalEntity(p.entity)

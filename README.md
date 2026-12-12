@@ -111,7 +111,9 @@ An owner puts their own home on the market through a real estate agent.
 3. The owner is asked on their screen. Nothing is listed without their yes.
 4. The owner takes it off the market again on `/realestate`.
 
-- **A sale** pays the owner the price. The buyer pays the price and the fee, as for any home.
+- **A sale** pays the owner the price. The buyer pays the price and the fee, as for any home. The
+  home is sold as it stands: its furniture and anything left in its storage go to the buyer. The
+  keys the seller gave out stop working.
 - **Rent** is paid to the owner's bank, in the city or away. The agency keeps a share of each rent
   for managing it: `Config.Rent.agencyShare`, 10% as shipped.
 - **While a tenant lives there** the owner cannot go in, and the keys the owner gave out stop
@@ -119,6 +121,9 @@ An owner puts their own home on the market through a real estate agent.
 - **When the tenant leaves or the hold time ends** the home goes back to the owner as it stands.
   Anything the tenant left is the owner's. The home is for rent again until the owner takes it off.
 - A let home cannot be sold until the tenant is gone.
+- **A tenant who never comes back.** Rent only falls due while the tenant is in the city. So when
+  the tenant has been away for 14 real days (`Config.Rent.absentDays`), the owner can pick **End
+  the tenancy** on `/realestate`. The home comes back as it stands.
 
 ## The agent record
 
@@ -273,6 +278,12 @@ your inventory's item list and to a shop:
   or by hand. Three notices, then eviction, with the tenant's things kept for 7 days. Rent goes to
   the city's account. Before, a rent could be set on a listing and nothing else happened. New
   file `server/rent.lua`, new table `dps_housing_rent`. Starts clean. Not yet tried in game.
+- **12 December 2026, 2.4.1.** An owner can end the tenancy of a tenant who has been away for 14
+  days. New column `dps_housing_rent.seen_at`, added at start. Starts clean. Not yet tried in game.
+- **12 December 2026, 2.4.1.** Fixed: when a home was sold, the people the seller had given keys to
+  could still get in. Their keys now stop working, in shells and in buildings.
+- **12 December 2026, 2.4.1.** Fixed: the papers put the street on a line of its own, where a web
+  address typed as a street name would have loaded as a picture. It now reads "Address: ...".
 - **12 December 2026, 2.4.0.** The agent record: My record on `/realestate`. New file
   `server/record.lua`, new table `dps_housing_agent_record`. Starts clean. Not yet tried in game.
 - **12 December 2026, 2.3.0.** Sale signs. An agent stands a sign near a home on the market, and
