@@ -82,19 +82,20 @@
   };
 
   // ---- homes: what the list and the info card say about one
-  const homeTag = (h) => h.held && h.tenant ? ['Evicted', true] : h.mine ? [h.rented ? 'Renting' : 'Yours', true]
+  const homeTag = (h) => h.landlord ? ['Let out', true] : h.held && h.tenant ? ['Evicted', true] : h.mine ? [h.rented ? 'Renting' : 'Yours', true]
     : h.held ? ['Held', false] : h.rented ? ['Rented', false] : h.owned ? ['Owned', false]
     : h.forSale ? [h.forRent ? 'Sale or rent' : 'For sale', true] : h.forRent ? ['For rent', true] : ['Off market', false];
   // time left on the rent clock, which only runs while the tenant is in the city
   const playTime = (m) => m >= 60 ? `${Math.floor(m / 60)} h ${m % 60} min in the city` : `${m} min in the city`;
-  const homeOwner = (h) => h.rented ? (h.tenant ? 'The bank. You rent it' : 'The bank. Rented')
-    : h.held ? 'The bank. Held after an eviction' : h.mine ? 'You' : h.owned ? 'A resident' : 'The bank';
+  const homeOwner = (h) => h.landlord ? (h.held ? 'You. The tenant is evicted' : 'You. Let to a tenant')
+    : h.rented ? (h.byOwner ? (h.tenant ? 'A resident. You rent it' : 'A resident. Rented') : h.tenant ? 'The bank. You rent it' : 'The bank. Rented')
+    : h.held ? (h.byOwner ? 'A resident. Held after an eviction' : 'The bank. Held after an eviction') : h.mine ? 'You' : h.owned ? 'A resident' : 'The bank';
   const homeInfo = (h) => ({
     eyebrow: h.region,
     title: h.street,
     facts: [
       ['Price', num(money(h.price))],
-      ['Bought alone', !h.owned && h.forSale && num(money(h.alone))],
+      ['Bought alone', !h.mine && h.forSale && num(money(h.alone))],
       ['Rent', h.rent > 0 && h.deal !== 'sale' && num(money(h.rent))],
       ['Rent owed', h.owed > 0 && num(money(h.owed))],
       ['Next rent in', h.rented && h.dueIn != null && esc(playTime(h.dueIn))],
@@ -133,10 +134,13 @@
       a.push(h.auto
         ? { label: 'Pay rent by hand', line: 'Now it is taken from your bank by itself', run: () => act(h.id, 'rentauto', false) }
         : { label: 'Pay rent automatically', line: 'Now you pay it by hand, here', run: () => act(h.id, 'rentauto', true) });
-      a.push({ label: 'Move out', line: 'End the rent. The home is emptied', run: () =>
+      a.push({ label: 'Move out', line: h.byOwner ? 'End the rent. What you leave is the owner\'s' : 'End the rent. The home is emptied', run: () =>
         ask(`Move out of ${h.street}? Furniture and anything left in storage is lost.`, 'Move out', () => act(h.id, 'rentleave')) });
     }
     if (h.forRent && !h.mine) a.push({ label: 'Rent this home', line: `${money(h.rent)} each rent. Go to its front door to sign`, off: true, run: () => {} });
+    if (h.owner && !h.rented) a.push(h.forSale || h.forRent
+      ? { label: 'Take off the market', line: 'Nobody can buy or rent it', run: () => act(h.id, 'unlist') }
+      : { label: 'Sell or rent it out', line: 'Meet a real estate agent at your front door', off: true, run: () => {} });
     if (h.mine) {
       if (h.owner) a.push({ label: 'Keys', line: h.keys ? `${h.keys} ${h.keys === 1 ? 'key' : 'keys'} out` : 'No keys out', run: () => openKeys(h.id) });
       a.push(here.inside === h.id
@@ -200,7 +204,7 @@
   }
 
   // The three lists of places: mine, on the market, all of them.
-  const SHOWN = { mine: (h) => h.mine || (h.held && h.tenant), market: (h) => (h.forSale || h.forRent) && !h.owned, all: () => true };
+  const SHOWN = { mine: (h) => h.mine || h.landlord || (h.held && h.tenant), market: (h) => (h.forSale || h.forRent) && !h.mine, all: () => true };
 
   // ---- the views. A list view has rows or all + hay; a form view has fields + submit.
   const MOVE = ['↑ ↓', 'Move'], BACK = ['Esc', 'Back'], CLOSE = ['Esc', 'Close'];

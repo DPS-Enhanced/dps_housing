@@ -27,11 +27,12 @@ local function db(sql, args) return MySQL.query.await(sql, args) end
 local function save(id)
     local t = Rent[id]
     if not t then return db('DELETE FROM dps_housing_rent WHERE property_id = ?', { tonumber(id) }) end
-    db([[INSERT INTO dps_housing_rent (property_id, tenant, rent, minutes, owed, missed, auto, held_at, agency)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+    db([[INSERT INTO dps_housing_rent (property_id, tenant, rent, minutes, owed, missed, auto, held_at, agency, landlord)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         ON DUPLICATE KEY UPDATE tenant = VALUES(tenant), rent = VALUES(rent), minutes = VALUES(minutes),
-        owed = VALUES(owed), missed = VALUES(missed), auto = VALUES(auto), held_at = VALUES(held_at), agency = VALUES(agency)]],
-        { tonumber(id), t.tenant, t.rent, t.minutes, t.owed, t.missed, t.auto and 1 or 0, t.held_at, t.agency })
+        owed = VALUES(owed), missed = VALUES(missed), auto = VALUES(auto), held_at = VALUES(held_at), agency = VALUES(agency),
+        landlord = VALUES(landlord)]],
+        { tonumber(id), t.tenant, t.rent, t.minutes, t.owed, t.missed, t.auto and 1 or 0, t.held_at, t.agency, t.landlord })
 end
 
 local function tell(src, kind, text)
@@ -45,7 +46,9 @@ local function forRent(id)
     local d = R.deals[id]
     local property = PropertiesTable[id]
     return d ~= nil and (d.deal == 'rent' or d.deal == 'both') and (d.rent or 0) > 0
-        and property ~= nil and property.propertyData.owner == nil and Rent[id] == nil
+        and property ~= nil and Rent[id] == nil
+        -- the bank's home, or an owner's own home that they put up for rent
+        and (property.propertyData.owner == nil or (d.lessor ~= nil and property.propertyData.owner == d.lessor))
 end
 
 ---Tells every game which homes can be rented, for the option at the door.
@@ -71,8 +74,9 @@ local function doorsVacant(property, agency)
     end
 end
 
----Gives the home to a tenant, or takes it back (cid = nil).
-local function setHolder(id, cid, onSale)
+---Gives the home to a tenant or back to its owner, or takes it back (cid = nil). from: who held it
+---before, so a building's doors stop opening for them.
+local function setHolder(id, cid, onSale, from)
     local property = PropertiesTable[id]
     if not property then return end
     local pd = property.propertyData
@@ -81,7 +85,7 @@ local function setHolder(id, cid, onSale)
     MySQL.update.await('UPDATE properties SET owner_citizenid = ?, for_sale = ? WHERE property_id = ?',
         { cid, onSale and 1 or 0, tonumber(id) })
     if cid then
-        R.buildingSold(property, cid, nil)
+        R.buildingSold(property, cid, from)
     else
         property:UpdateHas_access({})
         doorsVacant(property, R.deals[id] and R.deals[id].agency)
@@ -123,6 +127,27 @@ local function toCity(amount, street, cid)
     end
 end
 
+---Pays out a rent. The bank's home: to the city. An owner's home: to the owner, less the agency's
+---share for managing it. The owner is paid in the city or away.
+local function payOut(t, amount, street, cid)
+    if amount < 1 then return end
+    if not t.landlord then return toCity(amount, street, cid) end
+    local share = math.max(0, math.min(1, tonumber(CFG.agencyShare) or 0))
+    local agencyPart = t.agency and math.floor(amount * share) or 0
+    if agencyPart > 0 then
+        local ok, paid = pcall(function()
+            return exports.dps_core:AccountAdd(t.agency, agencyPart, ('Rent managed: %s'):format(street), cid)
+        end)
+        if not (ok and paid) then agencyPart = 0 end
+    end
+    local ok, paid = pcall(function()
+        return exports.qbx_core:AddMoney(t.landlord, 'bank', amount - agencyPart, ('Rent from %s'):format(street))
+    end)
+    if not (ok and paid) then
+        print(('[dps_housing] rent of %s for %s did not reach its owner %s'):format(cash(amount - agencyPart), street, t.landlord))
+    end
+end
+
 ---Is the home on sale as well as for rent? Then it goes back on sale when the tenant leaves.
 local function alsoOnSale(id)
     return R.deals[id] ~= nil and R.deals[id].deal == 'both'
@@ -133,8 +158,15 @@ local function finish(id, why, src)
     local t = Rent[id]
     if not t then return end
     Rent[id] = nil
-    clearOut(id)
-    setHolder(id, nil, alsoOnSale(id))
+    if t.landlord then
+        -- An owner's home goes back to its owner as it stands. What the tenant left is the owner's.
+        local property = PropertiesTable[id]
+        if property then property:UpdateHas_access({}) end
+        setHolder(id, t.landlord, alsoOnSale(id), t.tenant)
+    else
+        clearOut(id)
+        setHolder(id, nil, alsoOnSale(id))
+    end
     save(id)
     publish()
     Framework.ox.SendLog(('property %s tenancy ended: %s, tenant %s'):format(id, why, t.tenant),
@@ -153,7 +185,7 @@ local function collect(id, player)
     -- cleared now, before anything below waits: a second press finds nothing owed
     t.owed = t.owed - amount
     t.missed = 0
-    toCity(amount, street, t.tenant)
+    payOut(t, amount, street, t.tenant)
     Framework.ox.SendLog(('property %s rent paid: %s by %s'):format(id, cash(amount), t.tenant),
         'house.rent.paid', player.PlayerData.source, { property_id = id, amount = amount, tenant = t.tenant })
     if Rent[id] == t then save(id) end
@@ -198,7 +230,10 @@ end
 
 ---The lease, as a paper in the tenant's Files app on the phone. The text is locked, the tenant
 ---cannot delete it, and they sign it with their own phone signature. No phone, no paper.
-local function lease(id, pd, tenantSrc, agent, rent)
+local function lease(id, pd, tenantSrc, agent, rent, landlord)
+    local owner = landlord and (QBCore.Functions.GetPlayerByCitizenId(landlord) or QBCore.Functions.GetOfflinePlayerByCitizenId(landlord))
+    local ci = owner and owner.PlayerData.charinfo
+    local landlordName = landlord and (ci and ('%s %s'):format(ci.firstname, ci.lastname) or 'The owner') or 'City of Los Santos'
     local hours = math.floor(CFG.period / 60)
     local number = ('LS-%s-%s'):format(os.date('%y%m%d'), id)
     local job = agent and agent.PlayerData.job
@@ -211,7 +246,7 @@ local function lease(id, pd, tenantSrc, agent, rent)
         '________________________',
         '',
         'THE PARTIES',
-        'Landlord: City of Los Santos',
+        ('Landlord: %s'):format(landlordName),
         ('Tenant: %s'):format(GetCharName(tenantSrc) or 'The tenant'),
         ('Agent: %s'):format(agentLine),
         '',
@@ -230,7 +265,8 @@ local function lease(id, pd, tenantSrc, agent, rent)
         'ARTICLE 3. EVICTION',
         ('3.1 The Tenant\'s belongings are kept in the premises for %d days after eviction.'):format(CFG.holdDays),
         '3.2 Payment in full within that time restores this lease.',
-        '3.3 After that time the premises are cleared and let again.',
+        landlord and '3.3 After that time the premises return to the Landlord, with anything left in them.'
+            or '3.3 After that time the premises are cleared and let again.',
         '',
         'ARTICLE 4. USE OF THE PREMISES',
         '4.1 The Tenant has the full use of the premises, its doors, storage and garage, and may give keys to others.',
@@ -238,7 +274,8 @@ local function lease(id, pd, tenantSrc, agent, rent)
         '',
         'ARTICLE 5. ENDING THE LEASE',
         '5.1 The Tenant may end this lease at any time once no rent is owed.',
-        '5.2 The premises are cleared when the lease ends.',
+        landlord and '5.2 Anything the Tenant leaves in the premises when the lease ends passes to the Landlord.'
+            or '5.2 The premises are cleared when the lease ends.',
         '',
         'Issued under the authority of the City of Los Santos. This is an official record. Keep it.',
     }, true)
@@ -260,6 +297,10 @@ local function start(id, tenantSrc, agentSrc)
         if other.tenant == cid and other.owed > 0 then return false, 'rent is owed on another home' end
     end
 
+    -- an owner's own home: the owner is the landlord and is paid the rent
+    local landlord = pd.owner
+    if landlord == cid then return false, 'this is your own home' end
+
     local agent = agentSrc and QBCore.Functions.GetPlayer(agentSrc)
     if agentSrc and not agent then return false, 'no agent' end
     if (tenant.PlayerData.money.bank or 0) < rent then return false, 'not enough money in the bank' end
@@ -268,7 +309,8 @@ local function start(id, tenantSrc, agentSrc)
     -- The home is taken now, before anything below waits. A second renter or a buyer arriving in
     -- the same moment finds it gone, and nobody pays for a home they do not get.
     Rent[id] = { tenant = cid, rent = rent, minutes = 0, owed = 0, missed = 0, auto = true, held_at = nil,
-        agency = R.deals[id].agency }
+        agency = R.deals[id].agency, landlord = landlord }
+    local t = Rent[id]
     pd.owner = cid
 
     local agentPart, agencyPart = 0, 0
@@ -276,12 +318,19 @@ local function start(id, tenantSrc, agentSrc)
         local cut = math.floor(rent * math.max(0, math.min(1, tonumber(CFG.agentCut) or 0)))
         if cut > 0 then agentPart, agencyPart = R.payCut(agent, cut, pd.street) end
     end
-    toCity(rent - agentPart - agencyPart, pd.street, cid)
+    -- with an agent's cut taken, the rest of the first rent is the landlord's in full
+    if landlord and agent then
+        pcall(function() exports.qbx_core:AddMoney(landlord, 'bank', rent - agentPart - agencyPart, ('Rent from %s'):format(pd.street)) end)
+    else
+        payOut(t, rent - agentPart - agencyPart, pd.street, cid)
+    end
 
-    setHolder(id, cid, false)
+    -- the keys the owner gave out do not open a let home
+    if landlord then property:UpdateHas_access({}) end
+    setHolder(id, cid, false, landlord)
     save(id)
     publish()
-    lease(id, pd, tenantSrc, agent, rent)
+    lease(id, pd, tenantSrc, agent, rent, landlord)
 
     Framework.ox.SendLog(('property %s rented by %s at %s%s'):format(id, cid, cash(rent),
         agent and (', agent %s'):format(agent.PlayerData.citizenid) or ', no agent'),
@@ -305,6 +354,12 @@ function DpsRentMine(id, cid)
     return t ~= nil and t.tenant == cid
 end
 
+---Is this citizen the owner of a home that is let to a tenant?
+function DpsRentLandlord(id, cid)
+    local t = Rent[tostring(id)]
+    return t ~= nil and t.landlord ~= nil and t.landlord == cid
+end
+
 ---A property was made, sold, changed or deleted.
 function DpsRentChanged(id, gone)
     id = id and tostring(id)
@@ -321,7 +376,11 @@ function DpsRentRow(id, me)
     id = tostring(id)
     local t = Rent[id]
     local out = { forRent = forRent(id), rented = t ~= nil and not t.held_at, held = t ~= nil and t.held_at ~= nil }
-    if t and (t.tenant == me.cid or me.grade >= 0) then
+    if t and t.landlord then
+        out.byOwner = true
+        out.landlord = t.landlord == me.cid
+    end
+    if t and (t.tenant == me.cid or t.landlord == me.cid or me.grade >= 0) then
         out.tenant = t.tenant == me.cid
         out.owed = t.owed
         out.auto = t.auto
@@ -445,10 +504,12 @@ CreateThread(function()
         agency VARCHAR(50) DEFAULT NULL,
         started_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
         PRIMARY KEY (property_id))]])
+    db('ALTER TABLE dps_housing_rent ADD COLUMN IF NOT EXISTS landlord VARCHAR(50) DEFAULT NULL')
     for _, row in ipairs(db('SELECT * FROM dps_housing_rent') or {}) do
         Rent[tostring(row.property_id)] = {
             tenant = row.tenant, rent = row.rent, minutes = row.minutes, owed = row.owed, missed = row.missed,
             auto = row.auto == 1 or row.auto == true, held_at = row.held_at, agency = row.agency,
+            landlord = row.landlord,
         }
     end
 

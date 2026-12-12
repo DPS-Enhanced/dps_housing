@@ -8,7 +8,8 @@
 
 local DEALS = { sale = true, rent = true, both = true }
 local MAX_PRICE = 100000000
-local Deals = {}   -- property id (string) -> { deal, rent, agency }
+local Deals = {}   -- property id (string) -> { deal, rent, agency, lessor }
+-- lessor: the owner who put their own home up for rent. Nil on a home the bank lets.
 
 CreateThread(function()
     MySQL.query.await([[CREATE TABLE IF NOT EXISTS dps_housing_deals (
@@ -19,8 +20,9 @@ CreateThread(function()
         made_by VARCHAR(50) DEFAULT NULL,
         made_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
         PRIMARY KEY (property_id))]])
-    for _, row in ipairs(MySQL.query.await('SELECT property_id, deal, rent, agency FROM dps_housing_deals') or {}) do
-        Deals[tostring(row.property_id)] = { deal = row.deal, rent = row.rent, agency = row.agency }
+    MySQL.query.await('ALTER TABLE dps_housing_deals ADD COLUMN IF NOT EXISTS lessor VARCHAR(50) DEFAULT NULL')
+    for _, row in ipairs(MySQL.query.await('SELECT property_id, deal, rent, agency, lessor FROM dps_housing_deals') or {}) do
+        Deals[tostring(row.property_id)] = { deal = row.deal, rent = row.rent, agency = row.agency, lessor = row.lessor }
     end
 end)
 
@@ -426,7 +428,8 @@ local function sell(id, buyerSrc, agentSrc)
     MySQL.update.await('UPDATE properties SET owner_citizenid = ?, for_sale = 0 WHERE property_id = ?', { cid, tonumber(id) })
     if Deals[key] then
         Deals[key].deal = 'none'
-        MySQL.update.await('UPDATE dps_housing_deals SET deal = "none" WHERE property_id = ?', { tonumber(id) })
+        Deals[key].lessor = nil
+        MySQL.update.await('UPDATE dps_housing_deals SET deal = "none", lessor = NULL WHERE property_id = ?', { tonumber(id) })
     end
     buildingSold(property, cid, sellerCid)
     if DpsRentChanged then DpsRentChanged() end
@@ -492,6 +495,65 @@ lib.callback.register('dps_housing:brokerSale', function(src, id, buyerSrc)
     return ok, ok and mine or res
 end)
 
+-- An owner's own home goes on the market through an agent. The agent stands at the front door
+-- with the owner and sets the deal. The owner is asked, and nothing is listed without their yes.
+-- A sale pays the owner the price. Rent is paid to the owner: see server/rent.lua.
+lib.callback.register('dps_housing:listForOwner', function(src, id, data)
+    local ok, agency = CanMakeProperty(src)
+    if not ok then return false, 'real estate on duty only' end
+    if type(data) ~= 'table' then return false, 'bad data' end
+    id = tostring(id)
+    local property = Property.Get(id)
+    if not property then return false, 'no such property' end
+    local pd = property.propertyData
+    local ownerCid = pd.owner
+    if not ownerCid then return false, 'the bank holds this home' end
+    if DpsRentBusy and DpsRentBusy(id) then return false, 'this home has a tenant' end
+    if not nearDoor(src, pd, 6.0) then return false, 'stand at the front door' end
+
+    local deal = DEALS[data.deal] and data.deal
+    if not deal then return false, 'choose sale, rent, or both' end
+    local price = deal ~= 'rent' and money(data.price)
+    local rent = deal ~= 'sale' and money(data.rent)
+    if deal ~= 'rent' and not price then return false, 'set a sale price' end
+    if deal ~= 'sale' and not rent then return false, 'set the rent' end
+    if rent and rent > 10000000 then return false, 'the rent is $10,000,000 at most' end
+
+    local owner = QBCore.Functions.GetPlayerByCitizenId(ownerCid)
+    local ownerSrc = owner and owner.PlayerData.source
+    if not ownerSrc or ownerSrc == src then return false, 'the owner must be at the front door with you' end
+    if not nearDoor(ownerSrc, pd, 8.0) then return false, 'the owner must be at the front door with you' end
+
+    local answer = lib.callback.await('dps_housing:ownerAsk', ownerSrc, {
+        street = pd.street, deal = deal, price = price or 0, rent = rent or 0,
+        agent = GetCharName(src) or 'An agent',
+        share = math.floor((tonumber(Config.Rent.agencyShare) or 0) * 100),
+        hours = math.floor(Config.Rent.period / 60),
+    })
+    if answer ~= 'confirm' then return false, 'the owner said no' end
+    -- the question can sit open for minutes: check it all again
+    ok, agency = CanMakeProperty(src)
+    if not ok then return false, 'real estate on duty only' end
+    if Property.Get(id) ~= property or pd.owner ~= ownerCid then return false, 'the home changed hands' end
+    if DpsRentBusy and DpsRentBusy(id) then return false, 'this home has a tenant' end
+
+    if price then property:UpdatePrice({ price = price, realtorSrc = src }) end
+    property:UpdateForSale({ forsale = deal ~= 'rent', realtorSrc = src })
+    agency = agency ~= 'staff' and agency or nil
+    local lessor = deal ~= 'sale' and ownerCid or nil
+    local me = QBCore.Functions.GetPlayer(src)
+    MySQL.query.await([[INSERT INTO dps_housing_deals (property_id, deal, rent, agency, made_by, lessor) VALUES (?, ?, ?, ?, ?, ?)
+        ON DUPLICATE KEY UPDATE deal = VALUES(deal), rent = VALUES(rent), agency = VALUES(agency),
+        made_by = VALUES(made_by), lessor = VALUES(lessor)]],
+        { tonumber(id), deal, rent or 0, agency, me and me.PlayerData.citizenid, lessor })
+    Deals[id] = { deal = deal, rent = rent or 0, agency = agency, lessor = lessor }
+    if DpsRentChanged then DpsRentChanged() end
+    TriggerClientEvent('ox_lib:notify', ownerSrc, { type = 'success', description = ('%s is on the market'):format(pd.street) })
+    Framework.ox.SendLog(('property %s listed for its owner %s: %s, sale $%s, rent $%s'):format(id, ownerCid, deal, price or 0, rent or 0),
+        'house.listed.owner', src, { property_id = id, owner = ownerCid, deal = deal, price = price, rent = rent, agency = agency or 'staff' })
+    return true
+end)
+
 -- The real estate screen (/realestate). Everyone sees homes for sale and their own. Staff and real
 -- estate agents on duty see every home and change them, by grade (Config.RealtorGrades).
 
@@ -520,6 +582,7 @@ local function row(id, property, me)
     local door = doorOf(pd)
     local r = DpsRentRow and DpsRentRow(id, me) or {}
     return {
+        landlord = r.landlord, byOwner = r.byOwner or (d.lessor ~= nil and pd.owner == d.lessor) or nil,
         forRent = r.forRent, rented = r.rented, held = r.held, tenant = r.tenant, owed = r.owed, auto = r.auto,
         missed = r.missed, notices = r.notices, dueIn = r.dueIn, holdDays = r.holdDays,
         id = tostring(id),
@@ -549,8 +612,9 @@ lib.callback.register('dps_housing:screen:homes', function(src)
     local homes = {}
     for id, property in pairs(PropertiesTable) do
         local pd = property.propertyData
-        if me.grade >= 0 or property:CheckForAccess(me.cid) or (forSale(pd) and not pd.owner)
-            or (DpsForRent and DpsForRent(id)) or (DpsRentMine and DpsRentMine(id, me.cid)) then
+        if me.grade >= 0 or property:CheckForAccess(me.cid) or forSale(pd)
+            or (DpsForRent and DpsForRent(id)) or (DpsRentMine and DpsRentMine(id, me.cid))
+            or (DpsRentLandlord and DpsRentLandlord(id, me.cid)) then
             homes[#homes + 1] = row(id, property, me)
         end
     end
@@ -593,6 +657,21 @@ lib.callback.register('dps_housing:screen:act', function(src, id, what, value)
         local ok, msg = DpsRentAct(src, id, what, value)
         local property = Property.Get(tostring(id))
         return ok, msg, property and row(id, property, who(src)) or nil
+    end
+    -- an owner takes their own home off the market
+    if me and what == 'unlist' then
+        id = tostring(id)
+        local property = Property.Get(id)
+        if not property or property.propertyData.owner ~= me.cid then return false, 'this is not your home' end
+        if DpsRentBusy and DpsRentBusy(id) then return false, 'this home has a tenant' end
+        property:UpdateForSale({ forsale = false, realtorSrc = src })
+        if Deals[id] then
+            Deals[id].deal = 'none'
+            Deals[id].lessor = nil
+            MySQL.update.await('UPDATE dps_housing_deals SET deal = "none", lessor = NULL WHERE property_id = ?', { tonumber(id) })
+        end
+        if DpsRentChanged then DpsRentChanged() end
+        return true, nil, row(id, property, me)
     end
     local need = NEEDS[what]
     if not me or not need or not me.can[need] then return false, 'you may not do that' end
