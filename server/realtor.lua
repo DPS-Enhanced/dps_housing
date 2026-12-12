@@ -297,6 +297,95 @@ end)
 
 ---Hands the property to the buyer. total = what the buyer pays; agent and cut only when brokered.
 ---Returns ok, message.
+---Puts an official city paper in a player's Files app on the phone, in the Housing folder, under
+---the city letterhead and over the city seal. The text is locked. No phone, no paper.
+---The Files app shows a line that is only a web address as a picture. The two pictures are files
+---of this script, so they are served from this server and nothing loads from outside.
+local function paper(src, name, lines, keep)
+    if not src or GetResourceState('sd-phone') ~= 'started' then return end
+    local art = ('https://cfx-nui-%s/html/lease/'):format(GetCurrentResourceName())
+    local text = art .. 'letterhead.svg\n' .. table.concat(lines, '\n') .. '\n' .. art .. 'seal.svg\nSigned below.'
+    local ok, docId, err = pcall(function()
+        return exports['sd-phone']:createDocument(src, {
+            name = name, kind = 'text', content = text, folder = 'Housing',
+            locked = true, signable = true, deletable = not keep,
+        })
+    end)
+    if not ok or not docId then
+        print(('[dps_housing] no paper "%s": %s'):format(name, tostring(ok and err or docId)))
+    end
+end
+
+---The papers of a sale: the buyer gets the deed and the contract, a selling owner gets the contract.
+local function salePapers(id, pd, buyerSrc, seller, agent, price, cut, total)
+    local stamp = ('%s-%s'):format(os.date('%y%m%d'), id)
+    local today = os.date('%d %B %Y')
+    local function dollars(n) return ('$%s'):format(lib.math.groupdigits(math.floor(n))) end
+    local buyerName = GetCharName(buyerSrc) or 'The buyer'
+    local sellerName = seller and (GetCharName(seller.PlayerData.source) or 'The owner') or 'City of Los Santos'
+    local job = agent and agent.PlayerData.job
+    local agentLine = agent and ('%s, %s'):format(GetCharName(agent.PlayerData.source) or 'An agent',
+        job and job.label or 'Real Estate') or 'None. Bought at the door.'
+
+    local contract = {
+        'CONTRACT OF SALE',
+        ('Contract No. LS-C-%s'):format(stamp),
+        ('Issued %s'):format(today),
+        '________________________',
+        '',
+        'THE PARTIES',
+        ('Seller: %s'):format(sellerName),
+        ('Buyer: %s'):format(buyerName),
+        ('Agent: %s'):format(agentLine),
+        '',
+        'THE PROPERTY',
+        pd.street,
+        '',
+        'ARTICLE 1. THE PRICE',
+        ('1.1 The price of the property is %s.'):format(dollars(price)),
+        agent and ('1.2 The Agent\'s fee is %s, paid by the Buyer.'):format(dollars(cut))
+            or ('1.2 The fee for a sale without an agent is %s, paid by the Buyer.'):format(dollars(total - price)),
+        ('1.3 The Buyer paid %s in full from the bank on the day of issue.'):format(dollars(total)),
+        '',
+        'ARTICLE 2. TITLE',
+        '2.1 Title to the property passed to the Buyer on payment.',
+        '2.2 The Seller keeps no key, claim or right of entry.',
+        '',
+        'ARTICLE 3. CONDITION',
+        '3.1 The property is sold as seen and unfurnished.',
+        '3.2 No warranty is given or implied.',
+        '',
+        'Issued under the authority of the City of Los Santos. This is an official record.',
+    }
+    local deed = {
+        'DEED OF TITLE',
+        ('Deed No. LS-D-%s'):format(stamp),
+        ('Issued %s'):format(today),
+        '________________________',
+        '',
+        'THE PROPERTY',
+        pd.street,
+        '',
+        'THE OWNER',
+        buyerName,
+        '',
+        ('Conveyed by %s for %s under Contract No. LS-C-%s.'):format(sellerName, dollars(price), stamp),
+        '',
+        'ARTICLE 1. TITLE',
+        '1.1 The Owner holds the property outright, free of rent.',
+        '1.2 The Owner has the full use of the property, its doors, storage and garage, and may give keys to others.',
+        '',
+        'ARTICLE 2. TRANSFER',
+        '2.1 The Owner may sell the property. A sale is recorded by the City and a new deed is issued to the buyer.',
+        '2.2 On a sale this deed has no further effect.',
+        '',
+        'Issued under the authority of the City of Los Santos. This is an official record. Keep it.',
+    }
+    paper(buyerSrc, ('Contract LS-C-%s'):format(stamp), contract)
+    paper(buyerSrc, ('Deed LS-D-%s'):format(stamp), deed)
+    if seller then paper(seller.PlayerData.source, ('Contract LS-C-%s'):format(stamp), contract) end
+end
+
 local function sell(id, buyerSrc, agentSrc)
     local property = Property.Get(id)
     if not property then return false, 'no such property' end
@@ -343,6 +432,7 @@ local function sell(id, buyerSrc, agentSrc)
     if DpsRentChanged then DpsRentChanged() end
     TriggerClientEvent('ps-housing:client:updateProperty', -1, 'UpdateOwner', key, cid)
     TriggerClientEvent('ps-housing:client:updateProperty', -1, 'UpdateForSale', key, 0)
+    salePapers(id, pd, buyerSrc, seller, agent, price, cut, total)
 
     Framework.ox.SendLog(('property %s bought for $%s from %s%s'):format(id, total, sellerCid or 'the bank',
         agent and (', agent %s cut $%s (agent $%s, agency $%s)'):format(agent.PlayerData.citizenid, cut, agentPart, agencyPart)
@@ -570,4 +660,5 @@ lib.callback.register('dps_housing:screen:act', function(src, id, what, value)
 end)
 
 -- What server/rent.lua shares with this file.
-DpsRealtor = { deals = Deals, doorOf = doorOf, nearDoor = nearDoor, payCut = payCut, buildingSold = buildingSold }
+DpsRealtor = { deals = Deals, doorOf = doorOf, nearDoor = nearDoor, payCut = payCut, buildingSold = buildingSold,
+    paper = paper }

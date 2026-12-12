@@ -102,6 +102,19 @@ A home listed for rent, or for sale and rent, can be rented while the bank holds
   see `html/lease/OFL.txt`.
 - Not built yet: long leases at a lower price, and owners renting out homes they own.
 
+## Papers
+
+Official city papers go to the phone's Files app, in a folder named Housing. Each has a number, the
+city letterhead and the city seal. The text is locked, and the holder signs with the phone signature.
+
+| Paper | Who gets it | When |
+|---|---|---|
+| Lease | The tenant | On renting. It cannot be deleted. |
+| Contract of Sale | The buyer, and an owner who sells | On a sale. |
+| Deed of Title | The buyer | On a sale. |
+
+They need `sd-phone`. Without the phone there are no papers, and sales and rent still work.
+
 ## Real estate agencies
 
 Any job with `type = 'realestate'` is a real estate agency. The DPS job list,
@@ -203,7 +216,6 @@ your inventory's item list and to a shop:
 
 ## Still to come
 
-- The deed and the sale contract as papers in the phone's Files app, like the lease.
 - Leases: a year or more, about 25% cheaper than rent. Leaving early pays out what is left.
 - Owners renting out homes they own.
 - Agency offices, ads for players selling their homes, and for-sale signs set by agents.
@@ -218,6 +230,9 @@ your inventory's item list and to a shop:
   or by hand. Three notices, then eviction, with the tenant's things kept for 7 days. Rent goes to
   the city's account. Before, a rent could be set on a listing and nothing else happened. New
   file `server/rent.lua`, new table `dps_housing_rent`. Starts clean. Not yet tried in game.
+- **12 December 2026, 2.1.1.** A sale gives papers. The buyer gets a Deed of Title and a Contract of
+  Sale in the phone's Files app. An owner who sells gets the contract too. Both are official city
+  papers like the lease. Starts clean. Not yet tried in game.
 - **12 December 2026, 2.1.0.** The tenant gets the lease as an official paper in the phone's Files
   app. Starts clean. Not yet tried in game.
 - **12 December 2026, 2.1.0.** Fixed with rent: two people buying the same home in the same moment
