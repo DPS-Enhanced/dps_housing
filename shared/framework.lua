@@ -374,6 +374,17 @@ Framework.ox = {
                     end,
                 },
                 {
+                    label = "List for Owner",
+                    icon = "fas fa-sign-hanging",
+                    onSelect = said("List for Owner", function() DpsListForOwner(property_id) end),
+                    canInteract = function()
+                        local property = Property.Get(property_id)
+                        local job = PlayerData.job
+                        return property.propertyData.owner ~= nil and not property.owner
+                            and job and job.type == 'realestate' and job.onduty
+                    end,
+                },
+                {
                     label = "Showcase Property",
                     icon = "fas fa-eye",
                     onSelect = said("Showcase Property", showcase),

@@ -52,6 +52,7 @@ Config.Rent = {
     period = 600,    -- minutes the tenant is in the city between one rent and the next. 600 = 10 hours.
     notices = 3,     -- missed rents that bring a notice. The next missed rent after these evicts.
     holdDays = 7,    -- real days an evicted tenant's furniture and stash are kept, and they can pay to move back in.
+    agencyShare = 0.10, -- an owner's own home, let through an agency: the agency's share of each rent for managing it, from 0 to 1. The owner gets the rest.
     agentCut = 0.50, -- the agent's cut of the first rent when an agent signs the tenant, from 0 to 1. Shared with the agency like a sale's cut.
 }
 
