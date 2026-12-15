@@ -688,6 +688,7 @@ lib.callback.register('dps_housing:screen:act', function(src, id, what, value)
     if what == 'forsale' then
         data.forsale = value == true
         property:UpdateForSale(data)
+        if DpsSignsSweep then DpsSignsSweep() end
     elseif what == 'price' then
         data.price = money(value)
         if not data.price then return false, 'set a price' end
@@ -740,4 +741,4 @@ end)
 
 -- What server/rent.lua shares with this file.
 DpsRealtor = { deals = Deals, doorOf = doorOf, nearDoor = nearDoor, payCut = payCut, buildingSold = buildingSold,
-    paper = paper }
+    paper = paper, alonePrice = alonePrice }

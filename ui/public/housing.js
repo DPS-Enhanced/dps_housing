@@ -150,6 +150,7 @@
         ? { label: 'Door camera', line: 'Watch the front door', run: () => { post('housingWatch', { id: h.id }); close(); } }
         : { label: 'Door camera', line: 'None fitted. Fit a Home Camera at the front door', off: true, run: () => {} });
     }
+    if (me.can.list && (h.forSale || h.forRent)) a.push({ label: 'Place a sale sign', line: 'Walk to the spot and face the way it should face', run: () => { post('housingSign', { id: h.id }); close(); } });
     // a home someone owns is theirs: only staff change it (the server checks the same)
     if (h.owned && !me.staff) return a;
     if (me.can.sale && !h.owned) a.push(h.forSale

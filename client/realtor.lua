@@ -136,6 +136,12 @@ RegisterNUICallback('housingGarage', function(data, cb)
     end)
 end)
 
+RegisterNUICallback('housingSign', function(data, cb)
+    cb('ok')
+    close()
+    CreateThread(function() DpsPlaceSign(data.id) end)
+end)
+
 RegisterNUICallback('housingSetup', function(data, cb)
     cb('ok')
     local s = DpsShellOf(data.model)
