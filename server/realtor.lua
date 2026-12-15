@@ -76,6 +76,7 @@ local function listed(src, id, l, agency)
         { tonumber(id), l.deal, l.rent or 0, agency, player and player.PlayerData.citizenid })
     Deals[tostring(id)] = { deal = l.deal, rent = l.rent or 0, agency = agency }
     if DpsRentChanged then DpsRentChanged() end
+    if DpsAgentRecord then DpsAgentRecord(player, 'listing', id, l.street, l.price or l.rent or 0, 0, 0) end
     Framework.ox.SendLog(('property %s listed: %s, %s, sale $%s, rent $%s'):format(id, l.street, l.deal, l.price or 0, l.rent or 0),
         'house.listed', src, { property_id = id, deal = l.deal, price = l.price, rent = l.rent, agency = agency or 'staff' })
 end
@@ -436,6 +437,7 @@ local function sell(id, buyerSrc, agentSrc)
     TriggerClientEvent('ps-housing:client:updateProperty', -1, 'UpdateOwner', key, cid)
     TriggerClientEvent('ps-housing:client:updateProperty', -1, 'UpdateForSale', key, 0)
     salePapers(id, pd, buyerSrc, seller, agent, price, cut, total)
+    if agent and DpsAgentRecord then DpsAgentRecord(agent, 'sale', id, pd.street, price, agentPart, agencyPart) end
 
     Framework.ox.SendLog(('property %s bought for $%s from %s%s'):format(id, total, sellerCid or 'the bank',
         agent and (', agent %s cut $%s (agent $%s, agency $%s)'):format(agent.PlayerData.citizenid, cut, agentPart, agencyPart)
@@ -549,6 +551,7 @@ lib.callback.register('dps_housing:listForOwner', function(src, id, data)
     Deals[id] = { deal = deal, rent = rent or 0, agency = agency, lessor = lessor }
     if DpsRentChanged then DpsRentChanged() end
     TriggerClientEvent('ox_lib:notify', ownerSrc, { type = 'success', description = ('%s is on the market'):format(pd.street) })
+    if DpsAgentRecord then DpsAgentRecord(me, 'listing', id, pd.street, price or rent or 0, 0, 0) end
     Framework.ox.SendLog(('property %s listed for its owner %s: %s, sale $%s, rent $%s'):format(id, ownerCid, deal, price or 0, rent or 0),
         'house.listed.owner', src, { property_id = id, owner = ownerCid, deal = deal, price = price, rent = rent, agency = agency or 'staff' })
     return true
