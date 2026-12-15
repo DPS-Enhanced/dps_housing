@@ -100,6 +100,7 @@
       ['Rent owed', h.owed > 0 && num(money(h.owed))],
       ['Next rent in', h.rented && h.dueIn != null && esc(playTime(h.dueIn))],
       ['Rent is paid', h.rented && h.auto != null && (h.auto ? 'From the bank, by itself' : 'By hand')],
+      ['Tenant last here', h.away != null && (h.away < 1 ? 'Today' : `${num(h.away)} ${h.away === 1 ? 'day' : 'days'} ago`)],
       ['Notices', h.missed > 0 && `${num(h.missed)} of ${num(h.notices)}`],
       ['Things kept for', h.held && h.holdDays != null && `${num(h.holdDays)} more ${h.holdDays === 1 ? 'day' : 'days'}`],
       ['Owner', homeOwner(h)],
@@ -138,6 +139,10 @@
         ask(`Move out of ${h.street}? Furniture and anything left in storage is lost.`, 'Move out', () => act(h.id, 'rentleave')) });
     }
     if (h.forRent && !h.mine) a.push({ label: 'Rent this home', line: `${money(h.rent)} each rent. Go to its front door to sign`, off: true, run: () => {} });
+    if (h.away != null && !h.held) a.push(h.canEnd
+      ? { label: 'End the tenancy', line: 'The tenant is gone. The home comes back to its owner', run: () =>
+          ask(`End the tenancy at ${h.street}?`, 'End it', () => act(h.id, 'rentend')) }
+      : { label: 'End the tenancy', line: `Only when the tenant is away for ${h.absentDays} days`, off: true, run: () => {} });
     if (h.owner && !h.rented) a.push(h.forSale || h.forRent
       ? { label: 'Take off the market', line: 'Nobody can buy or rent it', run: () => act(h.id, 'unlist') }
       : { label: 'Sell or rent it out', line: 'Meet a real estate agent at your front door', off: true, run: () => {} });

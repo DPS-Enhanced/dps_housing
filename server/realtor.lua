@@ -261,12 +261,8 @@ local function buildingSold(property, buyerCid, sellerCid)
     for i = 1, (type(pd.door_data) == 'table' and pd.door_data.count or 0) do
         local door = exports.ox_doorlock:getDoorFromName(('ps_mloproperty%s_%s'):format(property.property_id, i))
         if door then
-            local who = {}
-            for _, cid in ipairs(door.characters or {}) do
-                if cid ~= sellerCid and cid ~= buyerCid then who[#who + 1] = cid end
-            end
-            who[#who + 1] = buyerCid
-            exports.ox_doorlock:editDoor(door.id, { characters = who })
+            -- only the new holder: the keys the last one gave out open nothing
+            exports.ox_doorlock:editDoor(door.id, { characters = { buyerCid } })
             if door.groups then exports.ox_doorlock:editDoor(door.id, { groups = '' }) end
         end
     end
@@ -342,7 +338,7 @@ local function salePapers(id, pd, buyerSrc, seller, agent, price, cut, total)
         ('Agent: %s'):format(agentLine),
         '',
         'THE PROPERTY',
-        pd.street,
+        ('Address: %s'):format(pd.street),
         '',
         'ARTICLE 1. THE PRICE',
         ('1.1 The price of the property is %s.'):format(dollars(price)),
@@ -355,7 +351,8 @@ local function salePapers(id, pd, buyerSrc, seller, agent, price, cut, total)
         '2.2 The Seller keeps no key, claim or right of entry.',
         '',
         'ARTICLE 3. CONDITION',
-        '3.1 The property is sold as seen and unfurnished.',
+        seller and '3.1 The property is sold as seen, with the furniture and anything left in its storage.'
+            or '3.1 The property is sold as seen and unfurnished.',
         '3.2 No warranty is given or implied.',
         '',
         'Issued under the authority of the City of Los Santos. This is an official record.',
@@ -367,10 +364,10 @@ local function salePapers(id, pd, buyerSrc, seller, agent, price, cut, total)
         '________________________',
         '',
         'THE PROPERTY',
-        pd.street,
+        ('Address: %s'):format(pd.street),
         '',
         'THE OWNER',
-        buyerName,
+        ('Name: %s'):format(buyerName),
         '',
         ('Conveyed by %s for %s under Contract No. LS-C-%s.'):format(sellerName, dollars(price), stamp),
         '',
@@ -425,7 +422,8 @@ local function sell(id, buyerSrc, agentSrc)
     local key = tostring(id)
     pd.owner = cid
     pd.for_sale = false
-    pd.furnitures = {}
+    -- the keys the seller gave out do not open the buyer's home
+    if sellerCid then property:UpdateHas_access({}) end
     MySQL.update.await('UPDATE properties SET owner_citizenid = ?, for_sale = 0 WHERE property_id = ?', { cid, tonumber(id) })
     if Deals[key] then
         Deals[key].deal = 'none'
@@ -544,11 +542,11 @@ lib.callback.register('dps_housing:listForOwner', function(src, id, data)
     agency = agency ~= 'staff' and agency or nil
     local lessor = deal ~= 'sale' and ownerCid or nil
     local me = QBCore.Functions.GetPlayer(src)
+    Deals[id] = { deal = deal, rent = rent or 0, agency = agency, lessor = lessor }
     MySQL.query.await([[INSERT INTO dps_housing_deals (property_id, deal, rent, agency, made_by, lessor) VALUES (?, ?, ?, ?, ?, ?)
         ON DUPLICATE KEY UPDATE deal = VALUES(deal), rent = VALUES(rent), agency = VALUES(agency),
         made_by = VALUES(made_by), lessor = VALUES(lessor)]],
         { tonumber(id), deal, rent or 0, agency, me and me.PlayerData.citizenid, lessor })
-    Deals[id] = { deal = deal, rent = rent or 0, agency = agency, lessor = lessor }
     if DpsRentChanged then DpsRentChanged() end
     TriggerClientEvent('ox_lib:notify', ownerSrc, { type = 'success', description = ('%s is on the market'):format(pd.street) })
     if DpsAgentRecord then DpsAgentRecord(me, 'listing', id, pd.street, price or rent or 0, 0, 0) end
@@ -585,6 +583,7 @@ local function row(id, property, me)
     local door = doorOf(pd)
     local r = DpsRentRow and DpsRentRow(id, me) or {}
     return {
+        away = r.away, absentDays = r.absentDays, canEnd = r.canEnd,
         landlord = r.landlord, byOwner = r.byOwner or (d.lessor ~= nil and pd.owner == d.lessor) or nil,
         forRent = r.forRent, rented = r.rented, held = r.held, tenant = r.tenant, owed = r.owed, auto = r.auto,
         missed = r.missed, notices = r.notices, dueIn = r.dueIn, holdDays = r.holdDays,
@@ -651,7 +650,7 @@ end)
 local NEEDS = { forsale = 'sale', price = 'manage', description = 'manage', shell = 'manage',
     door = 'manage', garage = 'manage', delete = 'delete' }
 
-local RENT_ACTS = { rentpay = true, rentauto = true, rentleave = true }
+local RENT_ACTS = { rentpay = true, rentauto = true, rentleave = true, rentend = true }
 
 lib.callback.register('dps_housing:screen:act', function(src, id, what, value)
     local me = who(src)

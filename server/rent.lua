@@ -27,12 +27,12 @@ local function db(sql, args) return MySQL.query.await(sql, args) end
 local function save(id)
     local t = Rent[id]
     if not t then return db('DELETE FROM dps_housing_rent WHERE property_id = ?', { tonumber(id) }) end
-    db([[INSERT INTO dps_housing_rent (property_id, tenant, rent, minutes, owed, missed, auto, held_at, agency, landlord)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    db([[INSERT INTO dps_housing_rent (property_id, tenant, rent, minutes, owed, missed, auto, held_at, agency, landlord, seen_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         ON DUPLICATE KEY UPDATE tenant = VALUES(tenant), rent = VALUES(rent), minutes = VALUES(minutes),
         owed = VALUES(owed), missed = VALUES(missed), auto = VALUES(auto), held_at = VALUES(held_at), agency = VALUES(agency),
-        landlord = VALUES(landlord)]],
-        { tonumber(id), t.tenant, t.rent, t.minutes, t.owed, t.missed, t.auto and 1 or 0, t.held_at, t.agency, t.landlord })
+        landlord = VALUES(landlord), seen_at = VALUES(seen_at)]],
+        { tonumber(id), t.tenant, t.rent, t.minutes, t.owed, t.missed, t.auto and 1 or 0, t.held_at, t.agency, t.landlord, t.seen })
 end
 
 local function tell(src, kind, text)
@@ -160,6 +160,9 @@ local function finish(id, why, src)
     local t = Rent[id]
     if not t then return end
     Rent[id] = nil
+    -- the tenancy row goes first: a stop between the two writes must not leave a home that is both
+    -- back with its owner and still let
+    save(id)
     if t.landlord then
         -- An owner's home goes back to its owner as it stands. What the tenant left is the owner's.
         local property = PropertiesTable[id]
@@ -169,7 +172,6 @@ local function finish(id, why, src)
         clearOut(id)
         setHolder(id, nil, alsoOnSale(id))
     end
-    save(id)
     publish()
     Framework.ox.SendLog(('property %s tenancy ended: %s, tenant %s'):format(id, why, t.tenant),
         'house.rent.ended', src, { property_id = id, tenant = t.tenant, why = why, owed = t.owed })
@@ -253,7 +255,7 @@ local function lease(id, pd, tenantSrc, agent, rent, landlord)
         ('Agent: %s'):format(agentLine),
         '',
         'THE PREMISES',
-        pd.street,
+        ('Address: %s'):format(pd.street),
         '',
         'ARTICLE 1. RENT',
         ('1.1 The rent is %s for each %d hours the Tenant is in the city.'):format(cash(rent), hours),
@@ -311,7 +313,7 @@ local function start(id, tenantSrc, agentSrc)
     -- The home is taken now, before anything below waits. A second renter or a buyer arriving in
     -- the same moment finds it gone, and nobody pays for a home they do not get.
     Rent[id] = { tenant = cid, rent = rent, minutes = 0, owed = 0, missed = 0, auto = true, held_at = nil,
-        agency = R.deals[id].agency, landlord = landlord }
+        agency = R.deals[id].agency, landlord = landlord, seen = os.time() }
     local t = Rent[id]
     pd.owner = cid
 
@@ -322,15 +324,21 @@ local function start(id, tenantSrc, agentSrc)
     end
     -- with an agent's cut taken, the rest of the first rent is the landlord's in full
     if landlord and agent then
-        pcall(function() exports.qbx_core:AddMoney(landlord, 'bank', rent - agentPart - agencyPart, ('Rent from %s'):format(pd.street)) end)
+        local ok, paid = pcall(function()
+            return exports.qbx_core:AddMoney(landlord, 'bank', rent - agentPart - agencyPart, ('Rent from %s'):format(pd.street))
+        end)
+        if not (ok and paid) then
+            print(('[dps_housing] first rent of %s for %s did not reach its owner %s'):format(cash(rent - agentPart - agencyPart), pd.street, landlord))
+        end
     else
         payOut(t, rent - agentPart - agencyPart, pd.street, cid)
     end
 
     -- the keys the owner gave out do not open a let home
     if landlord then property:UpdateHas_access({}) end
-    setHolder(id, cid, false, landlord)
+    -- the tenancy row goes first, so the owner is never lost between the two writes
     save(id)
+    setHolder(id, cid, false, landlord)
     publish()
     lease(id, pd, tenantSrc, agent, rent, landlord)
     if agent and DpsAgentRecord then DpsAgentRecord(agent, 'lease', id, pd.street, rent, agentPart, agencyPart) end
@@ -383,6 +391,12 @@ function DpsRentRow(id, me)
         out.byOwner = true
         out.landlord = t.landlord == me.cid
     end
+    if t and t.landlord and (t.landlord == me.cid or me.staff) then
+        -- whole days since the tenant was last in the city, and how many let the owner end it
+        out.away = math.floor((os.time() - (t.seen or os.time())) / 86400)
+        out.absentDays = CFG.absentDays
+        out.canEnd = t.held_at == nil and out.away >= CFG.absentDays
+    end
     if t and (t.tenant == me.cid or t.landlord == me.cid or me.grade >= 0) then
         out.tenant = t.tenant == me.cid
         out.owed = t.owed
@@ -401,6 +415,24 @@ function DpsRentAct(src, id, what, value)
     id = tostring(id)
     local t = Rent[id]
     local player = QBCore.Functions.GetPlayer(src)
+
+    -- An owner ends the tenancy of a tenant who has not been in the city for a long time. Without
+    -- this the rent clock, which runs only while the tenant is here, would never free the home.
+    if what == 'rentend' then
+        if not t or not player or not t.landlord then return false, 'you may not do that' end
+        local _, agency = CanMakeProperty(src)
+        if t.landlord ~= player.PlayerData.citizenid and agency ~= 'staff' then return false, 'this is not your home' end
+        if t.held_at then return false, 'the tenant is evicted: the home comes back when the hold time ends' end
+        if os.time() - (t.seen or os.time()) < CFG.absentDays * 86400 then
+            return false, ('the tenant must be away for %d days'):format(CFG.absentDays)
+        end
+        local property = PropertiesTable[id]
+        if property and next(property.playersInside) then return false, 'someone is inside' end
+        finish(id, 'ended by the owner, tenant away', src)
+        tell(src, 'success', 'The tenancy is ended. The home is yours again.')
+        return true
+    end
+
     if not t or not player or t.tenant ~= player.PlayerData.citizenid then return false, 'you do not rent this home' end
 
     if what == 'rentpay' then
@@ -508,11 +540,12 @@ CreateThread(function()
         started_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
         PRIMARY KEY (property_id))]])
     db('ALTER TABLE dps_housing_rent ADD COLUMN IF NOT EXISTS landlord VARCHAR(50) DEFAULT NULL')
+    db('ALTER TABLE dps_housing_rent ADD COLUMN IF NOT EXISTS seen_at INT DEFAULT NULL')
     for _, row in ipairs(db('SELECT * FROM dps_housing_rent') or {}) do
         Rent[tostring(row.property_id)] = {
             tenant = row.tenant, rent = row.rent, minutes = row.minutes, owed = row.owed, missed = row.missed,
             auto = row.auto == 1 or row.auto == true, held_at = row.held_at, agency = row.agency,
-            landlord = row.landlord,
+            landlord = row.landlord, seen = row.seen_at or os.time(),
         }
     end
 
@@ -546,10 +579,11 @@ CreateThread(function()
                 local player = QBCore.Functions.GetPlayerByCitizenId(t.tenant)
                 if not player then return end
                 t.minutes += 1
+                t.seen = now
                 if t.minutes >= CFG.period then
                     roll(id, player)
                 elseif tick % 5 == 0 then
-                    MySQL.update('UPDATE dps_housing_rent SET minutes = ? WHERE property_id = ?', { t.minutes, tonumber(id) })
+                    MySQL.update('UPDATE dps_housing_rent SET minutes = ?, seen_at = ? WHERE property_id = ?', { t.minutes, t.seen, tonumber(id) })
                 end
             end)
             if not ok then print(('[dps_housing] rent clock, home %s: %s'):format(id, err)) end
