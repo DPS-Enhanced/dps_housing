@@ -199,17 +199,12 @@ end
 ---The lease, as a paper in the tenant's Files app on the phone. The text is locked, the tenant
 ---cannot delete it, and they sign it with their own phone signature. No phone, no paper.
 local function lease(id, pd, tenantSrc, agent, rent)
-    if GetResourceState('sd-phone') ~= 'started' then return end
     local hours = math.floor(CFG.period / 60)
     local number = ('LS-%s-%s'):format(os.date('%y%m%d'), id)
     local job = agent and agent.PlayerData.job
     local agentLine = agent and ('%s, %s'):format(GetCharName(agent.PlayerData.source) or 'An agent',
         job and job.label or 'Real Estate') or 'None. Signed at the door.'
-    -- The Files app shows a line that is only a web address as a picture. These two are files of
-    -- this script, so they are served from this server and nothing loads from outside.
-    local art = ('https://cfx-nui-%s/html/lease/'):format(GetCurrentResourceName())
-    local text = table.concat({
-        art .. 'letterhead.svg',
+    R.paper(tenantSrc, ('Lease %s'):format(number), {
         'RESIDENTIAL LEASE AGREEMENT',
         ('Lease No. %s'):format(number),
         ('Issued %s'):format(os.date('%d %B %Y')),
@@ -246,18 +241,7 @@ local function lease(id, pd, tenantSrc, agent, rent)
         '5.2 The premises are cleared when the lease ends.',
         '',
         'Issued under the authority of the City of Los Santos. This is an official record. Keep it.',
-        art .. 'seal.svg',
-        'The Tenant signs below.',
-    }, '\n')
-    local ok, docId, err = pcall(function()
-        return exports['sd-phone']:createDocument(tenantSrc, {
-            name = ('Lease %s'):format(number), kind = 'text', content = text, folder = 'Housing',
-            locked = true, signable = true, deletable = false,
-        })
-    end)
-    if not ok or not docId then
-        print(('[dps_housing] no lease paper for home %s: %s'):format(id, tostring(ok and err or docId)))
-    end
+    }, true)
 end
 
 ---Starts a tenancy. agentSrc only when an agent brokers it. Returns ok, message, the agent's part.
