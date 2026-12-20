@@ -5,7 +5,7 @@ game "gta5"
 name 'dps_housing'
 author 'DPS Enhanced. A port of ps-housing by Xirvin and Project Sloth.'
 license 'CC-BY-NC-SA-4.0'
-version '2.6.0'
+version '2.7.0'
 
 repository 'Project-Sloth/ps-housing'
 
@@ -22,6 +22,7 @@ shared_script {
   "shared/config.lua",
   "shared/framework.lua",
   "shared/dps_shell_info.lua",
+  "shared/garage_park.lua",
 }
 
 client_script {
@@ -35,6 +36,7 @@ client_script {
   'client/building.lua',
   'client/realtor.lua',
   'client/signs.lua',
+  'client/garage_park.lua',
   'client/dps_cameras.lua'
 }
 

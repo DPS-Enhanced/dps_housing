@@ -822,6 +822,12 @@ lib.callback.register('dps_housing:screen:apartment', function(src, label, targe
     return true
 end)
 
+---The garage park is for staff: /garagepark takes them into a garage shell to set it up.
+lib.callback.register('dps_housing:garagePark', function(src)
+    local ok, agency = CanMakeProperty(src)
+    return ok and agency == 'staff'
+end)
+
 -- What server/rent.lua shares with this file.
 DpsRealtor = { deals = Deals, doorOf = doorOf, nearDoor = nearDoor, payCut = payCut, buildingSold = buildingSold,
     paper = paper, alonePrice = alonePrice }
