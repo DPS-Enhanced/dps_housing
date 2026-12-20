@@ -299,46 +299,36 @@ your inventory's item list and to a shop:
 - **20 December 2026, 2.8.0.** Garages. The one shell test passed in game: JG Advanced Garages
   takes a garage shell as its inside. All 16 garage shells now stand in the garage park.
   "Make a place, Garage" (staff) has two steps: set up an inside in a garage shell, then make
-  the garage in the garage admin. Starts clean. Not yet tried in game.
-- **20 December 2026, 2.7.0.** The garage park, a first test with one shell. A garage shell stands
+  the garage in the garage admin.- **20 December 2026, 2.7.0.** The garage park, a first test with one shell. A garage shell stands
   at a fixed spot far under the map so JG Advanced Garages can use it as a garage inside. It is
   drawn only for a player who is there, with no sun or rain. Staff go in with `/garagepark 1` and
-  back with `/garagepark`. The list is `shared/garage_park.lua`. Starts clean. Not yet tried in game.
-- **20 December 2026, 2.6.0.** Make a place. "New home" and "New home in a building" are one row
+  back with `/garagepark`. The list is `shared/garage_park.lua`.- **20 December 2026, 2.6.0.** Make a place. "New home" and "New home in a building" are one row
   that asks what the place is and how its inside is made, then shows the steps for that case,
   numbered. Each step done in the world is announced ("Step 3 of 4: mark the garage"). A garden
   can be walked while the home is made. "Shell doors" is now "Prepare a shell". Garage shells
-  cannot be picked until the garage case is built. Starts clean. Not yet tried in game.
-- **20 December 2026, 2.5.0.** The last three things the old realtor tablet did are on
+  cannot be picked until the garage case is built.- **20 December 2026, 2.5.0.** The last three things the old realtor tablet did are on
   `/realestate`: gardens, apartments for residents, and homes on the map. The old `dps_realtor`
   resource is no longer needed. No new tables. Fixed on the way: an agent giving an apartment to
-  someone who already had it was not told. Starts clean. Not yet tried in game.
-- **12 December 2026, 2.1.0.** Rent works. A home listed for rent is rented at its door, alone or
+  someone who already had it was not told.- **12 December 2026, 2.1.0.** Rent works. A home listed for rent is rented at its door, alone or
   through an agent. Rent falls due every 10 hours the tenant is in the city, paid from the bank
   or by hand. Three notices, then eviction, with the tenant's things kept for 7 days. Rent goes to
   the city's account. Before, a rent could be set on a listing and nothing else happened. New
-  file `server/rent.lua`, new table `dps_housing_rent`. Starts clean. Not yet tried in game.
-- **12 December 2026, 2.4.1.** An owner can end the tenancy of a tenant who has been away for 14
-  days. New column `dps_housing_rent.seen_at`, added at start. Starts clean. Not yet tried in game.
-- **12 December 2026, 2.4.1.** Fixed: when a home was sold, the people the seller had given keys to
+  file `server/rent.lua`, new table `dps_housing_rent`.- **12 December 2026, 2.4.1.** An owner can end the tenancy of a tenant who has been away for 14
+  days. New column `dps_housing_rent.seen_at`, added at start.- **12 December 2026, 2.4.1.** Fixed: when a home was sold, the people the seller had given keys to
   could still get in. Their keys now stop working, in shells and in buildings.
 - **12 December 2026, 2.4.1.** Fixed: the papers put the street on a line of its own, where a web
   address typed as a street name would have loaded as a picture. It now reads "Address: ...".
 - **12 December 2026, 2.4.0.** The agent record: My record on `/realestate`. New file
-  `server/record.lua`, new table `dps_housing_agent_record`. Starts clean. Not yet tried in game.
-- **12 December 2026, 2.3.0.** Sale signs. An agent stands a sign near a home on the market, and
+  `server/record.lua`, new table `dps_housing_agent_record`.- **12 December 2026, 2.3.0.** Sale signs. An agent stands a sign near a home on the market, and
   anyone can read it. New files `server/signs.lua` and `client/signs.lua`, new table
-  `dps_housing_signs`. Starts clean. Not yet tried in game: the sign props are not yet seen.
+  `dps_housing_signs`. The sign props are not yet seen in game.
 - **12 December 2026, 2.2.0.** Owners sell and rent out their own homes through an agent. The agent
   lists it at the front door and the owner is asked. Rent is paid to the owner, less the agency's
   share. New columns `dps_housing_deals.lessor` and `dps_housing_rent.landlord`, added at start.
-  Starts clean. Not yet tried in game.
-- **12 December 2026, 2.1.1.** A sale gives papers. The buyer gets a Deed of Title and a Contract of
+ - **12 December 2026, 2.1.1.** A sale gives papers. The buyer gets a Deed of Title and a Contract of
   Sale in the phone's Files app. An owner who sells gets the contract too. Both are official city
-  papers like the lease. Starts clean. Not yet tried in game.
-- **12 December 2026, 2.1.0.** The tenant gets the lease as an official paper in the phone's Files
-  app. Starts clean. Not yet tried in game.
-- **12 December 2026, 2.1.0.** Fixed with rent: two people buying the same home in the same moment
+  papers like the lease.- **12 December 2026, 2.1.0.** The tenant gets the lease as an official paper in the phone's Files
+  app.- **12 December 2026, 2.1.0.** Fixed with rent: two people buying the same home in the same moment
   could both pay, and one got nothing. The home now changes hands the moment the money is taken.
 - **12 December 2026, 2.1.0.** Fixed with rent: every change of owner gave every player a new map
   blip for the home, and a building's old owner kept its walk-in zone. Both are now removed first.
@@ -346,19 +336,16 @@ your inventory's item list and to a shop:
   marked as inside it after walking out.
 - **12 December 2026, 2.0.10.** The agent's cut on a sale is shared with the agency: 30% goes to
   the agency's account in the bank (`Config.AgencyShare`), 70% to the agent. Before, the agency
-  earned nothing. Needs `dps_core` 0.9.1 for the money to reach the bank. Starts clean. Not yet
-  tried in game.
+  earned nothing. Needs `dps_core` 0.9.1 for the money to reach the bank.
 - **12 December 2026, 2.0.9.** Homes in real buildings can be made on the `/realestate` screen:
   New home in a building. The agent marks the doors and the outline in the world. The doors are
   made in `ox_doorlock` by the server, so the agent needs no admin right. Buying a building home
   now gives the buyer its doors and takes them from the seller and the agency: before, the new
   sale did not touch the doors. Buy and Broker Sale now find the front door of a building home.
-  Starts clean. Not yet tried in game.
-- **12 December 2026.** One check for who is a real estate agent: the job's type is `realestate`
+ - **12 December 2026.** One check for who is a real estate agent: the job's type is `realestate`
   and the player is on duty. `Config.RealtorJobNames` is removed. Showcase Property now needs the
   agent on duty in the door menu, as the server already did. Property Info is answered only to an
-  agent on duty: before, any other player could be told the owner's name. Starts clean. Not yet
-  tried in game.
+  agent on duty: before, any other player could be told the owner's name.
 
 ## Change it
 
