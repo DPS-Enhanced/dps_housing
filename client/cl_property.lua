@@ -211,6 +211,7 @@ function Property:RegisterPropertyEntrance()
         
         local poly = lib.zones.poly({
             points = coords,
+            thickness = zoneData.thickness,
             debug = Config.DebugMode,
             onEnter = function()
                 self:GiveMenus(true)
@@ -957,6 +958,25 @@ function Property:UpdateGarage(newGarage)
 
     self:UnregisterGarageZone()
     self:RegisterGarageZone()
+end
+
+---The garden was drawn, moved or taken away. The entrance is made again, with the garden it now has.
+function Property:UpdateZone(newZone)
+    local garden = self.propertyData.garden_data
+    if garden then
+        if garden.point then garden.point:remove() end
+        if garden.poly then garden.poly:remove() end
+        self.propertyData.garden_data = nil
+    end
+    if self.inGarden then
+        self:RemoveMenus(true)
+        self.inGarden = false
+    end
+    self.propertyData.zone_data = newZone
+
+    self:RemoveBlip()
+    self:UnregisterPropertyEntrance()
+    self:RegisterPropertyEntrance()
 end
 
 function Property:UpdateApartment(newApartment)

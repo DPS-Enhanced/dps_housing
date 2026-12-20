@@ -502,6 +502,25 @@ function Property:UpdateGarage(data)
     Debug("Changed Garage of property with id: " .. self.property_id, "by: " .. GetPlayerName(realtorSrc))
 end
 
+---The garden of a shell home: the corners an agent walked. No zone takes the garden away.
+function Property:UpdateZone(data)
+    local zone = data.zone or {}
+    local realtorSrc = data.realtorSrc
+
+    self.propertyData.zone_data = zone
+
+    MySQL.update("UPDATE properties SET zone_data = @zone WHERE property_id = @property_id", {
+        ["@zone"] = json.encode(zone),
+        ["@property_id"] = self.property_id
+    })
+
+    TriggerClientEvent("ps-housing:client:updateProperty", -1, "UpdateZone", self.property_id, zone)
+
+    Framework[Config.Logs].SendLog("**Changed Garden** of property with id: " .. self.property_id .. " by: " .. GetPlayerName(realtorSrc))
+
+    Debug("Changed Garden of property with id: " .. self.property_id, "by: " .. GetPlayerName(realtorSrc))
+end
+
 function Property:UpdateApartment(data)
     local apartment = data.apartment
     local realtorSrc = data.realtorSrc

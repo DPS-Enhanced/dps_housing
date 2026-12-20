@@ -37,6 +37,52 @@ local function here()
     }
 end
 
+-- Map markers: homes on the market and, for staff and agents, homes someone owns. Each player
+-- turns them on and off on the screen, and the choice is kept between visits. The markers are
+-- made from the same list the screen shows, so nobody sees more on the map than on the screen.
+local KINDS = {
+    sale = { sprite = 375, colour = 2, scale = 0.6 },
+    owned = { sprite = 40, colour = 0, scale = 0.5 },
+}
+local marked = { sale = GetResourceKvpInt('dps_housing:map:sale') == 1, owned = GetResourceKvpInt('dps_housing:map:owned') == 1 }
+local markers = {}
+
+local function markHomes(homes)
+    for i = 1, #markers do RemoveBlip(markers[i]) end
+    markers = {}
+    if not homes or not (marked.sale or marked.owned) then return end
+    for _, h in ipairs(homes) do
+        local kind, name
+        if h.forSale or h.forRent then
+            kind, name = 'sale', h.forSale and 'Home for sale' or 'Home for rent'
+        elseif (h.owned or h.rented) and not h.mine then
+            kind, name = 'owned', 'Owned home'
+        end
+        if kind and marked[kind] and h.door then
+            local look = KINDS[kind]
+            local blip = AddBlipForCoord(h.door.x, h.door.y, 0.0)
+            SetBlipSprite(blip, look.sprite)
+            SetBlipColour(blip, look.colour)
+            SetBlipScale(blip, look.scale)
+            SetBlipAsShortRange(blip, true)
+            BeginTextCommandSetBlipName('STRING')
+            AddTextComponentString(name)
+            EndTextCommandSetBlipName(blip)
+            markers[#markers + 1] = blip
+        end
+    end
+end
+
+local function remark()
+    if not (marked.sale or marked.owned) then return markHomes(nil) end
+    local data = lib.callback.await('dps_housing:screen:homes', false)
+    markHomes(data and data.homes)
+end
+
+AddEventHandler('ps-housing:client:initialisedProperties', function()
+    if marked.sale or marked.owned then remark() end
+end)
+
 local function close()
     if not open then return end
     open = false
@@ -55,8 +101,46 @@ RegisterCommand('realestate', function()
     for id, property in pairs(PropertiesTable) do
         if property.inProperty then at.inside = tostring(id) break end
     end
-    SendNUIMessage({ action = 'dpsHousing', me = data.me, homes = data.homes, here = at, types = ShellTypes })
+    local buildings = {}
+    for label in pairs(Config.Apartments) do buildings[#buildings + 1] = label end
+    table.sort(buildings)
+    SendNUIMessage({ action = 'dpsHousing', me = data.me, homes = data.homes, here = at, types = ShellTypes,
+        marked = marked, apartments = buildings })
+    markHomes(data.homes)
 end, false)
+
+---A map marker kind is turned on or off. The choice is sent back as it now is.
+RegisterNUICallback('housingMap', function(data, cb)
+    if KINDS[data.kind] then
+        marked[data.kind] = not marked[data.kind]
+        SetResourceKvpInt('dps_housing:map:' .. data.kind, marked[data.kind] and 1 or 0)
+        remark()
+    end
+    cb(marked)
+end)
+
+---Apartments: who stands near the agent, then one of them is given an apartment.
+RegisterNUICallback('housingNear', function(_, cb)
+    cb(lib.callback.await('dps_housing:screen:near', false) or false)
+end)
+
+RegisterNUICallback('housingApartment', function(data, cb)
+    local ok, msg = lib.callback.await('dps_housing:screen:apartment', false, data.apartment, data.src)
+    if not ok then lib.notify({ type = 'error', description = msg or 'Not changed' }) end
+    cb({ ok = ok == true })
+end)
+
+---The garden is walked in the world, so the screen closes first.
+RegisterNUICallback('housingGarden', function(data, cb)
+    cb('ok')
+    close()
+    CreateThread(function()
+        local corners = DpsMarkOutline('garden')
+        if not corners then return end
+        local ok, msg = lib.callback.await('dps_housing:screen:act', false, data.id, 'garden', corners)
+        lib.notify({ type = ok and 'success' or 'error', description = ok and 'Garden set' or msg })
+    end)
+end)
 
 ---My places: the keys of a home, for its owner.
 RegisterNUICallback('housingKeys', function(data, cb)

@@ -28,6 +28,7 @@
   const bare = (label) => String(label || '').replace(/^[^:]+:\s*/, '');
 
   let me = { can: {} }, homes = [], here = {}, shells = [], types = [];
+  let marked = {}, apartments = [];   // the map markers that are on, the apartment buildings
   let stack = [];        // the steps taken: each { name, focus, q, ... }
   let asking = null;     // the open question: { yes }
   const top = () => stack[stack.length - 1];
@@ -106,6 +107,7 @@
       ['Owner', homeOwner(h)],
       [h.building ? 'Kind' : 'Shell', h.building ? 'Real building' : esc(bare(h.shell))],
       ['Garage', h.garage ? 'Yes' : 'No'],
+      ['Garden', h.garden ? 'Yes' : null],
       ['Door camera', h.camera ? 'Fitted' : null],
       ['Number', num(h.id)],
     ],
@@ -170,6 +172,9 @@
       a.push({ label: h.garage ? 'Move garage' : 'Add garage', line: 'Stand where cars come out and mark it', run: () => { post('housingGarage', { id: h.id }); close(); } });
       if (h.garage) a.push({ label: 'Remove garage', line: 'The home has no garage', run: () =>
         ask(`Remove the garage of ${h.street}?`, 'Remove it', () => act(h.id, 'garage', false)) });
+      if (!h.building && !h.apartment) a.push({ label: h.garden ? 'Move garden' : 'Add garden', line: 'Walk its corners. Furniture can be placed there', run: () => { post('housingGarden', { id: h.id }); close(); } });
+      if (h.garden) a.push({ label: 'Remove garden', line: 'The home has no garden', run: () =>
+        ask(`Remove the garden of ${h.street}?`, 'Remove it', () => act(h.id, 'garden', false)) });
     }
     if (me.can.delete) a.push({ label: 'Delete home', line: 'Gone for good', run: () =>
       ask(`Delete ${h.street}? This cannot be undone.`, 'Delete it', () => act(h.id, 'delete')) });
@@ -205,6 +210,19 @@
     if (data) go('record', { data });
   }
 
+  // A map marker kind goes on or off. The game sends back what is on now.
+  async function mark(kind) {
+    marked = await post('housingMap', { kind }) || marked;
+    draw();
+  }
+  const mapRow = (kind, label, line) => ({ label, line, tag: [marked[kind] ? 'On' : 'Off', !!marked[kind]], run: () => mark(kind) });
+
+  // Apartments: pick the building, then the resident standing near you.
+  async function openResidents(apartment) {
+    const near = await post('housingNear');
+    if (near) go('residents', { apartment, near });
+  }
+
   async function openKeys(id) {
     const data = await post('housingKeys', { id });
     if (data) go('keys', { id, data });
@@ -237,13 +255,17 @@
       rows: () => [
         { label: 'My places', line: 'Places you own, rent or hold a key to', tag: [String(homes.filter(SHOWN.mine).length), false], run: () => go('homes', { show: 'mine' }) },
         { label: 'For sale or rent', line: 'Places on the market', tag: [String(homes.filter(SHOWN.market).length), false], run: () => go('homes', { show: 'market' }) },
+        mapRow('sale', 'Market on the map', 'A marker at every place for sale or rent'),
       ].concat(me.can.list ? [
+        mapRow('owned', 'Owned homes on the map', 'A marker at every place someone owns or rents'),
         { label: 'All properties', line: 'Every place in the city', tag: [String(homes.length), false], run: () => go('homes', { show: 'all' }) },
         { label: 'New home', line: 'A shell. Stand at its front door, facing the door', run: () => openShells('make') },
         { label: 'New home in a building', line: 'A real house on the map. You mark its doors and outline', run: () =>
           go('form', { building: true, at: 0, values: { street: here.street || '', deal: 'sale', price: '', rent: '', description: '', floors: '1', garage: 'no' } }) },
         { label: 'Shell doors', line: 'Give a shell its front door', run: () => openShells('setup') },
         { label: 'My record', line: 'Your listings, sales and leases, and what you earned', run: () => openRecord() },
+      ] : []).concat(me.can.manage && apartments.length ? [
+        { label: 'Apartments', line: 'Give a resident standing near you an apartment', run: () => go('apartments') },
       ] : []),
       card: (r) => r, enter: (r) => r.run(),
       hints: () => [MOVE, ['Enter', 'Open'], CLOSE],
@@ -266,6 +288,24 @@
       card: (r) => r, enter: () => {},
       hints: () => [MOVE, BACK],
       none: 'Nothing on your record yet',
+    },
+    apartments: {
+      eyebrow: () => 'Real estate', title: () => 'Apartments',
+      rows: () => apartments.map((a) => ({ label: a, line: 'Apartment building', run: () => openResidents(a) })),
+      card: (r) => r, enter: (r) => r.run(),
+      hints: () => [MOVE, ['Enter', 'Choose'], BACK],
+      none: 'No apartment buildings',
+    },
+    residents: {
+      eyebrow: (v) => v.apartment, title: () => 'Who gets the apartment',
+      rows: (v) => v.near.map((p) => ({ label: p.name, line: 'Standing near you', tag: ['Give', true], run: () =>
+        ask(`Give ${p.name} an apartment at ${v.apartment}? An apartment they have elsewhere moves here.`, 'Give it', () => {
+          post('housingApartment', { apartment: v.apartment, src: p.src });
+          back();
+        }) })),
+      card: (r) => r, enter: (r) => r.run(),
+      hints: () => [MOVE, ['Enter', 'Choose'], BACK],
+      none: 'Nobody stands near you',
     },
     keys: {
       eyebrow: (v) => homeOf(v.id).street, title: () => 'Keys',
@@ -489,6 +529,7 @@
     const d = e.data || {};
     if (d.action === 'dpsHousing') {
       me = d.me || { can: {} }; homes = d.homes || []; here = d.here || {}; types = d.types || [];
+      marked = d.marked || {}; apartments = d.apartments || [];
       stack = []; asking = null;
       root.classList.add('open');
       go('parts');

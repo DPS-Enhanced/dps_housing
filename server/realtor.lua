@@ -576,6 +576,27 @@ local function who(src)
     }
 end
 
+---A shell home with a garden drawn. A building's zone is its outline, not a garden.
+local function hasGarden(pd)
+    if pd.shell == 'mlo' then return false end
+    local zone = pd.zone_data
+    if type(zone) == 'string' then zone = json.decode(zone) end
+    return type(zone) == 'table' and type(zone.points) == 'table' and #zone.points >= 3
+end
+
+---Players standing within 5 metres of this one.
+local function standingNear(src)
+    local near = {}
+    local at = GetEntityCoords(GetPlayerPed(src))
+    for _, other in ipairs(GetPlayers()) do
+        other = tonumber(other)
+        if other ~= src and QBCore.Functions.GetPlayer(other) and #(GetEntityCoords(GetPlayerPed(other)) - at) <= 5.0 then
+            near[#near + 1] = { src = other, name = GetCharName(other) }
+        end
+    end
+    return near
+end
+
 local function row(id, property, me)
     local pd = property.propertyData
     local d = Deals[tostring(id)] or {}
@@ -603,6 +624,8 @@ local function row(id, property, me)
         deal = d.deal,
         rent = d.rent,
         garage = type(pd.garage_data) == 'table' and pd.garage_data.x ~= nil,
+        garden = hasGarden(pd),
+        apartment = pd.apartment ~= nil,
         camera = DpsHasCamera(id),
         door = door and { x = door.x, y = door.y } or nil,
     }
@@ -648,7 +671,7 @@ lib.callback.register('dps_housing:screen:keys', function(src, id)
 end)
 
 local NEEDS = { forsale = 'sale', price = 'manage', description = 'manage', shell = 'manage',
-    door = 'manage', garage = 'manage', delete = 'delete' }
+    door = 'manage', garage = 'manage', garden = 'manage', delete = 'delete' }
 
 local RENT_ACTS = { rentpay = true, rentauto = true, rentleave = true, rentend = true }
 
@@ -725,6 +748,27 @@ lib.callback.register('dps_housing:screen:act', function(src, id, what, value)
             data.garage = { x = value.x, y = value.y, z = value.z, h = value.h }
             property:UpdateGarage(data)
         end
+    elseif what == 'garden' then
+        if pd.shell == 'mlo' then return false, 'a building has its outline, not a garden' end
+        if pd.apartment then return false, 'an apartment has no garden' end
+        -- furniture is sorted into garden and inside by this zone, so it changes only on an empty home
+        if #(pd.furnitures or {}) > 0 then return false, 'take the furniture out of the home first' end
+        if value ~= false then
+            if type(value) ~= 'table' or #value < 3 or #value > MAX_CORNERS then return false, 'mark at least three corners' end
+            local door = doorOf(pd)
+            local low, high, points = math.huge, -math.huge, {}
+            for i, p in ipairs(value) do
+                local c = type(p) == 'table' and spot({ x = p.x, y = p.y, z = p.z, h = 0.0 })
+                if not c or (door and #(c - door) > REACH) then return false, 'a corner is too far from the front door' end
+                low, high = math.min(low, c.z), math.max(high, c.z)
+                points[i] = c
+            end
+            -- one height for every corner, in the middle of the slope. The client lowers it by 0.2.
+            local z = (low + high) / 2 + 0.2
+            for i, c in ipairs(points) do points[i] = { x = c.x, y = c.y, z = z } end
+            data.zone = { points = points, thickness = (high - low) + 4.0 }
+        end
+        property:UpdateZone(data)
     elseif what == 'delete' then
         if next(property.playersInside) then return false, 'someone is inside' end
         if DpsRentBusy and DpsRentBusy(id) and not me.staff then return false, 'this home has a tenant: staff only' end
@@ -739,6 +783,29 @@ lib.callback.register('dps_housing:screen:act', function(src, id, what, value)
 
     print(('[dps_housing] property %s: %s changed by %s'):format(tostring(id), what, me.cid))
     return true, nil, row(id, property, me)
+end)
+
+-- Apartments. An agent who may change homes gives a resident standing near them an apartment in
+-- one of the apartment buildings (Config.Apartments). A resident who has one elsewhere moves.
+lib.callback.register('dps_housing:screen:near', function(src)
+    local me = who(src)
+    if not me or not me.can.manage then return nil end
+    return standingNear(src)
+end)
+
+lib.callback.register('dps_housing:screen:apartment', function(src, label, target)
+    local me = who(src)
+    if not me or not me.can.manage then return false, 'you may not do that' end
+    if type(label) ~= 'string' or not Config.Apartments[label] then return false, 'that apartment building is gone' end
+    target = tonumber(target)
+    local near = false
+    for _, p in ipairs(standingNear(src)) do
+        if p.src == target then near = true break end
+    end
+    if not near then return false, 'the resident must stand near you' end
+    TriggerEvent('ps-housing:server:addTenantToApartment', { apartment = label, targetSrc = target, realtorSrc = src })
+    print(('[dps_housing] apartment at %s given to player %s by %s'):format(label, target, me.cid))
+    return true
 end)
 
 -- What server/rent.lua shares with this file.

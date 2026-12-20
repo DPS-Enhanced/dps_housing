@@ -76,9 +76,10 @@ function DpsMarkDoors()
 end
 
 ---The agent walks round the building and presses E at each corner. Returns the corners, or nil.
-function DpsMarkOutline()
+---@param what? string what is being outlined: 'building' when left out
+function DpsMarkOutline(what)
     local corners = {}
-    lib.showTextUI('Outline: walk to each corner of the building, in order  |  [E] corner  [Backspace] undo  [Enter] done')
+    lib.showTextUI(('Outline: walk to each corner of the %s, in order  |  [E] corner  [Backspace] undo  [Enter] done'):format(what or 'building'))
     local left = false
     while true do
         Wait(0)

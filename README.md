@@ -32,6 +32,12 @@ with credit, never sold.
 - **Rent.** A home listed for rent is rented at its front door, alone or through an agent. Rent
   falls due every 10 hours the tenant is in the city. Three notices, then eviction. See "Rent".
 - **Buy at the door.** Anyone can buy alone at the door, or buy through an agent for less.
+- **Gardens.** An agent walks the corners of a shell home's garden. The owner places furniture
+  there, outside.
+- **Apartments.** An agent gives a resident standing near them an apartment in one of the
+  apartment buildings.
+- **Homes on the map.** Anyone can turn on a marker at every home for sale or rent. Staff and
+  agents can also mark the homes someone owns.
 - **Every sale is in the record.** Listings, sales, keys, furniture and raids are written to the
   `dps_core` record, searched in game with `/dpslogs`.
 - **One screen, one command.** `/realestate` opens the real estate screen: the homes, a new home, the
@@ -204,7 +210,10 @@ The number grows as staff and agents set up shells under Shell doors on the hous
 |---|---|---|
 | `/realestate` | Anyone | The housing screen. Everyone gets My places and For sale or rent, and can set a waypoint to a home. |
 | `/realestate`, My places | Anyone | The homes you own, rent or hold a key to. A tenant pays rent here, switches between paying by hand and from the bank, and moves out. Open one for its keys (owner: give a key to someone standing near you, or take one back), its furniture (when you stand inside) and its door camera. |
-| `/realestate`, All properties | Staff, or real estate on duty | Every home. Open one to put it up for sale or take it off, change its price, description or shell, move its front door, add or remove its garage, or delete it. |
+| `/realestate`, Market on the map | Anyone | Turns the map markers for homes for sale or rent on or off. Your choice is kept between visits. |
+| `/realestate`, Owned homes on the map | Staff, or real estate on duty | Turns the map markers for homes someone owns or rents on or off. |
+| `/realestate`, All properties | Staff, or real estate on duty | Every home. Open one to put it up for sale or take it off, change its price, description or shell, move its front door, add or remove its garage, add, move or remove its garden, or delete it. |
+| `/realestate`, Apartments | Staff, or real estate from grade 1 | Pick an apartment building, then a resident standing within 5 metres of you. They get an apartment there. One they have elsewhere moves. |
 | `/realestate`, New home | Staff, or real estate on duty | Stand at the front door, facing it. Pick a shell, then the street, deal, prices, description and garage. |
 | `/realestate`, New home in a building | Staff, or real estate on duty | For a house on the map with a real inside. Fill in the street, deal, prices, description, floors and garage. Then, in the world: look at each closed door and press E, front door first (G adds the other half of a double door). Walk to each corner of the building and press E. Enter ends each step, Backspace undoes one. |
 | `/realestate`, Shell doors | Staff, or real estate on duty | Set up a shell: you stand inside it, walk to the front door, face into the room and press E, then check its name, type and description. |
@@ -240,6 +249,17 @@ shell list as ready: their front doors come from `shared/config.lua`.
 garage of its own there, named `House <id>`. At the garage spot the owner and key holders press
 E on foot to open it, or E in a car to park it. No staff step.
 
+**The garden.** For a shell home, not a building or an apartment. Open the home on the screen
+and pick "Add garden". The screen closes. Walk to each corner of the garden and press E, then
+Enter (Backspace undoes one). Every corner must be within 80 metres of the front door. Inside
+the garden the owner gets the furniture menu, and what they place stays outside. A garden is
+added, moved or removed only while the home holds no furniture: furniture is sorted into
+garden and inside by where the garden is.
+
+**Homes on the map.** The markers are made from the list the screen shows you, so the map never
+shows more than the screen does. A player sees homes on the market. Staff and agents on duty
+can also mark owned homes. The markers are brought up to date each time you open `/realestate`.
+
 **Who gets in.** The owner and key holders walk in. A home that is for sale with no owner is
 open to anyone: "View Property" at the door. At any other home a visitor rings the doorbell and
 comes in only when someone inside lets them in. Nobody home: "No one answers."
@@ -267,12 +287,16 @@ your inventory's item list and to a shop:
 
 - Leases: a year or more, about 25% cheaper than rent. Leaving early pays out what is left.
 - Agency offices, and ads for players selling their homes.
-- On the housing screen: commercial spaces (shop shells), gardens and apartments.
+- On the housing screen: commercial spaces (shop shells).
 - For a home in a building: moving or adding doors after it is made.
 - The furniture screen redrawn in the DPS look.
 
 ## Recent changes
 
+- **20 December 2026, 2.5.0.** The last three things the old realtor tablet did are on
+  `/realestate`: gardens, apartments for residents, and homes on the map. The old `dps_realtor`
+  resource is no longer needed. No new tables. Fixed on the way: an agent giving an apartment to
+  someone who already had it was not told. Starts clean. Not yet tried in game.
 - **12 December 2026, 2.1.0.** Rent works. A home listed for rent is rented at its door, alone or
   through an agent. Rent falls due every 10 hours the tenant is in the city, paid from the bank
   or by hand. Three notices, then eviction, with the tenant's things kept for 7 days. Rent goes to
