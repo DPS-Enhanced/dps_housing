@@ -214,11 +214,12 @@ The number grows as staff and agents set up shells under Prepare a shell on the 
 | `/realestate`, Owned homes on the map | Staff, or real estate on duty | Turns the map markers for homes someone owns or rents on or off. |
 | `/realestate`, All properties | Staff, or real estate on duty | Every home. Open one to put it up for sale or take it off, change its price, description or shell, move its front door, add or remove its garage, add, move or remove its garden, or delete it. |
 | `/realestate`, Apartments | Staff, or real estate from grade 1 | Pick an apartment building, then a resident standing within 5 metres of you. They get an apartment there. One they have elsewhere moves. |
-| `/realestate`, Make a place | Staff, or real estate on duty | Two questions: what is it (a home or a business; apartment building and garage are not built yet), then how its inside is made. After that only the steps that case needs, numbered at the top. |
+| `/realestate`, Make a place | Staff, or real estate on duty | Two questions: what is it (a home, a garage or a business; apartment building is not built yet), then how its inside is made. After that only the steps that case needs, numbered at the top. |
 | Make a place, Shell | Staff, or real estate on duty | Stand at the front door, facing it. Pick a shell (a home shows home shells, a business shows the rest), then the street, deal, prices, description, garage and garden. |
 | Make a place, Building on the map | Staff, or real estate on duty | For a house on the map with a real inside (an MLO). Fill in the street, deal, prices, description, floors and garage. Then, in the world: look at each closed door and press E, front door first (G adds the other half of a double door). Walk to each corner of the building and press E. Enter ends each step, Backspace undoes one. |
 | `/realestate`, Prepare a shell | Staff, or real estate on duty | Set up a shell before it is first used: you stand inside it, walk to the front door, face into the room and press E, then check its name, type and description. Picking a shell with no door under Make a place asks for this on the spot. |
-| `/garagepark 1` | Staff | Takes you into garage shell 1 of the garage park, to set it up as a garage inside in JG's `/garageadmin` (Interiors, Create interior). `/garagepark` alone takes you back. |
+| Make a place, Garage | Staff | A garage on its own, kept by JG Advanced Garages. Step 1, once for each garage shell: "Set up an inside" lists the 16 garage shells, Enter takes you into one. There, open the garage admin, Interiors, Create interior: set the entry point, the car spots and the exits. Step 2: stand where the garage goes, "Make the garage" opens the garage admin. Under Garages, make a private garage, pick its inside and put it up for sale. |
+| `/garagepark 1` to `16` | Staff | Takes you into that garage shell of the garage park. `/garagepark` alone takes you back. |
 | Buy Property (at the door) | Anyone | Buy alone, for the price + 40%. |
 | Rent Property (at the door) | Anyone | Rent a home that is listed for rent. You pay the first rent. |
 | List for Owner (at the door) | Real estate on duty | Put an owner's own home on the market. The owner stands with you and is asked. |
@@ -295,6 +296,10 @@ your inventory's item list and to a shop:
 
 ## Recent changes
 
+- **20 December 2026, 2.8.0.** Garages. The one shell test passed in game: JG Advanced Garages
+  takes a garage shell as its inside. All 16 garage shells now stand in the garage park.
+  "Make a place, Garage" (staff) has two steps: set up an inside in a garage shell, then make
+  the garage in the garage admin. Starts clean. Not yet tried in game.
 - **20 December 2026, 2.7.0.** The garage park, a first test with one shell. A garage shell stands
   at a fixed spot far under the map so JG Advanced Garages can use it as a garage inside. It is
   drawn only for a player who is there, with no sun or rain. Staff go in with `/garagepark 1` and

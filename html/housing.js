@@ -30,6 +30,7 @@
 
   let me = { can: {} }, homes = [], here = {}, shells = [], types = [];
   let marked = {}, apartments = [];   // the map markers that are on, the apartment buildings
+  let park = [];                      // the garage shells of the garage park
   let stack = [];        // the steps taken: each { name, focus, q, ... }
   let asking = null;     // the open question: { yes }
   const top = () => stack[stack.length - 1];
@@ -293,11 +294,33 @@
       rows: () => [
         { label: WHAT.home.label, line: WHAT.home.line, run: () => go('how', { what: 'home' }) },
         { label: 'Apartment building', line: 'Many apartments behind one front door', tag: ['Not built yet', false], off: true, run: () => {} },
-        { label: 'Garage', line: 'A garage on its own, with no home', tag: ['Not built yet', false], off: true, run: () => {} },
+        me.staff
+          ? { label: 'Garage', line: 'A garage on its own, with no home. Walk in or drive in, cars on show', run: () => go('garage') }
+          : { label: 'Garage', line: 'A garage on its own, with no home', tag: ['Staff only', false], off: true, run: () => {} },
         { label: WHAT.business.label, line: WHAT.business.line, run: () => go('how', { what: 'business' }) },
       ],
       card: (r) => r, enter: (r) => r.run(),
       hints: () => [MOVE, ['Enter', 'Choose'], BACK],
+    },
+    garage: {
+      eyebrow: () => 'Garage', title: () => 'Two steps',
+      steps: (v) => [{ name: 'The inside', now: v.focus === 0 }, { name: 'The garage', now: v.focus === 1 }],
+      rows: () => [
+        { label: 'Set up an inside', line: 'Go into a garage shell. There: garage admin, Interiors, Create interior. Once for each shell', tag: [String(park.length), false], run: () => go('park') },
+        { label: 'Make the garage', line: 'Stand where it goes. Opens the garage admin: Garages, pick its inside, set it for sale', run: () => { post('housingGarageAdmin'); close(); } },
+      ],
+      card: (r) => r, enter: (r) => r.run(),
+      hints: () => [MOVE, ['Enter', 'Choose'], BACK],
+    },
+    park: {
+      search: 'k4, qs, small, med',
+      eyebrow: () => 'Garage', title: () => 'Garage shells',
+      all: () => park,
+      hay: (s) => `${s.i} ${s.model}`,
+      card: (s) => ({ label: `${s.i}. ${s.model}`, line: s.there ? 'Enter takes you inside. /garagepark brings you back' : 'This shell is not on the server', off: !s.there }),
+      enter: (s) => { if (s.there) { post('housingPark', { i: s.i }); close(); } },
+      hints: () => [MOVE, ['Enter', 'Go inside'], BACK],
+      none: 'Nothing matches',
     },
     how: {
       eyebrow: (v) => WHAT[v.what].label, title: () => 'How is the inside made',
@@ -579,7 +602,7 @@
     const d = e.data || {};
     if (d.action === 'dpsHousing') {
       me = d.me || { can: {} }; homes = d.homes || []; here = d.here || {}; types = d.types || [];
-      marked = d.marked || {}; apartments = d.apartments || [];
+      marked = d.marked || {}; apartments = d.apartments || []; park = d.park || [];
       stack = []; asking = null;
       root.classList.add('open');
       go('parts');

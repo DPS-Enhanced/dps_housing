@@ -105,7 +105,7 @@ RegisterCommand('realestate', function()
     for label in pairs(Config.Apartments) do buildings[#buildings + 1] = label end
     table.sort(buildings)
     SendNUIMessage({ action = 'dpsHousing', me = data.me, homes = data.homes, here = at, types = ShellTypes,
-        marked = marked, apartments = buildings })
+        marked = marked, apartments = buildings, park = DpsGaragePark() })
     markHomes(data.homes)
 end, false)
 
@@ -117,6 +117,20 @@ RegisterNUICallback('housingMap', function(data, cb)
         remark()
     end
     cb(marked)
+end)
+
+---Make a place, Garage. A garage is a private garage in JG Advanced Garages: staff make it in
+---the garage admin, with one of the garage shells of the garage park as its inside.
+RegisterNUICallback('housingGarageAdmin', function(_, cb)
+    cb('ok')
+    close()
+    ExecuteCommand('garageadmin')
+end)
+
+RegisterNUICallback('housingPark', function(data, cb)
+    cb('ok')
+    close()
+    ExecuteCommand(('garagepark %d'):format(tonumber(data.i) or 0))
 end)
 
 ---Apartments: who stands near the agent, then one of them is given an apartment.
