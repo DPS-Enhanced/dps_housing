@@ -366,7 +366,7 @@ your inventory's item list and to a shop:
 - **12 December 2026, 2.2.0.** Owners sell and rent out their own homes through an agent. The agent
   lists it at the front door and the owner is asked. Rent is paid to the owner, less the agency's
   share. New columns `dps_housing_deals.lessor` and `dps_housing_rent.landlord`, added at start.
- - **12 December 2026, 2.1.1.** A sale gives papers. The buyer gets a Deed of Title and a Contract of
+- **12 December 2026, 2.1.1.** A sale gives papers. The buyer gets a Deed of Title and a Contract of
   Sale in the phone's Files app. An owner who sells gets the contract too. Both are official city
   papers like the lease.
 - **12 December 2026, 2.1.0.** The tenant gets the lease as an official paper in the phone's Files
@@ -385,7 +385,7 @@ your inventory's item list and to a shop:
   made in `ox_doorlock` by the server, so the agent needs no admin right. Buying a building home
   now gives the buyer its doors and takes them from the seller and the agency: before, the new
   sale did not touch the doors. Buy and Broker Sale now find the front door of a building home.
- - **12 December 2026.** One check for who is a real estate agent: the job's type is `realestate`
+- **12 December 2026.** One check for who is a real estate agent: the job's type is `realestate`
   and the player is on duty. `Config.RealtorJobNames` is removed. Showcase Property now needs the
   agent on duty in the door menu, as the server already did. Property Info is answered only to an
   agent on duty: before, any other player could be told the owner's name.
