@@ -320,6 +320,10 @@ your inventory's item list and to a shop:
 
 ## Recent changes
 
+- **20 December 2026, 2.8.1.** Two fixes. `/migratehouses`, a tool left from ps-housing that
+  copies qb-houses homes in, is now for staff only (the ACE `dps.entityselector`): before, any
+  player could run it. And `ui/public` now holds the same housing screen and lease files as
+  `html`, so a screen build no longer rolls the housing screen back or removes the lease pictures.
 - **20 December 2026, 2.8.0.** Garages. The one shell test passed in game: JG Advanced Garages
   takes a garage shell as its inside. All 16 garage shells now stand in the garage park.
   "Make a place, Garage" (staff) has two steps: set up an inside in a garage shell, then make
@@ -381,7 +385,7 @@ your inventory's item list and to a shop:
 - Who may change a home: `Config.RealtorGrades` in `shared/config.lua`.
 - Shell types and first descriptions: `shared/dps_shell_info.lua`.
 - Furniture: `Config.Furnitures` in `shared/config.lua`. Four categories (Kawaii Gaming, Killstore, Lunatic Studio, GCOM and MURM; 169 pieces) need their prop pack started: `KawaiixQuasar_props`, `KillstorexQuasar_props`, `lunaticstudio_promo001`, `murm_dec_pack`. Without the pack, take that category out.
-- The housing screen: `html/housing.js` and `html/housing.css`, plain files. The copies in
-  `ui/public` are older, and `html/lease` has no copy in `ui`. The furniture screen is still the
-  Svelte one in `ui`. `npm ci` and `npm run build` in `ui` empty `html` and write it again from
-  `ui`, so bring `ui/public` up to date first.
+- The housing screen: `html/housing.js` and `html/housing.css`, plain files, with the
+  lease pictures in `html/lease`. `ui/public` holds the same files. The furniture screen is still
+  the Svelte one in `ui`. `npm ci` and `npm run build` in `ui` empty `html` and write it again
+  from `ui`, so make each change in `ui/public` as well, or the next build undoes it.

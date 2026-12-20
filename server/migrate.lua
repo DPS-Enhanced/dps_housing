@@ -51,6 +51,11 @@ end, true)
 RegisterNetEvent('ps-housing:server:migratehouses', function()
     if not source or source == 0 then return end
     local src = source
+    -- DPS: staff only. Before, any player could run this and write houses into the database.
+    if not IsPlayerAceAllowed(src, 'dps.entityselector') then
+        print(('[dps_housing] migratehouses refused: player %d is not staff'):format(src))
+        return
+    end
     local qbHouses = MySQL.Sync.fetchAll("SELECT * FROM player_houses")
     local qbHouseLocations = MySQL.Sync.fetchAll("SELECT * FROM houselocations")
 
