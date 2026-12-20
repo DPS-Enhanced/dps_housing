@@ -9,6 +9,7 @@
 local DEALS = { sale = true, rent = true, both = true }
 local MAX_PRICE = 100000000
 local Deals = {}   -- property id (string) -> { deal, rent, agency, lessor }
+local gardenZone   -- the garden check, set further down where its limits are
 -- lessor: the owner who put their own home up for rent. Nil on a home the bank lets.
 
 CreateThread(function()
@@ -98,6 +99,12 @@ lib.callback.register('dps_housing:makeProperty', function(src, data)
     local garage = data.garage and spot(data.garage)
     if data.garage and not garage then return false, 'bad garage spot' end
     if garage and #(garage - door) > 100.0 then return false, 'the garage is too far from the door' end
+    local zone
+    if data.garden then
+        local bad
+        zone, bad = gardenZone(data.garden, door)
+        if not zone then return false, bad end
+    end
 
     local id = RegisterProperty({
         street = l.street,
@@ -106,6 +113,7 @@ lib.callback.register('dps_housing:makeProperty', function(src, data)
         for_sale = l.deal ~= 'rent' and 1 or 0,
         price = l.price or 0,
         shell = data.shell,
+        zone_data = zone,
         door_data = { x = data.door.x, y = data.door.y, z = data.door.z, h = data.door.h, length = 2.0, width = 1.0 },
         garage_data = garage and { x = data.garage.x, y = data.garage.y, z = data.garage.z, h = data.garage.h, length = 3.0, width = 5.0 } or {},
     }, true, src)
@@ -122,6 +130,22 @@ local REACH = 80.0          -- how far from the agent a door or a corner may be
 local MAX_DOORS = 12
 local MAX_CORNERS = 40
 local FLOOR = 4.0           -- metres for each floor
+
+---The garden of a shell home, from the corners an agent walked. Returns the zone, or nil and why not.
+function gardenZone(corners, door)
+    if type(corners) ~= 'table' or #corners < 3 or #corners > MAX_CORNERS then return nil, 'mark at least three corners' end
+    local low, high, points = math.huge, -math.huge, {}
+    for i, p in ipairs(corners) do
+        local c = type(p) == 'table' and spot({ x = p.x, y = p.y, z = p.z, h = 0.0 })
+        if not c or (door and #(c - door) > REACH) then return nil, 'a corner is too far from the front door' end
+        low, high = math.min(low, c.z), math.max(high, c.z)
+        points[i] = c
+    end
+    -- one height for every corner, in the middle of the slope. The client lowers it by 0.2.
+    local z = (low + high) / 2 + 0.2
+    for i, c in ipairs(points) do points[i] = { x = c.x, y = c.y, z = z } end
+    return { points = points, thickness = (high - low) + 4.0 }
+end
 
 ---One door leaf as the agent marked it. Returns it in ox_doorlock's form, or nil.
 local function leaf(t, at)
@@ -754,19 +778,9 @@ lib.callback.register('dps_housing:screen:act', function(src, id, what, value)
         -- furniture is sorted into garden and inside by this zone, so it changes only on an empty home
         if #(pd.furnitures or {}) > 0 then return false, 'take the furniture out of the home first' end
         if value ~= false then
-            if type(value) ~= 'table' or #value < 3 or #value > MAX_CORNERS then return false, 'mark at least three corners' end
-            local door = doorOf(pd)
-            local low, high, points = math.huge, -math.huge, {}
-            for i, p in ipairs(value) do
-                local c = type(p) == 'table' and spot({ x = p.x, y = p.y, z = p.z, h = 0.0 })
-                if not c or (door and #(c - door) > REACH) then return false, 'a corner is too far from the front door' end
-                low, high = math.min(low, c.z), math.max(high, c.z)
-                points[i] = c
-            end
-            -- one height for every corner, in the middle of the slope. The client lowers it by 0.2.
-            local z = (low + high) / 2 + 0.2
-            for i, c in ipairs(points) do points[i] = { x = c.x, y = c.y, z = z } end
-            data.zone = { points = points, thickness = (high - low) + 4.0 }
+            local zone, bad = gardenZone(value, doorOf(pd))
+            if not zone then return false, bad end
+            data.zone = zone
         end
         property:UpdateZone(data)
     elseif what == 'delete' then

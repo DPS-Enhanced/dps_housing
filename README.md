@@ -202,7 +202,7 @@ ensure dps_housing
 [dps_housing] 0 shells set up in game
 ```
 
-The number grows as staff and agents set up shells under Shell doors on the housing screen.
+The number grows as staff and agents set up shells under Prepare a shell on the housing screen.
 
 ## How to use it in game
 
@@ -214,9 +214,10 @@ The number grows as staff and agents set up shells under Shell doors on the hous
 | `/realestate`, Owned homes on the map | Staff, or real estate on duty | Turns the map markers for homes someone owns or rents on or off. |
 | `/realestate`, All properties | Staff, or real estate on duty | Every home. Open one to put it up for sale or take it off, change its price, description or shell, move its front door, add or remove its garage, add, move or remove its garden, or delete it. |
 | `/realestate`, Apartments | Staff, or real estate from grade 1 | Pick an apartment building, then a resident standing within 5 metres of you. They get an apartment there. One they have elsewhere moves. |
-| `/realestate`, New home | Staff, or real estate on duty | Stand at the front door, facing it. Pick a shell, then the street, deal, prices, description and garage. |
-| `/realestate`, New home in a building | Staff, or real estate on duty | For a house on the map with a real inside. Fill in the street, deal, prices, description, floors and garage. Then, in the world: look at each closed door and press E, front door first (G adds the other half of a double door). Walk to each corner of the building and press E. Enter ends each step, Backspace undoes one. |
-| `/realestate`, Shell doors | Staff, or real estate on duty | Set up a shell: you stand inside it, walk to the front door, face into the room and press E, then check its name, type and description. |
+| `/realestate`, Make a place | Staff, or real estate on duty | Two questions: what is it (a home or a business; apartment building and garage are not built yet), then how its inside is made. After that only the steps that case needs, numbered at the top. |
+| Make a place, Shell | Staff, or real estate on duty | Stand at the front door, facing it. Pick a shell (a home shows home shells, a business shows the rest), then the street, deal, prices, description, garage and garden. |
+| Make a place, Building on the map | Staff, or real estate on duty | For a house on the map with a real inside (an MLO). Fill in the street, deal, prices, description, floors and garage. Then, in the world: look at each closed door and press E, front door first (G adds the other half of a double door). Walk to each corner of the building and press E. Enter ends each step, Backspace undoes one. |
+| `/realestate`, Prepare a shell | Staff, or real estate on duty | Set up a shell before it is first used: you stand inside it, walk to the front door, face into the room and press E, then check its name, type and description. Picking a shell with no door under Make a place asks for this on the spot. |
 | Buy Property (at the door) | Anyone | Buy alone, for the price + 40%. |
 | Rent Property (at the door) | Anyone | Rent a home that is listed for rent. You pay the first rent. |
 | List for Owner (at the door) | Real estate on duty | Put an owner's own home on the market. The owner stands with you and is asked. |
@@ -236,7 +237,7 @@ may do all of it. A home someone owns can be deleted by staff only.
 **The info card.** Beside the list, a card shows what is known about the shell in focus: use,
 type, style, tier, floor area, size, floors, height, rooms, furniture, front door, pack and model.
 Rooms is worked out from the type and floor space as "Under 4" or "4 or more". A count typed in
-under Shell doors (rooms, bedrooms, bathrooms) replaces the guess.
+under Prepare a shell (rooms, bedrooms, bathrooms) replaces the guess.
 
 **The look inside.** While the shell list is open, the game shows the inside of the shell in focus:
 from its front door if the door is set, from inside the room if not. Drag the mouse on the game
@@ -293,6 +294,11 @@ your inventory's item list and to a shop:
 
 ## Recent changes
 
+- **20 December 2026, 2.6.0.** Make a place. "New home" and "New home in a building" are one row
+  that asks what the place is and how its inside is made, then shows the steps for that case,
+  numbered. Each step done in the world is announced ("Step 3 of 4: mark the garage"). A garden
+  can be walked while the home is made. "Shell doors" is now "Prepare a shell". Garage shells
+  cannot be picked until the garage case is built. Starts clean. Not yet tried in game.
 - **20 December 2026, 2.5.0.** The last three things the old realtor tablet did are on
   `/realestate`: gardens, apartments for residents, and homes on the map. The old `dps_realtor`
   resource is no longer needed. No new tables. Fixed on the way: an agent giving an apartment to
