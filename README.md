@@ -117,7 +117,7 @@ An owner puts their own home on the market through a real estate agent.
 3. The owner is asked on their screen. Nothing is listed without their yes.
 4. The owner takes it off the market again on `/realestate`.
 
-- **A sale** pays the owner the price. The buyer pays the price and the fee, as for any home. The
+- **A sale** pays the owner the price. The owner must be in the city when it sells. The buyer pays the price and the fee, as for any home. The
   home is sold as it stands: its furniture and anything left in its storage go to the buyer. The
   keys the seller gave out stop working.
 - **Rent** is paid to the owner's bank, in the city or away. The agency keeps a share of each rent
@@ -179,9 +179,11 @@ An agent must be on duty to make properties, broker a sale, show a home, or read
 Every check asks the same thing: is the job's type `realestate`, and is the player on duty. There
 is no list of job names in the config.
 
+Staff are players with the ACE `dps.entityselector`. They need no job.
+
 ## Install
 
-Needs `ox_lib`, `ox_target`, `oxmysql`, `qbx_core`, `fivem-freecam`, and
+Needs `ox_lib`, `ox_target`, `ox_inventory`, `ox_doorlock`, `oxmysql`, `qbx_core`, `fivem-freecam`, and
 [dps_core](https://github.com/DPS-Enhanced/dps_core) for the record. For the full shell list it
 needs [dps_studio](https://github.com/DPS-Enhanced/dps_studio).
 
@@ -195,7 +197,8 @@ ensure dps_housing
 ```
 
 3. Start the server. These tables are made by the resource itself on first start:
-   `dps_housing_shells`, `dps_housing_shell_dims`, `dps_housing_deals`.
+   `dps_housing_shells`, `dps_housing_shell_dims`, `dps_housing_shell_facts`, `dps_housing_deals`,
+   `dps_housing_rent`, `dps_housing_signs`, `dps_housing_agent_record`, `dps_housing_cameras`.
 4. Look for this line in the console:
 
 ```
@@ -215,7 +218,7 @@ The number grows as staff and agents set up shells under Prepare a shell on the 
 | `/realestate`, All properties | Staff, or real estate on duty | Every home. Open one to put it up for sale or take it off, change its price, description or shell, move its front door, add or remove its garage, add, move or remove its garden, or delete it. |
 | `/realestate`, Apartments | Staff, or real estate from grade 1 | Pick an apartment building, then a resident standing within 5 metres of you. They get an apartment there. One they have elsewhere moves. |
 | `/realestate`, Make a place | Staff, or real estate on duty | Two questions: what is it (a home, a garage or a business; apartment building is not built yet), then how its inside is made. After that only the steps that case needs, numbered at the top. |
-| Make a place, Shell | Staff, or real estate on duty | Stand at the front door, facing it. Pick a shell (a home shows home shells, a business shows the rest), then the street, deal, prices, description, garage and garden. |
+| Make a place, Shell | Staff, or real estate on duty | Stand at the front door, facing it. Pick a shell (a home shows home shells, a business shows the rest, but no garage shells), then the street, deal, prices, description, garage and garden. |
 | Make a place, Building on the map | Staff, or real estate on duty | For a house on the map with a real inside (an MLO). Fill in the street, deal, prices, description, floors and garage. Then, in the world: look at each closed door and press E, front door first (G adds the other half of a double door). Walk to each corner of the building and press E. Enter ends each step, Backspace undoes one. |
 | `/realestate`, Prepare a shell | Staff, or real estate on duty | Set up a shell before it is first used: you stand inside it, walk to the front door, face into the room and press E, then check its name, type and description. Picking a shell with no door under Make a place asks for this on the spot. |
 | Make a place, Garage | Staff | A garage on its own, kept by JG Advanced Garages. Step 1, once for each garage shell: "Set up an inside" lists the 16 garage shells, Enter takes you into one. There, open the garage admin, Interiors, Create interior: set the entry point, the car spots and the exits. Step 2: stand where the garage goes, "Make the garage" opens the garage admin. Under Garages, make a private garage, pick its inside and put it up for sale. |
@@ -249,7 +252,7 @@ side to look around.
 shell list as ready: their front doors come from `shared/config.lua`.
 
 **The home's garage.** With JG Advanced Garages running, a home with a garage spot gets a
-garage of its own there, named `House <id>`. At the garage spot the owner and key holders press
+garage of its own there, named `House <id>`. At the garage spot the owner presses
 E on foot to open it, or E in a car to park it. No staff step.
 
 **The garden.** For a shell home, not a building or an apartment. Open the home on the screen
@@ -270,6 +273,9 @@ comes in only when someone inside lets them in. Nobody home: "No one answers."
 **Slipping in.** When a guest is let in, the door stays open for `Config.DoorHeldOpen` seconds
 (6). Anyone standing at the door in that time gets "Slip In". The people inside are not told.
 
+**Inside a home.** The radial menu has "Furniture Menu" for the owner and key holders, and
+"Manage Property" for the owner, to give and take back keys.
+
 **Raids need a warrant.** With `Config.RaidNeedsWarrant` on and the sd-phone MDT running, police
 can raid a home only when the MDT holds an active warrant on its owner or one of its key
 holders. The raid is logged with the warrant number. A home nobody owns cannot be raided.
@@ -278,13 +284,31 @@ Without the MDT, raids work as before: job, duty, rank and the ram item.
 **Door cameras.** The owner carries a `home_camera` item (`Config.DoorCameraItem`) to the front
 door and picks "Fit Door Camera". The owner and key holders then get the home in the Home
 Cameras app on the sd-phone: "Watch" opens the live view from the door, mouse to look around,
-Backspace to close. The app marks a home when someone is ringing. The item needs adding to
+Backspace to close. The app marks a home when someone is ringing. Only a shell home can have
+one: not a home in a building, not an apartment. The item needs adding to
 your inventory's item list and to a shop:
 
 ```lua
 ['home_camera'] = { label = 'Home Camera', weight = 500, stack = true, close = true,
     description = 'A door camera. Fit it at the front door of a home you own.' },
 ```
+
+## For other scripts
+
+| Export | Side | What it gives |
+|---|---|---|
+| `GetProperties` | Server and client | Every property. |
+| `GetApartments` | Server and client | The apartment buildings. |
+| `registerProperty(propertyData, preventEnter, source)` | Server | Makes a property. Returns its id. |
+| `getMainDoor(propertyId, doorIndex, isShell)` | Server | The door of a home: a shell's door spot, or a building's door from the door lock. |
+| `getApartmentDoor(apartment)` | Server | The door of an apartment building from `Config.Apartments`. |
+| `IsOwner(src, property_id)` | Server | True for the owner and for a key holder. |
+| `GetProperty(property_id)` | Client | One property. |
+| `GetApartment(apartment)` | Client | One apartment building. |
+| `GetShells` | Client | `Config.Shells`. |
+| `GetShellData(shellName)` | Client | One shell from `Config.Shells`. |
+| `CreateTempShell(shellName, position, rotation, leaveCb)` | Client | Puts the player in a shell that is not a property. Returns the shell. |
+| `DespawnTempShell(shellEntity)` | Client | Removes that shell. |
 
 ## Still to come
 
@@ -357,6 +381,7 @@ your inventory's item list and to a shop:
 - Who may change a home: `Config.RealtorGrades` in `shared/config.lua`.
 - Shell types and first descriptions: `shared/dps_shell_info.lua`.
 - Furniture: `Config.Furnitures` in `shared/config.lua`. Four categories (Kawaii Gaming, Killstore, Lunatic Studio, GCOM and MURM; 169 pieces) need their prop pack started: `KawaiixQuasar_props`, `KillstorexQuasar_props`, `lunaticstudio_promo001`, `murm_dec_pack`. Without the pack, take that category out.
-- The housing screen: `ui/public/housing.js` and `ui/public/housing.css`, plain files. The
-  furniture screen is still the Svelte one in `ui`. `npm ci` and `npm run build` in `ui` write
-  both to `html`.
+- The housing screen: `html/housing.js` and `html/housing.css`, plain files. The copies in
+  `ui/public` are older, and `html/lease` has no copy in `ui`. The furniture screen is still the
+  Svelte one in `ui`. `npm ci` and `npm run build` in `ui` empty `html` and write it again from
+  `ui`, so bring `ui/public` up to date first.
