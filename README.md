@@ -187,6 +187,12 @@ Needs `ox_lib`, `ox_target`, `ox_inventory`, `ox_doorlock`, `oxmysql`, `qbx_core
 [dps_core](https://github.com/DPS-Enhanced/dps_core) for the record. For the full shell list it
 needs [dps_studio](https://github.com/DPS-Enhanced/dps_studio).
 
+Three of those names are answered by DPS resources:
+[DPS Inventory](https://github.com/DPS-Enhanced/dps_inventory) is `ox_inventory` (its folder keeps
+that name), [dps_lib](https://github.com/DPS-Enhanced/dps_lib) answers to `ox_lib`, and
+[dps_target](https://github.com/DPS-Enhanced/dps_target) answers to `ox_target`. `ox_doorlock` is
+Overextended's own, unchanged.
+
 1. Import `README - INSTALL INSTRUCTIONS/QBOX/properties.sql` once.
 2. Put this folder in `resources` and start it after the resources above:
 
