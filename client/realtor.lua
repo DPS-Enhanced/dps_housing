@@ -246,13 +246,30 @@ RegisterNUICallback('housingMake', function(data, cb)
     close()
     if not s then return end
     CreateThread(function()
-        local label = s.ready and s.label or DpsShellSetUp(s)
+        -- the shell and the details are steps 1 and 2, on the screen. The rest is done in the world.
+        local todo = {}
+        if not s.ready then todo[#todo + 1] = 'set the front door of the shell' end
+        if data.garage then todo[#todo + 1] = 'mark the garage' end
+        if data.garden then todo[#todo + 1] = 'walk the garden' end
+        local at = 2
+        local function step()
+            at = at + 1
+            lib.notify({ type = 'info', description = ('Step %d of %d: %s'):format(at, 2 + #todo, todo[at - 2]) })
+        end
+        local label = s.label
+        if not s.ready then
+            step()
+            label = DpsShellSetUp(s)
+        end
         if not label then return end
-        local garage = data.garage and markGarage() or nil
+        local garage, garden
+        if data.garage then step() garage = markGarage() end
+        if data.garden then step() garden = DpsMarkOutline('garden') end
         local ok, res = lib.callback.await('dps_housing:makeProperty', false, {
             shell = label,
             door = { x = door.x, y = door.y, z = door.z, h = door.h },
             garage = garage,
+            garden = garden,
             street = data.street,
             region = door.region,
             deal = data.deal,
@@ -271,10 +288,18 @@ RegisterNUICallback('housingMakeBuilding', function(data, cb)
     local at = here()
     close()
     CreateThread(function()
+        -- the details are step 1, on the screen. The rest is done in the world.
+        local total = data.garage and 4 or 3
+        local function step(n, what)
+            lib.notify({ type = 'info', description = ('Step %d of %d: %s'):format(n, total, what) })
+        end
+        step(2, 'mark the doors')
         local doors = DpsMarkDoors()
         if not doors then return lib.notify({ type = 'error', description = 'Not listed: no doors marked' }) end
+        step(3, 'walk the outline')
         local outline = DpsMarkOutline()
         if not outline then return lib.notify({ type = 'error', description = 'Not listed: no outline marked' }) end
+        if data.garage then step(4, 'mark the garage') end
         local garage = data.garage and markGarage() or nil
         local ok, res = lib.callback.await('dps_housing:makeBuilding', false, {
             doors = doors,

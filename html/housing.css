@@ -80,6 +80,14 @@
 #dps-housing .dps-title { display: flex; align-items: center; gap: calc(var(--u) * 14); padding-bottom: calc(var(--u) * 24); }
 #dps-housing .dps-title .mark { flex: none; width: calc(var(--u) * 8); height: calc(var(--u) * 54); border-radius: calc(var(--u) * 3); background: linear-gradient(180deg, var(--fill-from), var(--edge)); }
 #dps-housing .dps-title .eyebrow { font: italic 600 calc(var(--u) * 17) var(--font-label); letter-spacing: 0.2em; text-transform: uppercase; color: var(--fill-from); }
+
+/* Steps: what is left to do for the place being made. Only the step in hand is lit. */
+#dps-housing .dps-steps { list-style: none; display: flex; flex-wrap: wrap; gap: calc(var(--u) * 4) calc(var(--u) * 14); width: calc(var(--u) * 400); margin-top: calc(var(--u) * -10); padding-bottom: calc(var(--u) * 16); font: italic 600 calc(var(--u) * 15) var(--font-label); letter-spacing: 0.08em; text-transform: uppercase; color: var(--cream-dim); }
+#dps-housing .dps-steps:empty { display: none; }
+#dps-housing .dps-steps b { margin-right: calc(var(--u) * 5); font-weight: 700; }
+#dps-housing .dps-steps .now { color: var(--cream); }
+#dps-housing .dps-steps .now b { color: var(--fill-from); }
+#dps-housing .dps-steps .skip { text-decoration: line-through; opacity: 0.5; }
 #dps-housing .dps-title h2 { font: italic 700 calc(var(--u) * 34) / 1.05 var(--font-label); letter-spacing: 0.03em; text-transform: uppercase; }
 
 /* Form field: the search box, always typing */
