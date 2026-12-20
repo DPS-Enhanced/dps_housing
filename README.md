@@ -218,6 +218,7 @@ The number grows as staff and agents set up shells under Prepare a shell on the 
 | Make a place, Shell | Staff, or real estate on duty | Stand at the front door, facing it. Pick a shell (a home shows home shells, a business shows the rest), then the street, deal, prices, description, garage and garden. |
 | Make a place, Building on the map | Staff, or real estate on duty | For a house on the map with a real inside (an MLO). Fill in the street, deal, prices, description, floors and garage. Then, in the world: look at each closed door and press E, front door first (G adds the other half of a double door). Walk to each corner of the building and press E. Enter ends each step, Backspace undoes one. |
 | `/realestate`, Prepare a shell | Staff, or real estate on duty | Set up a shell before it is first used: you stand inside it, walk to the front door, face into the room and press E, then check its name, type and description. Picking a shell with no door under Make a place asks for this on the spot. |
+| `/garagepark 1` | Staff | Takes you into garage shell 1 of the garage park, to set it up as a garage inside in JG's `/garageadmin` (Interiors, Create interior). `/garagepark` alone takes you back. |
 | Buy Property (at the door) | Anyone | Buy alone, for the price + 40%. |
 | Rent Property (at the door) | Anyone | Rent a home that is listed for rent. You pay the first rent. |
 | List for Owner (at the door) | Real estate on duty | Put an owner's own home on the market. The owner stands with you and is asked. |
@@ -294,6 +295,10 @@ your inventory's item list and to a shop:
 
 ## Recent changes
 
+- **20 December 2026, 2.7.0.** The garage park, a first test with one shell. A garage shell stands
+  at a fixed spot far under the map so JG Advanced Garages can use it as a garage inside. It is
+  drawn only for a player who is there, with no sun or rain. Staff go in with `/garagepark 1` and
+  back with `/garagepark`. The list is `shared/garage_park.lua`. Starts clean. Not yet tried in game.
 - **20 December 2026, 2.6.0.** Make a place. "New home" and "New home in a building" are one row
   that asks what the place is and how its inside is made, then shows the steps for that case,
   numbered. Each step done in the world is announced ("Step 3 of 4: mark the garage"). A garden
