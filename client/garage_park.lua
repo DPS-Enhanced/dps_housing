@@ -44,6 +44,15 @@ for i, spot in ipairs(GaragePark) do
     })
 end
 
+---The shells of the park, for the real estate screen: number and model, and whether it is streamed.
+function DpsGaragePark()
+    local list = {}
+    for i, spot in ipairs(GaragePark) do
+        list[i] = { i = i, model = spot.model, there = IsModelInCdimage(joaat(spot.model)) }
+    end
+    return list
+end
+
 AddEventHandler('onResourceStop', function(res)
     if res ~= GetCurrentResourceName() then return end
     for i in pairs(drawn) do clear(i) end
