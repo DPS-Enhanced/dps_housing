@@ -326,6 +326,8 @@ your inventory's item list and to a shop:
 
 ## Recent changes
 
+- **21 December 2026, 2.8.2.** The apartment buildings no longer put a blip on the map. The door
+  and its target are unchanged. A home you own still has its own blip.
 - **20 December 2026, 2.8.1.** Two fixes. `/migratehouses`, a tool left from ps-housing that
   copies qb-houses homes in, is now for staff only (the ACE `dps.entityselector`): before, any
   player could run it. And `ui/public` now holds the same housing screen and lease files as
