@@ -5,7 +5,6 @@ Apartment = {
     apartments = {},
 
     entranceTarget = nil,
-    blip = nil,
 }
 Apartment.__index = Apartment
 
@@ -15,7 +14,6 @@ function Apartment:new(apartmentData)
     self.apartments = {}
 
     self:RegisterPropertyEntrance()
-    self:CreateBlip()
     return self
 end
 
@@ -106,52 +104,13 @@ function Apartment:GetMenuForAllToRaid()
     lib.showContext(id)
 end
 
-function Apartment:CreateBlip(hasProperty)
-    self:DeleteBlip()
-
-    local door = self.apartmentData.door
-    local blip = AddBlipForCoord(door.x, door.y, door.z)
-
-    SetBlipSprite(blip, 475)
-    SetBlipScale(blip, 0.8)
-    
-    if hasProperty then
-        SetBlipColour(blip, 2)
-    else
-        SetBlipColour(blip, 4)
-    end
-
-    SetBlipAsShortRange(blip, true)
-    BeginTextCommandSetBlipName("STRING")
-    AddTextComponentString(self.apartmentData.label)
-    EndTextCommandSetBlipName(blip)
-    self.blip = blip
-end
-
-function Apartment:DeleteBlip()
-    if not self.blip then return end
-    RemoveBlip(self.blip)
-    self.blip = nil
-end
-
 function Apartment:AddProperty(propertyId)
     self.apartments[propertyId] = true
-
-    local property = Property.Get(propertyId)
-
-    if property?.owner then
-        self:CreateBlip(true)
-    end
 end
 
 function Apartment:RemoveProperty(propertyId)
     if not self:HasProperty(propertyId) then return end
     self.apartments[propertyId] = nil
-
-    local property = Property.Get(propertyId)
-    if property.owner then
-        self:CreateBlip(false)
-    end
 end
 
 function Apartment:HasProperty(propertyId)
@@ -162,7 +121,6 @@ function Apartment:RemoveApartment()
     local targetName = string.format("%s_apartment",self.apartmentData.label)
     Framework[Config.Target].RemoveTargetZone(targetName)
 
-    self:DeleteBlip()
     self = {}
 end
 
