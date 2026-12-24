@@ -8,7 +8,7 @@ local inside = 0    -- how many shells are drawn; indoors while above 0
 local cameFrom      -- where /garagepark took the player from
 
 local function indoors(on)
-    TriggerEvent(on and 'qb-weathersync:client:DisableSync' or 'qb-weathersync:client:EnableSync', 0)
+    TriggerEvent(on and 'qb-weathersync:client:DisableSync' or 'qb-weathersync:client:EnableSync')
 end
 
 local function draw(i, spot)
