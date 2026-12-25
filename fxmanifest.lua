@@ -3,7 +3,7 @@ fx_version 'cerulean'
 game "gta5"
 
 name 'dps_housing'
-author 'DPS Enhanced. A port of ps-housing by Xirvin and Project Sloth.'
+author 'DPS Enhanced'
 license 'CC-BY-NC-SA-4.0'
 version '2.8.4'
 
