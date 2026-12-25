@@ -94,13 +94,17 @@ local function insideSpot(t)
     return out
 end
 
----The agent must be near the front door. Marking a garage or a garden takes them further away,
----and just after they come out of the shell the server may still have them inside: it waits a little.
-local function agentNear(src, door, reach)
+---The agent must stand near the front door, or at the place they marked last: the garage, or the
+---last garden corner. Both are already checked against the door. Just after they come out of the
+---shell the server may still have them inside, so it waits a little.
+local function agentNear(src, door, reach, garage, corner)
     local giveUp = GetGameTimer() + 3000
     repeat
         local ped = GetPlayerPed(src)
-        if ped ~= 0 and #(GetEntityCoords(ped) - door) <= reach then return true end
+        local at = ped ~= 0 and GetEntityCoords(ped)
+        if at and (#(at - door) <= reach or (garage and #(at - garage) <= 15.0) or (corner and #(at - corner) <= 15.0)) then
+            return true
+        end
         Wait(100)
     until GetGameTimer() > giveUp
     return false
@@ -135,17 +139,18 @@ registerListing('dps_housing:makeProperty', function(src, data)
     if not door then return false, 'bad door spot' end
     local inside = insideSpot(data.inside)
     if not inside then return false, 'set the entrance inside' end
-    -- the agent may still stand at the garage or at the last garden corner
-    if not agentNear(src, door, data.garage and Config.GarageReach + 15.0 or data.garden and 95.0 or 15.0) then return false, 'stand at the front door' end
     local garage = data.garage and spot(data.garage)
     if data.garage and not garage then return false, 'bad garage spot' end
     if garage and #(garage - door) > Config.GarageReach then return false, 'the garage is too far from the door' end
-    local zone
+    local zone, corner
     if data.garden then
         local bad
         zone, bad = gardenZone(data.garden, door)
         if not zone then return false, bad end
+        local last = data.garden[#data.garden]
+        corner = vector3(last.x, last.y, last.z)
     end
+    if not agentNear(src, door, 15.0, garage, corner) then return false, 'stand at the front door' end
 
     local id = RegisterProperty({
         street = l.street,
@@ -211,7 +216,10 @@ registerListing('dps_housing:makeBuilding', function(src, data)
     local first = data.doors[1]
     local at = type(first) == 'table' and spot({ x = first.x, y = first.y, z = first.z, h = 0.0 })
     if not at then return false, 'mark at least one door' end
-    if not agentNear(src, at, data.garage and Config.GarageReach + 15.0 or REACH) then return false, 'stand near the building' end
+    local garage = data.garage and spot(data.garage)
+    if data.garage and not garage then return false, 'bad garage spot' end
+    if garage and #(garage - at) > Config.GarageReach then return false, 'the garage is too far from the door' end
+    if not agentNear(src, at, REACH, garage) then return false, 'stand near the building' end
     local taken = {}
     for _, d in ipairs(exports.ox_doorlock:getAllDoors() or {}) do
         if d.coords then taken[#taken + 1] = vector3(d.coords.x, d.coords.y, d.coords.z) end
@@ -255,10 +263,6 @@ registerListing('dps_housing:makeBuilding', function(src, data)
     local points = {}
     for i, c in ipairs(corners) do points[i] = { x = c.x, y = c.y, z = z } end
 
-    local front = doors[1].coords
-    local garage = data.garage and spot(data.garage)
-    if data.garage and not garage then return false, 'bad garage spot' end
-    if garage and #(garage - front) > Config.GarageReach then return false, 'the garage is too far from the door' end
 
     local id = RegisterProperty({
         street = l.street,
