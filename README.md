@@ -254,8 +254,9 @@ under Prepare a shell (rooms, bedrooms, bathrooms) replaces the guess.
 from its front door if the door is set, from inside the room if not. Drag the mouse on the game
 side to look around.
 
-**The starter shells.** The 16 K4MB1 starter shells that ship inside this resource show in the
-shell list as ready: their front doors come from `shared/config.lua`.
+**The starter shells.** The 16 K4MB1 starter shells show in the shell list as ready: their front
+doors come from `shared/config.lua`. The shell files are not in this resource. They come from
+the `K4MB1-StarterShells` pack, which must be running.
 
 **The home's garage.** With JG Advanced Garages running, a home with a garage spot gets a
 garage of its own there, named `House <id>`. At the garage spot the owner presses
@@ -326,6 +327,9 @@ your inventory's item list and to a shop:
 
 ## Recent changes
 
+- **25 December 2026, 2.8.4.** The 16 starter shell files are no longer inside this resource.
+  They were a second copy of the `K4MB1-StarterShells` pack under the same names, and two
+  different files with one name can crash the game. Run that pack for the starter shells.
 - **21 December 2026, 2.8.2.** The apartment buildings no longer put a blip on the map. The door
   and its target are unchanged. A home you own still has its own blip.
 - **20 December 2026, 2.8.1.** Two fixes. `/migratehouses`, a tool left from ps-housing that

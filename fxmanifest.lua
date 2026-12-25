@@ -5,7 +5,7 @@ game "gta5"
 name 'dps_housing'
 author 'DPS Enhanced. A port of ps-housing by Xirvin and Project Sloth.'
 license 'CC-BY-NC-SA-4.0'
-version '2.8.3'
+version '2.8.4'
 
 repository 'Project-Sloth/ps-housing'
 
@@ -55,7 +55,6 @@ server_script {
 
 files {
   'html/**',
-  'stream_enhanced/starter_shells_k4mb1.ytyp',
   'stream_enhanced/*.ytyp'
 }
 
@@ -67,7 +66,6 @@ data_file 'DLC_ITYP_REQUEST' 'x64c:/levels/gta5/interiors/int_props/int_resident
 data_file 'DLC_ITYP_REQUEST' 'x64c:/levels/gta5/interiors/int_props/int_retail.rpf/int_retail.ytyp'
 data_file 'DLC_ITYP_REQUEST' 'x64c:/levels/gta5/interiors/int_props/int_services.rpf/int_services.ytyp'
 
-data_file 'DLC_ITYP_REQUEST' 'stream_enhanced/starter_shells_k4mb1.ytyp'
 data_file 'DLC_ITYP_REQUEST' 'stream_enhanced/*.ytyp'
 
 this_is_a_map 'yes'
