@@ -9,7 +9,7 @@
 local DEALS = { sale = true, rent = true, both = true }
 local MAX_PRICE = 100000000
 local Deals = {}   -- property id (string) -> { deal, rent, agency, lessor }
-local gardenZone   -- the garden check, set further down where its limits are
+local MakeBuilding -- the second half of a listing in a building, further down
 -- lessor: the owner who put their own home up for rent. Nil on a home the bank lets.
 
 CreateThread(function()
@@ -94,20 +94,20 @@ local function insideSpot(t)
     return out
 end
 
----The agent must stand near the front door, or at the place they marked last: the garage, or the
----last garden corner. Both are already checked against the door. Just after they come out of the
----shell the server may still have them inside, so it waits a little.
-local function agentNear(src, door, reach, garage, corner)
-    local giveUp = GetGameTimer() + 3000
-    repeat
-        local ped = GetPlayerPed(src)
-        local at = ped ~= 0 and GetEntityCoords(ped)
-        if at and (#(at - door) <= reach or (garage and #(at - garage) <= 15.0) or (corner and #(at - corner) <= 15.0)) then
-            return true
-        end
-        Wait(100)
-    until GetGameTimer() > giveUp
-    return false
+---The lot of a listing with its front door and garage on it, checked, and the land held for it.
+---The agent must stand on the property. Returns the lot, or nil and what is wrong.
+local function landFor(src, data, door, garage, agency)
+    local staff = agency == 'staff'
+    local lot, why = DpsLots.check(data.lot, 1, staff)
+    if not lot then return nil, why end
+    if not DpsLots.near(src, lot.parts, 30.0) then return nil, 'stand on the property' end
+    -- it waited: the land may have been taken meanwhile
+    lot, why = DpsLots.check(data.lot, 1, staff)
+    if not lot then return nil, why end
+    if not DpsLot.has(lot.parts[1], door.x, door.y, 0.5) then return nil, 'the front door is outside the lines' end
+    if garage and not DpsLot.hasAny(lot.parts, garage.x, garage.y, 0.5) then return nil, 'the garage is outside the lines' end
+    DpsLots.hold(lot)
+    return lot
 end
 
 ---Makes a listing. One that is refused goes in the server log with its reason.
@@ -116,9 +116,9 @@ local function registerListing(name, make)
         local ok, res = make(src, data)
         if not ok then
             local d = type(data) == 'table' and data or {}
-            print(('[dps_housing] listing refused for %s: %s (street %s, shell %s, deal %s, price %s, rent %s, garage %s, garden %s)'):format(
+            print(('[dps_housing] listing refused for %s: %s (street %s, shell %s, deal %s, price %s, rent %s, garage %s)'):format(
                 tostring(GetPlayerName(src)), tostring(res), tostring(clean(d.street, 100)), tostring(clean(d.shell, 64)), tostring(clean(d.deal, 10)),
-                tostring(tonumber(d.price)), tostring(tonumber(d.rent)), d.garage and 'yes' or 'no', d.garden and 'yes' or 'no'))
+                tostring(tonumber(d.price)), tostring(tonumber(d.rent)), d.garage and 'yes' or 'no'))
         end
         return ok, res
     end)
@@ -141,16 +141,8 @@ registerListing('dps_housing:makeProperty', function(src, data)
     if not inside then return false, 'set the entrance inside' end
     local garage = data.garage and spot(data.garage)
     if data.garage and not garage then return false, 'bad garage spot' end
-    if garage and #(garage - door) > Config.GarageReach then return false, 'the garage is too far from the door' end
-    local zone, corner
-    if data.garden then
-        local bad
-        zone, bad = gardenZone(data.garden, door)
-        if not zone then return false, bad end
-        local last = data.garden[#data.garden]
-        corner = vector3(last.x, last.y, last.z)
-    end
-    if not agentNear(src, door, 15.0, garage, corner) then return false, 'stand at the front door' end
+    local lot, bad = landFor(src, data, door, garage, agency)
+    if not lot then return false, bad end
 
     local id = RegisterProperty({
         street = l.street,
@@ -159,11 +151,15 @@ registerListing('dps_housing:makeProperty', function(src, data)
         for_sale = l.deal ~= 'rent' and 1 or 0,
         price = l.price or 0,
         shell = data.shell,
-        zone_data = zone,
+        zone_data = #lot.homes == 0 and DpsLots.yard(lot.parts) or nil,
         door_data = { x = data.door.x, y = data.door.y, z = data.door.z, h = data.door.h, length = 2.0, width = 1.0, inside = inside },
         garage_data = garage and { x = data.garage.x, y = data.garage.y, z = data.garage.z, h = data.garage.h, length = 3.0, width = 5.0 } or {},
     }, true, src)
-    if not id then return false, 'not saved' end
+    if not id then
+        DpsLots.drop(lot)
+        return false, 'not saved'
+    end
+    DpsLots.save(lot, src, id)
 
     listed(src, id, l, agency)
     return true, id
@@ -172,34 +168,14 @@ end)
 -- A home in a real building (an MLO): the house on the map is the home, with no shell. The agent
 -- marks its doors and walks its outline. The doors are made in ox_doorlock, here on the server,
 -- locked. Until the home is sold the agency's agents can open them, to show it.
-local REACH = 80.0          -- how far from the front door another door may be
 local MAX_DOORS = 12
-local MAX_CORNERS = 40
 local FLOOR = 4.0           -- metres for each floor
 
----The garden of a shell home, from the corners an agent walked. Returns the zone, or nil and why not.
-function gardenZone(corners, door)
-    if type(corners) ~= 'table' or #corners < 3 or #corners > MAX_CORNERS then return nil, 'mark at least three corners' end
-    local low, high, points = math.huge, -math.huge, {}
-    for i, p in ipairs(corners) do
-        local c = type(p) == 'table' and spot({ x = p.x, y = p.y, z = p.z, h = 0.0 })
-        if not c or (door and #(c - door) > Config.CornerReach) then return nil, 'a corner is too far from the front door' end
-        low, high = math.min(low, c.z), math.max(high, c.z)
-        points[i] = c
-    end
-    -- one height for every corner, in the middle of the slope. The client lowers it by 0.2.
-    local z = (low + high) / 2 + 0.2
-    for i, c in ipairs(points) do points[i] = { x = c.x, y = c.y, z = z } end
-    -- the game reads a zone as half as tall as its number: this is the whole slope and 3 metres
-    -- above and below it
-    return { points = points, thickness = (high - low) * 2 + 12.0 }
-end
-
 ---One door leaf as the agent marked it. Returns it in ox_doorlock's form, or nil.
-local function leaf(t, at)
+local function leaf(t, land)
     if type(t) ~= 'table' or type(t.model) ~= 'number' or type(t.heading) ~= 'number' then return nil end
     local c = spot({ x = t.x, y = t.y, z = t.z, h = t.heading })
-    if not c or #(c - at) > REACH then return nil end
+    if not c or not DpsLot.has(land, c.x, c.y, 0.5) then return nil end
     return { model = math.floor(t.model), coords = c, heading = math.floor(t.heading + 0.5) }
 end
 
@@ -214,26 +190,33 @@ registerListing('dps_housing:makeBuilding', function(src, data)
 
     -- the doors: one leaf, or two for a double door. The first one is the front door.
     if type(data.doors) ~= 'table' or #data.doors < 1 or #data.doors > MAX_DOORS then return false, 'mark at least one door' end
-    -- everything is measured from the front door: the agent may still stand at the garage, far from it
     local first = data.doors[1]
     local at = type(first) == 'table' and spot({ x = first.x, y = first.y, z = first.z, h = 0.0 })
     if not at then return false, 'mark at least one door' end
     local garage = data.garage and spot(data.garage)
     if data.garage and not garage then return false, 'bad garage spot' end
-    if garage and #(garage - at) > Config.GarageReach then return false, 'the garage is too far from the door' end
-    local last = type(data.outline) == 'table' and data.outline[#data.outline]
-    local corner = type(last) == 'table' and spot({ x = last.x, y = last.y, z = last.z, h = 0.0 })
-    if corner and #(corner - at) > Config.CornerReach then return false, 'a corner is too far from the front door' end
-    if not agentNear(src, at, REACH, garage, corner) then return false, 'stand near the building' end
+    local lot, bad = landFor(src, data, at, garage, agency)
+    if not lot then return false, bad end
+    local made, why2, id = MakeBuilding(src, data, l, agency, garage, lot)
+    if not made then
+        DpsLots.drop(lot)
+        return false, why2
+    end
+    return true, id
+end)
+
+---The doors and the outline of a building on its lot, checked, then the home itself.
+function MakeBuilding(src, data, l, agency, garage, lot)
+    local land = lot.parts[1]
     local taken = {}
     for _, d in ipairs(exports.ox_doorlock:getAllDoors() or {}) do
         if d.coords then taken[#taken + 1] = vector3(d.coords.x, d.coords.y, d.coords.z) end
     end
     local doors, leaves = {}, {}
     for i, d in ipairs(data.doors) do
-        local a = leaf(d, at)
-        local b = type(d) == 'table' and d.other and leaf(d.other, at)
-        if not a or (d.other and not b) then return false, 'a door is too far away, or not a door' end
+        local a = leaf(d, land)
+        local b = type(d) == 'table' and d.other and leaf(d.other, land)
+        if not a or (d.other and not b) then return false, 'a door is outside the lines, or not a door' end
         if b and #(a.coords - b.coords) > 4.0 then return false, 'the two halves of a double door are too far apart' end
         local centre = b and (a.coords - ((a.coords - b.coords) / 2)) or a.coords
         for _, c in ipairs(taken) do
@@ -252,11 +235,11 @@ registerListing('dps_housing:makeBuilding', function(src, data)
     end
 
     -- the outline: the corners the agent walked. Height comes from the number of floors.
-    if type(data.outline) ~= 'table' or #data.outline < 3 or #data.outline > MAX_CORNERS then return false, 'mark at least three corners' end
+    if type(data.outline) ~= 'table' or #data.outline < 3 or #data.outline > DpsLot.MAX_CORNERS then return false, 'mark at least three corners' end
     local low, high, corners = math.huge, -math.huge, {}
     for i, p in ipairs(data.outline) do
         local c = type(p) == 'table' and spot({ x = p.x, y = p.y, z = p.z, h = 0.0 })
-        if not c or #(c - at) > Config.CornerReach then return false, 'a corner is too far from the front door' end
+        if not c or not DpsLot.has(land, c.x, c.y, 0.5) then return false, 'the building is outside the lines' end
         low, high = math.min(low, c.z), math.max(high, c.z)
         corners[i] = c
     end
@@ -267,7 +250,6 @@ registerListing('dps_housing:makeBuilding', function(src, data)
     local z = (low - 3.0) + height / 2 + 1.0
     local points = {}
     for i, c in ipairs(corners) do points[i] = { x = c.x, y = c.y, z = z } end
-
 
     local id = RegisterProperty({
         street = l.street,
@@ -281,10 +263,11 @@ registerListing('dps_housing:makeBuilding', function(src, data)
         garage_data = garage and { x = data.garage.x, y = data.garage.y, z = data.garage.z, h = data.garage.h, length = 3.0, width = 5.0 } or {},
     }, true, src)
     if not id then return false, 'not saved' end
+    DpsLots.save(lot, src, id)
 
     listed(src, id, l, agency)
-    return true, id
-end)
+    return true, nil, id
+end
 
 -- Prices (Damon): the seller, bank or player, always gets the price. Bought alone, online or at
 -- the door, the buyer pays the price + 40%; the 40% goes to the bank. Bought through an agent,
@@ -680,7 +663,10 @@ local function row(id, property, me)
     local price = tonumber(pd.price) or 0
     local door = doorOf(pd)
     local r = DpsRentRow and DpsRentRow(id, me) or {}
+    local parts, together = DpsLots.of(id)
     return {
+        land = parts and math.floor(DpsLot.area(parts[1]) + 0.5) or nil,
+        together = together,
         away = r.away, absentDays = r.absentDays, canEnd = r.canEnd,
         landlord = r.landlord, byOwner = r.byOwner or (d.lessor ~= nil and pd.owner == d.lessor) or nil,
         forRent = r.forRent, rented = r.rented, held = r.held, tenant = r.tenant, owed = r.owed, auto = r.auto,
@@ -748,7 +734,7 @@ lib.callback.register('dps_housing:screen:keys', function(src, id)
 end)
 
 local NEEDS = { forsale = 'sale', price = 'manage', description = 'manage', shell = 'manage',
-    door = 'manage', garage = 'manage', garden = 'manage', delete = 'delete' }
+    door = 'manage', garage = 'manage', lines = 'manage', delete = 'delete' }
 
 local RENT_ACTS = { rentpay = true, rentauto = true, rentleave = true, rentend = true }
 
@@ -810,6 +796,9 @@ lib.callback.register('dps_housing:screen:act', function(src, id, what, value)
         local door = spot(value)
         if not door then return false, 'bad door spot' end
         if #(GetEntityCoords(GetPlayerPed(src)) - door) > 15.0 then return false, 'stand at the front door' end
+        local parts = DpsLots.of(id)
+        if parts and not DpsLot.has(parts[1], door.x, door.y, 0.5) then return false, 'that is outside the property lines' end
+        if not parts and DpsLots.at(door.x, door.y) then return false, 'that is on another property' end
         data.door = { x = value.x, y = value.y, z = value.z, h = value.h }
         data.street = clean(value.street, 100) or pd.street
         data.region = clean(value.region, 100) or pd.region
@@ -819,23 +808,21 @@ lib.callback.register('dps_housing:screen:act', function(src, id, what, value)
             property:UpdateGarage(data)
         else
             local garage = spot(value)
-            local door = doorOf(pd)
+            local parts = DpsLots.of(id)
             if not garage then return false, 'bad garage spot' end
-            if door and #(garage - door) > Config.GarageReach then return false, 'the garage is too far from the door' end
+            if not parts then return false, 'draw the property lines first' end
+            if not DpsLot.hasAny(parts, garage.x, garage.y, 0.5) then return false, 'the garage is outside the lines' end
             data.garage = { x = value.x, y = value.y, z = value.z, h = value.h }
             property:UpdateGarage(data)
         end
-    elseif what == 'garden' then
-        if pd.shell == 'mlo' then return false, 'a building has its outline, not a garden' end
-        if pd.apartment then return false, 'an apartment has no garden' end
-        -- furniture is sorted into garden and inside by this zone, so it changes only on an empty home
-        if #(pd.furnitures or {}) > 0 then return false, 'take the furniture out of the home first' end
-        if value ~= false then
-            local zone, bad = gardenZone(value, doorOf(pd))
-            if not zone then return false, bad end
-            data.zone = zone
-        end
-        property:UpdateZone(data)
+    elseif what == 'lines' then
+        if pd.apartment then return false, 'an apartment has no lines' end
+        local _, _, lotId = DpsLots.of(id)
+        local lot, bad = DpsLots.check({ id = lotId, parts = value }, 0, me.staff)
+        if not lot then return false, bad end
+        if not lib.table.contains(lot.homes, tostring(id)) then return false, 'the front door is outside the lines' end
+        DpsLots.hold(lot)
+        if not DpsLots.save(lot, src) then return false, 'not saved' end
     elseif what == 'delete' then
         if next(property.playersInside) then return false, 'someone is inside' end
         if DpsRentBusy and DpsRentBusy(id) and not me.staff then return false, 'this home has a tenant: staff only' end

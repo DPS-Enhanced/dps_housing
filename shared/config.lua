@@ -39,9 +39,7 @@ Config.PoliceJobNames = {  -- add multiple police jobs that are allowed to raid 
 
 Config.DoorHeldOpen = 6
 
-Config.GarageReach = 300
-
-Config.CornerReach = 300
+Config.LotMax = 500
 
 Config.DoorCameraItem = 'home_camera'
 

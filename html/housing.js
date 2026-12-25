@@ -30,6 +30,7 @@
 
   let me = { can: {} }, homes = [], here = {}, shells = [], types = [];
   let marked = {}, apartments = [];   // the map markers that are on, the apartment buildings
+  let lines = {};                     // the homes whose property lines show in the world
   let park = [];                      // the garage shells of the garage park
   let stack = [];        // the steps taken: each { name, focus, q, ... }
   let asking = null;     // the open question: { yes }
@@ -109,7 +110,8 @@
       ['Owner', homeOwner(h)],
       [h.building ? 'Kind' : 'Shell', h.building ? 'Real building' : esc(bare(h.shell))],
       ['Garage', h.garage ? 'Yes' : 'No'],
-      ['Garden', h.garden ? 'Yes' : null],
+      ['Land', h.land ? `${num(h.land.toLocaleString('en-US'))} m²` : h.apartment ? null : 'No lines yet'],
+      ['Yard', h.together > 1 ? `Shared by ${num(h.together)} homes` : h.garden ? 'Its own' : null],
       ['Door camera', h.camera ? 'Fitted' : null],
       ['Number', num(h.id)],
     ],
@@ -151,6 +153,7 @@
       ? { label: 'Take off the market', line: 'Nobody can buy or rent it', run: () => act(h.id, 'unlist') }
       : { label: 'Sell or rent it out', line: 'Meet a real estate agent at your front door', off: true, run: () => {} });
     if (h.mine) {
+      if (h.owner && h.land) a.push({ label: 'Show my property lines', line: 'A low wall along them, only you see it', tag: [lines[h.id] ? 'On' : 'Off', !!lines[h.id]], run: () => showLines(h.id) });
       if (h.owner) a.push({ label: 'Keys', line: h.keys ? `${h.keys} ${h.keys === 1 ? 'key' : 'keys'} out` : 'No keys out', run: () => openKeys(h.id) });
       a.push(here.inside === h.id
         ? { label: 'Furniture', line: 'Buy, place and move furniture', run: () => { post('housingFurniture', { id: h.id }); close(); } }
@@ -171,12 +174,12 @@
       if (!h.building) a.push({ label: 'Change shell', line: bare(h.shell), run: () => openShells('change', h.id) });
       if (!h.building) a.push({ label: 'Move front door here', line: 'Where you stand now, facing the door', run: () =>
         ask(`Move the front door of ${h.street} to where you stand?`, 'Move it', () => act(h.id, 'door')) });
-      a.push({ label: h.garage ? 'Move garage' : 'Add garage', line: 'Stand where cars come out and mark it', run: () => { post('housingGarage', { id: h.id }); close(); } });
+      if (!h.apartment) a.push({ label: h.land ? 'Change the property lines' : 'Draw the property lines', line: h.land ? 'From above. Drag a corner to move it' : 'From above. Stand near the home first', run: () => { post('housingLines', { id: h.id, street: h.street }); close(); } });
+      a.push(h.land
+        ? { label: h.garage ? 'Move garage' : 'Add garage', line: 'Stand where cars come out, inside the lines', run: () => { post('housingGarage', { id: h.id }); close(); } }
+        : { label: h.garage ? 'Move garage' : 'Add garage', line: 'Draw the property lines first', off: true, run: () => {} });
       if (h.garage) a.push({ label: 'Remove garage', line: 'The home has no garage', run: () =>
         ask(`Remove the garage of ${h.street}?`, 'Remove it', () => act(h.id, 'garage', false)) });
-      if (!h.building && !h.apartment) a.push({ label: h.garden ? 'Move garden' : 'Add garden', line: 'Walk its corners. Furniture can be placed there', run: () => { post('housingGarden', { id: h.id }); close(); } });
-      if (h.garden) a.push({ label: 'Remove garden', line: 'The home has no garden', run: () =>
-        ask(`Remove the garden of ${h.street}?`, 'Remove it', () => act(h.id, 'garden', false)) });
     }
     if (me.can.delete) a.push({ label: 'Delete home', line: 'Gone for good', run: () =>
       ask(`Delete ${h.street}? This cannot be undone.`, 'Delete it', () => act(h.id, 'delete')) });
@@ -217,6 +220,16 @@
     marked = await post('housingMap', { kind }) || marked;
     draw();
   }
+  async function showLines(id) {
+    const r = await post('housingShowLines', { id });
+    lines[id] = !!(r && r.on);
+    draw();
+  }
+  // Another home on the property the agent stands on. The server says if that can be.
+  async function useLot(what) {
+    const r = await post('housingUseLot', { id: here.lot.id });
+    if (r && r.ok) go('how', { what });
+  }
   const mapRow = (kind, label, line) => ({ label, line, tag: [marked[kind] ? 'On' : 'Off', !!marked[kind]], run: () => mark(kind) });
 
   // Apartments: pick the building, then the resident standing near you.
@@ -249,8 +262,8 @@
   const stepsOf = (v, now) => {
     const x = v.values || {};
     const list = v.building
-      ? [['Details'], ['Doors'], ['Outline'], ['Garage', x.garage !== 'yes']]
-      : [['Shell'], ['Details'], ['Entrance'], ['Garage', x.garage === 'no'], ['Garden', x.garden === 'no']];
+      ? [['Lines'], ['Details'], ['Doors'], ['Outline'], ['Garage', x.garage !== 'yes']]
+      : [['Lines'], ['Shell'], ['Details'], ['Front door'], ['Garage', x.garage === 'no'], ['Entrance']];
     return list.map((s, i) => ({ name: s[0], skip: !!s[1], now: i === now }));
   };
 
@@ -292,13 +305,23 @@
     what: {
       eyebrow: () => 'Make a place', title: () => 'What is it',
       rows: () => [
-        { label: WHAT.home.label, line: WHAT.home.line, run: () => go('how', { what: 'home' }) },
+        { label: WHAT.home.label, line: WHAT.home.line, run: () => go('lot', { what: 'home' }) },
         { label: 'Apartment building', line: 'Many apartments behind one front door', tag: ['Not built yet', false], off: true, run: () => {} },
         me.staff
           ? { label: 'Garage', line: 'A garage on its own, with no home. Walk in or drive in, cars on show', run: () => go('garage') }
           : { label: 'Garage', line: 'A garage on its own, with no home', tag: ['Staff only', false], off: true, run: () => {} },
-        { label: WHAT.business.label, line: WHAT.business.line, run: () => go('how', { what: 'business' }) },
+        { label: WHAT.business.label, line: WHAT.business.line, run: () => go('lot', { what: 'business' }) },
       ],
+      card: (r) => r, enter: (r) => r.run(),
+      hints: () => [MOVE, ['Enter', 'Choose'], BACK],
+    },
+    // the land comes first: new lines, or the property the agent stands on
+    lot: {
+      eyebrow: (v) => WHAT[v.what].label, title: () => 'The land',
+      rows: (v) => [
+        { label: 'Draw the property lines', line: 'From above. Stand where the property is', run: () => { post('housingDraw', { what: v.what }); close(); } },
+        here.lot && { label: 'Add to this property', line: `${here.lot.name}. ${here.lot.homes} ${here.lot.homes === 1 ? 'home' : 'homes'} on it. The yard is shared`, run: () => useLot(v.what) },
+      ].filter(Boolean),
       card: (r) => r, enter: (r) => r.run(),
       hints: () => [MOVE, ['Enter', 'Choose'], BACK],
     },
@@ -325,7 +348,7 @@
     how: {
       eyebrow: (v) => WHAT[v.what].label, title: () => 'How is the inside made',
       rows: (v) => [
-        { label: 'Shell', line: 'A room that appears when you walk in. Stand at the front door now, facing it', run: () => openShells('make', null, v.what) },
+        { label: 'Shell', line: 'A room that appears when you walk in', run: () => openShells('make', null, v.what) },
         { label: 'Building on the map', line: 'An MLO. A real inside with real doors. You mark its doors and outline', run: () =>
           go('form', { what: v.what, building: true, at: 0, values: { street: here.street || '', deal: 'sale', price: '', rent: '', description: '', floors: '1', garage: 'no' } }) },
         { label: 'Game interior', line: 'An IPL. A ready interior you are taken into', tag: ['Not built yet', false], off: true, run: () => {} },
@@ -391,14 +414,14 @@
       search: 'Trailer, small, 2 floors, furnished',
       eyebrow: (v) => (v.type === 0 ? 'All types' : typesOf(v)[v.type - 1]),
       title: (v) => ({ make: 'Pick the shell', setup: 'Prepare a shell', change: 'Change shell' }[v.mode]),
-      steps: (v) => (v.mode === 'make' ? stepsOf(v, 0) : null),
+      steps: (v) => (v.mode === 'make' ? stepsOf(v, 1) : null),
       // a home can only change to a shell that has its front door
       all: (v) => shells.filter((s) => fits(v, s) && (v.type === 0 || s.type === typesOf(v)[v.type - 1]) && (v.mode !== 'change' || s.ready)),
       hay: (s) => `${s.label} ${s.model} ${shellLine(s)} ${s.pack || ''}`,
       card: (s) => ({ label: s.label, line: shellLine(s) || 'Measuring', tag: [s.ready ? 'Ready' : 'No door', s.ready] }),
       info: shellInfo,
       enter: (s, v) => {
-        if (v.mode === 'make') return go('form', { what: v.what, model: s.model, at: 0, values: { street: here.street || '', deal: 'sale', price: '', rent: '', description: s.description || '', garage: 'no', garden: 'no' } });
+        if (v.mode === 'make') return go('form', { what: v.what, model: s.model, at: 0, values: { street: here.street || '', deal: 'sale', price: '', rent: '', description: s.description || '', garage: 'no' } });
         if (v.mode === 'setup') { post('housingSetup', { model: s.model }); return close(); }
         act(v.id, 'shell', s.label);
       },
@@ -410,7 +433,7 @@
     form: {
       eyebrow: (v) => (v.building ? 'Building on the map' : shellOf(v.model).label || ''),
       title: (v) => `${(WHAT[v.what] || WHAT.home).label}: details`,
-      steps: (v) => stepsOf(v, v.building ? 0 : 1),
+      steps: (v) => stepsOf(v, v.building ? 1 : 2),
       fields: (v) => [
         { key: 'street', name: 'Street and number', max: 100 },
         { key: 'deal', name: 'Deal', choices: [['sale', 'For sale'], ['rent', 'For rent'], ['both', 'For sale or rent']] },
@@ -419,7 +442,6 @@
         { key: 'description', name: 'Description', max: 300 },
         v.building && { key: 'floors', name: 'Floors', choices: [['1', '1 floor'], ['2', '2 floors'], ['3', '3 floors'], ['4', '4 floors']] },
         { key: 'garage', name: 'Garage', choices: [['no', 'No garage'], ['yes', 'Mark the spot next']] },
-        !v.building && { key: 'garden', name: 'Garden', choices: [['no', 'No garden'], ['yes', 'Walk its corners next']] },
       ].filter(Boolean),
       submit: (v) => {
         const x = v.values;
@@ -429,10 +451,10 @@
         if (x.deal !== 'rent' && Number(x.price) > 100000000) return focusField(v, 'price', '$100,000,000 at most');
         if (x.deal !== 'sale' && Number(x.rent) > 10000000) return focusField(v, 'rent', '$10,000,000 at most');
         post(v.building ? 'housingMakeBuilding' : 'housingMake', { model: v.model, street: x.street.trim(), deal: x.deal, price: Number(x.price) || 0,
-          rent: Number(x.rent) || 0, description: x.description.trim(), garage: x.garage === 'yes', garden: x.garden === 'yes', floors: Number(x.floors) || 1 });
+          rent: Number(x.rent) || 0, description: x.description.trim(), garage: x.garage === 'yes', floors: Number(x.floors) || 1 });
         close();
       },
-      hints: (v) => [['↑ ↓', 'Field'], ['← →', 'Change'], ['Enter', v.building ? 'Mark doors' : 'Go inside'], BACK],
+      hints: (v) => [['↑ ↓', 'Field'], ['← →', 'Change'], ['Enter', v.building ? 'Mark doors' : 'Mark front door'], BACK],
     },
     edit: {
       eyebrow: (v) => homeOf(v.id).street, title: (v) => (v.what === 'price' ? 'Change price' : 'Change description'),
@@ -609,7 +631,14 @@
       marked = d.marked || {}; apartments = d.apartments || []; park = d.park || [];
       stack = []; asking = null;
       root.classList.add('open');
+      lines = Array.isArray(d.lines) ? {} : d.lines || {};
       go('parts');
+      // back from drawing: on with the place being made, or once more at its land
+      if (d.resume && WHAT[d.resume.what]) {
+        go('what');
+        go('lot', { what: d.resume.what });
+        if (d.resume.land) go('how', { what: d.resume.what });
+      }
     } else if (d.action === 'dpsHousingClose') {
       if (root.classList.contains('open')) close(false);
     } else if (d.action === 'dpsShellDims') {

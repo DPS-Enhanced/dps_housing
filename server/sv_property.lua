@@ -508,7 +508,7 @@ function Property:UpdateGarage(data)
     Debug("Changed Garage of property with id: " .. self.property_id, "by: " .. GetPlayerName(realtorSrc))
 end
 
----The garden of a shell home: the corners an agent walked. No zone takes the garden away.
+---The garden of a shell home: the yard inside its property lines. No zone takes the garden away.
 function Property:UpdateZone(data)
     local zone = data.zone or {}
     local realtorSrc = data.realtorSrc
@@ -574,6 +574,7 @@ function Property:DeleteProperty(data)
     Framework[Config.Logs].SendLog("**Property Deleted** with id: " .. propertyid .. " by: " .. realtorName)
 
     PropertiesTable[propertyid] = nil
+    DpsLots.leave(propertyid, realtorSrc)
     self = nil
 
     Debug("Deleted property with id: " .. propertyid, "by: " .. realtorName)
