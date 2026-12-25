@@ -32,7 +32,9 @@ with credit, never sold.
 - **Rent.** A home listed for rent is rented at its front door, alone or through an agent. Rent
   falls due every 10 hours the tenant is in the city. Three notices, then eviction. See "Rent".
 - **Buy at the door.** Anyone can buy alone at the door, or buy through an agent for less.
-- **Gardens.** An agent walks the corners of a shell home's garden. The owner places furniture
+- **Property lines.** An agent draws the lines of a property from above before the home is made. The
+  front door, garage and yard are inside them, and no property can cross another.
+- **Gardens.** The land inside the lines is the garden of a shell home. The owner places furniture
   there, outside.
 - **Apartments.** An agent gives a resident standing near them an apartment in one of the
   apartment buildings.
@@ -204,7 +206,8 @@ ensure dps_housing
 
 3. Start the server. These tables are made by the resource itself on first start:
    `dps_housing_shells`, `dps_housing_shell_dims`, `dps_housing_shell_facts`, `dps_housing_deals`,
-   `dps_housing_rent`, `dps_housing_signs`, `dps_housing_agent_record`, `dps_housing_cameras`.
+   `dps_housing_rent`, `dps_housing_signs`, `dps_housing_agent_record`, `dps_housing_cameras`,
+   `dps_housing_lots`, `dps_housing_lot_homes`.
 4. Look for this line in the console:
 
 ```
@@ -221,10 +224,10 @@ The number grows as staff and agents set up shells under Prepare a shell on the 
 | `/realestate`, My places | Anyone | The homes you own, rent or hold a key to. A tenant pays rent here, switches between paying by hand and from the bank, and moves out. Open one for its keys (owner: give a key to someone standing near you, or take one back), its furniture (when you stand inside) and its door camera. |
 | `/realestate`, Market on the map | Anyone | Turns the map markers for homes for sale or rent on or off. Your choice is kept between visits. |
 | `/realestate`, Owned homes on the map | Staff, or real estate on duty | Turns the map markers for homes someone owns or rents on or off. |
-| `/realestate`, All properties | Staff, or real estate on duty | Every home. Open one to put it up for sale or take it off, change its price, description or shell, move its front door, add or remove its garage, add, move or remove its garden, or delete it. |
+| `/realestate`, All properties | Staff, or real estate on duty | Every home. Open one to put it up for sale or take it off, change its price, description or shell, move its front door, draw or change its property lines, add or remove its garage, or delete it. Only staff change the lines of a home someone lives in. |
 | `/realestate`, Apartments | Staff, or real estate from grade 1 | Pick an apartment building, then a resident standing within 5 metres of you. They get an apartment there. One they have elsewhere moves. |
-| `/realestate`, Make a place | Staff, or real estate on duty | Two questions: what is it (a home, a garage or a business; apartment building is not built yet), then how its inside is made. After that only the steps that case needs, numbered at the top. |
-| Make a place, Shell | Staff, or real estate on duty | Stand at the front door, facing it. Pick a shell (a home shows home shells, a business shows the rest, but no garage shells), then the street, deal, prices, description, garage and garden. |
+| `/realestate`, Make a place | Staff, or real estate on duty | Two questions: what is it (a home, a garage or a business; apartment building is not built yet), then the land: draw the property lines, or add to the property you stand on. Then how its inside is made, and only the steps that case needs, numbered at the top. |
+| Make a place, Shell | Staff, or real estate on duty | Pick a shell (a home shows home shells, a business shows the rest, but no garage shells), then the street, deal, prices, description and garage. Then, in the world: stand at the front door, facing it, and press E. Mark the garage the same way. You are then taken inside to set the entrance: you start at the shell's front door, walk to where people should come in, face into the room and press E. Press E at once to keep the shell's own door. |
 | Make a place, Building on the map | Staff, or real estate on duty | For a house on the map with a real inside (an MLO). Fill in the street, deal, prices, description, floors and garage. Then, in the world: look at each closed door and press E, front door first (G adds the other half of a double door). Walk to each corner of the building and press E. Enter ends each step, Backspace undoes one. |
 | `/realestate`, Prepare a shell | Staff, or real estate on duty | Set up a shell before it is first used: you stand inside it, walk to the front door, face into the room and press E, then check its name, type and description. Picking a shell with no door under Make a place asks for this on the spot. |
 | Make a place, Garage | Staff | A garage on its own, kept by JG Advanced Garages. Step 1, once for each garage shell: "Set up an inside" lists the 16 garage shells, Enter takes you into one. There, open the garage admin, Interiors, Create interior: set the entry point, the car spots and the exits. Step 2: stand where the garage goes, "Make the garage" opens the garage admin. Under Garages, make a private garage, pick its inside and put it up for sale. |
@@ -254,20 +257,62 @@ under Prepare a shell (rooms, bedrooms, bathrooms) replaces the guess.
 from its front door if the door is set, from inside the room if not. Drag the mouse on the game
 side to look around.
 
+**The entrance inside.** Each new home keeps its own entrance, so two homes in the same shell can
+have different ones. It is also where you leave from. Moving the front door outside does not change
+it. Changing the shell does: the home then uses the new shell's front door. Homes made before
+2.9.0 use their shell's front door.
+
+**When a listing is refused.** The agent is told why, and the server log keeps the reason with the
+street, shell and prices: look for "listing refused". A sale price is $100,000,000 at most, a rent
+$10,000,000.
+
 **The starter shells.** The 16 K4MB1 starter shells show in the shell list as ready: their front
 doors come from `shared/config.lua`. The shell files are not in this resource. They come from
 the `K4MB1-StarterShells` pack, which must be running.
 
 **The home's garage.** With JG Advanced Garages running, a home with a garage spot gets a
 garage of its own there, named `House <id>`. At the garage spot the owner presses
-E on foot to open it, or E in a car to park it. No staff step.
+E on foot to open it, or E in a car to park it. No staff step. The spot is anywhere inside the
+property lines, or on the second piece of land.
 
-**The garden.** For a shell home, not a building or an apartment. Open the home on the screen
-and pick "Add garden". The screen closes. Walk to each corner of the garden and press E, then
-Enter (Backspace undoes one). Every corner must be within 80 metres of the front door. Inside
-the garden the owner gets the furniture menu, and what they place stays outside. A garden is
-added, moved or removed only while the home holds no furniture: furniture is sorted into
-garden and inside by where the garden is.
+**The property lines.** They are drawn first, before the home. The camera goes straight up over the
+place, at noon with a clear sky for you alone.
+
+| Key | Does |
+|---|---|
+| Click | Adds a corner. Near a neighbour's line it goes onto that line. |
+| Drag a corner | Moves it |
+| W A S D, or the arrows | Looks around |
+| Wheel | Closer, or further away |
+| Backspace | Takes the last corner away |
+| G | Starts a second piece of land, for a garage away from the house |
+| Enter | Saves, once the lines are good |
+| Esc | Leaves. It asks first when there are corners. |
+
+Properties near you show with their names. The server checks after each corner and says what is
+wrong. Lines may touch a neighbour's but not cross them. A property has 40 corners at most in each
+piece, and is 500 metres across at most, both pieces together (`Config.LotMax` in
+`shared/config.lua`). The front door, every other door and the outline of a real building are
+inside the first piece. While you mark a door or a garage the lines show as a low wall.
+
+If a listing is not finished, its lines are still there the next time you draw at that place, until
+you leave the drawing with Esc or leave the game.
+
+**Homes made before the lines.** They have none, and work as they did. Draw them on the home's page
+with "Draw the property lines". Until then a garage cannot be added or moved. Apartments and
+garages with no home have no lines.
+
+**Several homes on one property.** Stand on it and pick "Add to this property". The yard is then
+shared, and nobody can put furniture in it. When one home is left, the yard is its garden again.
+When the last home is deleted, the property goes with it.
+
+**The garden.** The first piece of land is the garden of a shell home. There the owner gets the
+furniture menu, and what they place stays outside. A home in a real building has no garden yet:
+furniture goes inside its outline only. Lines cannot change in a way that leaves furniture on the
+wrong side of them: take it inside first.
+
+**Seeing your lines.** An owner opens their home under My places and turns on "Show my property
+lines": a low wall, seen only by them, until they turn it off or leave.
 
 **Homes on the map.** The markers are made from the list the screen shows you, so the map never
 shows more than the screen does. A player sees homes on the market. Staff and agents on duty
@@ -327,6 +372,27 @@ your inventory's item list and to a shop:
 
 ## Recent changes
 
+- **25 December 2026, 2.10.0.** Property lines. An agent draws the property from above before the
+  home is made, and no property can cross another. The front door, garage and yard are inside the
+  lines, so the 300 metre limits are gone, and so is walking the corners of a garden. A property can
+  have a second piece of land for a garage, and several homes. An owner can see their own lines.
+  New files `shared/lots.lua`, `server/lots.lua`, `client/lots.lua`, `html/lots.js` and
+  `html/lots.css`, new tables `dps_housing_lots` and `dps_housing_lot_homes`.
+- **25 December 2026, 2.9.2.** Big properties. Garden and outline corners can be up to 300 metres
+  from the front door, before it was 80, and the distance shows while you walk them. Furniture
+  outside, and in a real building, now loads over the whole plot, before it was within 40 metres of
+  one spot. A new garden on a slope counts from its lowest to its highest corner. Garden furniture is
+  taken away when you leave, before it stayed and was made a second time when you came back.
+- **25 December 2026, 2.9.1.** A garage can be up to 300 metres from the front door, before it was
+  100. The distance shows while you mark it, and a spot too far away cannot be marked. For a home in
+  a real building, the doors and outline are now measured from the front door, so a far garage no
+  longer refuses the listing.
+- **25 December 2026, 2.9.0.** Making a home always takes you inside to set its entrance, and each
+  home keeps its own. Before, a shell that had a front door skipped this. Two fixes. Saved homes
+  now load after the shells set up in game, and a home that cannot load is named in the log and
+  left out: before, one such home stopped the whole list, so no saved home worked. And marking a
+  garage or garden more than 15 metres from the door no longer refuses the listing. Refused
+  listings go in the server log with the reason.
 - **25 December 2026, 2.8.4.** The 16 starter shell files are no longer inside this resource.
   They were a second copy of the `K4MB1-StarterShells` pack under the same names, and two
   different files with one name can crash the game. Run that pack for the starter shells.

@@ -74,16 +74,31 @@ function Property:GetDoorCoords()
     return coords
 end
 
+---DPS: where you stand when you walk in, from the shell's centre. The spot set for this home when
+---it was made, or the shell's own front door.
+function Property:EntranceInside()
+    local door = self.propertyData.door_data
+    return type(door) == 'table' and door.inside or self.shellData.doorOffset
+end
+
 function Property:CreateShell()
     local coords = self:GetDoorCoords()
 
-    coords = vec3(coords.x, coords.y, coords.z - 25.0)
+    -- 25 metres under the front door, or lower when the garden goes down a hill: the inside must
+    -- never be in the garden's zone. The game reads a zone as half as tall as its number.
+    local z = coords.z - 25.0
+    local garden = self.propertyData.zone_data
+    if type(garden) == 'string' then garden = json.decode(garden) end
+    if garden and garden.points and garden.points[1] and garden.thickness then
+        z = math.min(z, garden.points[1].z - garden.thickness / 4 - 20.0)
+    end
+    coords = vec3(coords.x, coords.y, z)
     print(('[dps_housing] entering property %s: building shell "%s"'):format(tostring(self.property_id), tostring(self.propertyData.shell)))
     self.shell = Shell:CreatePropertyShell(self.propertyData.shell, coords)
 
     self.shellObj = self.shell.entity
 
-    local doorOffset = self.shellData.doorOffset
+    local doorOffset = self:EntranceInside()
     local offset = GetOffsetFromEntityInWorldCoords(self.shellObj, doorOffset.x, doorOffset.y, doorOffset.z)
     self:RegisterDoorZone(offset)
     SetEntityCoordsNoOffset(cache.ped, offset.x, offset.y, offset.z, false, false, true)
@@ -99,8 +114,8 @@ function Property:RegisterDoorZone(offset)
         self:OpenDoorbellMenu()
     end
 
-    local doorOffset = self.shellData.doorOffset
-    local size = vector3(1.0, doorOffset.width, 3.0)
+    local doorOffset = self:EntranceInside()
+    local size = vector3(1.0, doorOffset.width or 1.5, 3.0)
     local heading = doorOffset.h
 
     self.exitTarget = Framework[Config.Target].AddDoorZoneInside(offset, size, heading, leave, checkDoor)
@@ -116,6 +131,16 @@ local function convertToVector(zone, garden)
     return points
 end
 
+---How far the furthest corner is from a spot, seen from above. Furniture loads that far out, plus a
+---margin, so it is there over the whole plot however big it is.
+local function furthest(points, from)
+    local most = 0.0
+    for i = 1, #points do
+        most = math.max(most, #(vec2(points[i].x, points[i].y) - vec2(from.x, from.y)))
+    end
+    return most
+end
+
 function Property:RegisterMlo()
     local data = lib.callback.await("ps-housing:cb:getMainMloDoor", false, self.property_id, 1)
     if not data then return end
@@ -129,7 +154,7 @@ function Property:RegisterMlo()
         self.mloData = {}
         self.mloData.point = lib.points.new({
             coords = vec3(coords.x, coords.y, coords.z),
-            distance = 40,
+            distance = furthest(zoneData.points or {}, coords) + 40.0,
             onEnter = function()
                 self:LoadFurnitures()
             end,
@@ -223,16 +248,18 @@ function Property:RegisterPropertyEntrance()
                 self.inGarden = false
             end
         })
+        local middle = vec3(0.0, 0.0, 0.0)
+        for i = 1, #coords do middle = middle + coords[i] / #coords end
         self.propertyData.garden_data = {
             poly = poly,
             point = lib.points.new({
-                coords = vec3(coords[1].x, coords[1].y, coords[1].z),
-                distance = 40,
+                coords = middle,
+                distance = furthest(coords, middle) + 40.0,
                 onEnter = function()
                     self:LoadFurnitures(poly)
                 end,
                 onExit = function()
-                    self:UnloadFurnitures()
+                    self:UnloadFurnitures(true)
                     self.propertyData.furnitures = {}
                 end
             })
@@ -688,17 +715,22 @@ function Property:UnloadFurniture(furniture, index)
     end
 end
 
-function Property:UnloadFurnitures()
+---Takes away the furniture inside, or the garden's when isGarden is given. The list is shared by
+---every home, so it is closed up in place and keeps the rest.
+function Property:UnloadFurnitures(isGarden)
     local garden = self.propertyData.garden_data and self.propertyData.garden_data.poly
-    for i = 1, #self.furnitureObjs do
-        local furniture = self.furnitureObjs[i]
-        if furniture.propertyId == self.property_id then
-            if not garden or not garden:contains(vec3(furniture.position.x, furniture.position.y, furniture.position.z)) then
-                self:UnloadFurniture(furniture, i)
-                self.furnitureObjs[i] = nil
-            end
+    local objs = self.furnitureObjs
+    local n, kept = #objs, {}
+    for i = 1, n do
+        local furniture = objs[i]
+        local isInGarden = garden and garden:contains(vec3(furniture.position.x, furniture.position.y, furniture.position.z)) or false
+        if furniture.propertyId == self.property_id and isInGarden == (isGarden == true) then
+            self:UnloadFurniture(furniture, i)
+        else
+            kept[#kept + 1] = furniture
         end
     end
+    for i = 1, n do objs[i] = kept[i] end
 end
 
 function getCenter(zone)
@@ -891,6 +923,8 @@ end
 function Property:UpdateShell(newShell)
     self:LeaveShell()
     self.propertyData.shell = newShell
+    -- DPS: the entrance set for this home belongs to the old shell
+    if type(self.propertyData.door_data) == 'table' then self.propertyData.door_data.inside = nil end
 
     if self.inProperty then
         self:EnterShell()

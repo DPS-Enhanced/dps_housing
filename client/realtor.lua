@@ -8,22 +8,39 @@ local function money(n)
     return ('$%s'):format(tostring(math.floor(n or 0)):reverse():gsub('(%d%d%d)', '%1,'):reverse():gsub('^,', ''))
 end
 
----Where cars come out: the player (or their car) stands there facing the road and presses E.
-local function markGarage()
-    lib.showTextUI('Garage: stand where cars come out, face the road  |  [E] mark  [Backspace] leave it')
-    local spot
+local draft   -- the property being made: { parts } when its lines were just drawn, { id, parts } for one that is there
+
+---The player (or their car) stands on a spot, faces the right way and presses E. The property lines
+---show meanwhile, and a spot outside them cannot be marked. anywhere: the second piece counts too.
+local function markSpot(says, parts, anywhere)
+    local spot, shown
+    DpsLotShow('marking', parts)
     while true do
         Wait(0)
-        if IsControlJustReleased(0, 38) then
-            local ent = cache.vehicle or cache.ped
-            local c = GetEntityCoords(ent)
+        local ent = cache.vehicle or cache.ped
+        local c = GetEntityCoords(ent)
+        local inside
+        if anywhere then inside = DpsLot.hasAny(parts, c.x, c.y, 0.5) else inside = DpsLot.has(parts[1], c.x, c.y, 0.5) end
+        local text = inside and ('%s  |  [E] mark  [Backspace] leave it'):format(says)
+            or 'You are outside the property lines  |  [Backspace] leave it'
+        if text ~= shown then
+            shown = text
+            lib.showTextUI(text)
+        end
+        if inside and IsControlJustReleased(0, 38) then
             spot = { x = c.x, y = c.y, z = c.z, h = GetEntityHeading(ent) }
             break
         end
         if IsControlJustReleased(0, 177) then break end
     end
     lib.hideTextUI()
+    DpsLotShow('marking', nil)
     return spot
+end
+
+---Where cars come out.
+local function markGarage(parts)
+    return markSpot('Garage: stand where cars come out, face the road', parts, true)
 end
 
 ---Where the player stands and faces, with the street and area there.
@@ -91,13 +108,21 @@ local function close()
     SendNUIMessage({ action = 'dpsHousingClose' })
 end
 
-RegisterCommand('realestate', function()
+---Opens the screen. resume: go straight on with the place being made, after its lines were drawn.
+local function openScreen(resume)
     if open then return end
     local data = lib.callback.await('dps_housing:screen:homes', false)
-    if not data then return end
+    if not data or open then return end
     open = true
     SetNuiFocus(true, true)
     local at = here()
+    -- an agent standing on a property that has lines may put another home on it
+    for _, lot in ipairs(data.me.can.list and lib.callback.await('dps_housing:lots', false) or {}) do
+        if DpsLot.has(lot.parts[1], at.x, at.y) then
+            at.lot = { id = lot.id, name = lot.name, homes = lot.homes }
+            break
+        end
+    end
     for id, property in pairs(PropertiesTable) do
         if property.inProperty then at.inside = tostring(id) break end
     end
@@ -105,9 +130,60 @@ RegisterCommand('realestate', function()
     for label in pairs(Config.Apartments) do buildings[#buildings + 1] = label end
     table.sort(buildings)
     SendNUIMessage({ action = 'dpsHousing', me = data.me, homes = data.homes, here = at, types = ShellTypes,
-        marked = marked, apartments = buildings, park = DpsGaragePark() })
+        marked = marked, apartments = buildings, park = DpsGaragePark(), lines = DpsLotShown(), resume = resume })
     markHomes(data.homes)
-end, false)
+end
+
+RegisterCommand('realestate', function() openScreen() end, false)
+
+---The lines of a new property. The screen closes, the agent draws from above, and the screen comes
+---back at the next step.
+RegisterNUICallback('housingDraw', function(data, cb)
+    cb('ok')
+    close()
+    CreateThread(function()
+        -- lines drawn here before, for a home that was not listed in the end, are still there
+        local at = GetEntityCoords(cache.ped)
+        local before = draft and not draft.id and DpsLot.hasAny(draft.parts, at.x, at.y, 50.0) and draft.parts or nil
+        local parts = DpsDrawLot({ adding = 1, parts = before })
+        draft = parts and { parts = parts } or nil
+        openScreen({ what = data.what, land = parts and math.floor(DpsLot.area(parts[1]) + 0.5) or false })
+    end)
+end)
+
+---Another home on a property that is there already. The server says if that can be.
+RegisterNUICallback('housingUseLot', function(data, cb)
+    for _, lot in ipairs(lib.callback.await('dps_housing:lots', false) or {}) do
+        if lot.id == data.id then
+            local r = lib.callback.await('dps_housing:lotCheck', false, { id = lot.id }, 1)
+            if r and not r.why then
+                draft = { id = lot.id, parts = lot.parts }
+                return cb({ ok = true })
+            end
+            lib.notify({ type = 'error', description = r and r.why or 'Not changed' })
+            break
+        end
+    end
+    cb({ ok = false })
+end)
+
+---The lines of a home that is there: drawn for the first time, or changed.
+RegisterNUICallback('housingLines', function(data, cb)
+    cb('ok')
+    close()
+    CreateThread(function()
+        local lot = lib.callback.await('dps_housing:lotOf', false, data.id)
+        local parts = DpsDrawLot({ id = lot and lot.id, home = data.id, parts = lot and lot.parts, eyebrow = data.street })
+        if not parts then return end
+        local ok, msg = lib.callback.await('dps_housing:screen:act', false, data.id, 'lines', parts)
+        lib.notify({ type = ok and 'success' or 'error', description = ok and 'Property lines saved' or msg })
+    end)
+end)
+
+---An owner sees their own lines in the world, or not.
+RegisterNUICallback('housingShowLines', function(data, cb)
+    cb({ on = DpsLotToggle(data.id) })
+end)
 
 ---A map marker kind is turned on or off. The choice is sent back as it now is.
 RegisterNUICallback('housingMap', function(data, cb)
@@ -142,18 +218,6 @@ RegisterNUICallback('housingApartment', function(data, cb)
     local ok, msg = lib.callback.await('dps_housing:screen:apartment', false, data.apartment, data.src)
     if not ok then lib.notify({ type = 'error', description = msg or 'Not changed' }) end
     cb({ ok = ok == true })
-end)
-
----The garden is walked in the world, so the screen closes first.
-RegisterNUICallback('housingGarden', function(data, cb)
-    cb('ok')
-    close()
-    CreateThread(function()
-        local corners = DpsMarkOutline('garden')
-        if not corners then return end
-        local ok, msg = lib.callback.await('dps_housing:screen:act', false, data.id, 'garden', corners)
-        lib.notify({ type = ok and 'success' or 'error', description = ok and 'Garden set' or msg })
-    end)
 end)
 
 ---My places: the keys of a home, for its owner.
@@ -227,7 +291,9 @@ RegisterNUICallback('housingGarage', function(data, cb)
     cb('ok')
     close()
     CreateThread(function()
-        local spot = markGarage()
+        local lot = lib.callback.await('dps_housing:lotOf', false, data.id)
+        if not lot then return lib.notify({ type = 'error', description = 'Draw the property lines first' }) end
+        local spot = markGarage(lot.parts)
         if not spot then return end
         local ok, msg = lib.callback.await('dps_housing:screen:act', false, data.id, 'garage', spot)
         lib.notify({ type = ok and 'success' or 'error', description = ok and 'Garage set' or msg })
@@ -251,39 +317,42 @@ RegisterNUICallback('housingSetup', function(data, cb)
     if s then CreateThread(function() DpsShellSetUp(s) end) end
 end)
 
----A new home: the front door is where the player stands now. A shell with no front door is
----set up first, then the garage spot is marked if the home has one.
+---A new home: its lines are drawn already. The front door and the garage are marked inside them,
+---then the player is taken inside to set the entrance (a shell with no front door is set up there).
 RegisterNUICallback('housingMake', function(data, cb)
     cb('ok')
     local s = DpsShellOf(data.model)
-    local door = here()
+    local lot = draft
     close()
-    if not s then return end
+    if not s or not lot then return end
     CreateThread(function()
-        -- the shell and the details are steps 1 and 2, on the screen. The rest is done in the world.
-        local todo = {}
-        if not s.ready then todo[#todo + 1] = 'set the front door of the shell' end
+        -- the lines, the shell and the details are steps 1 to 3. The rest is done in the world.
+        local todo = { 'mark the front door' }
         if data.garage then todo[#todo + 1] = 'mark the garage' end
-        if data.garden then todo[#todo + 1] = 'walk the garden' end
-        local at = 2
+        todo[#todo + 1] = 'set the entrance inside'
+        local at = 3
         local function step()
             at = at + 1
-            lib.notify({ type = 'info', description = ('Step %d of %d: %s'):format(at, 2 + #todo, todo[at - 2]) })
+            lib.notify({ type = 'info', description = ('Step %d of %d: %s'):format(at, 3 + #todo, todo[at - 3]) })
         end
-        local label = s.label
-        if not s.ready then
-            step()
-            label = DpsShellSetUp(s)
+        step()
+        local door = markSpot('Front door: stand at it, facing it', lot.parts)
+        if not door then return lib.notify({ type = 'error', description = 'Not listed: no front door marked' }) end
+        door.region = here().region
+        local garage
+        if data.garage then step() garage = markGarage(lot.parts) end
+        local label, inside = s.label, nil
+        step()
+        if s.ready then inside = DpsShellEntrance(s) else label, inside = DpsShellSetUp(s) end
+        if not label or not inside then
+            return lib.notify({ type = 'error', description = 'Not listed: no entrance set' })
         end
-        if not label then return end
-        local garage, garden
-        if data.garage then step() garage = markGarage() end
-        if data.garden then step() garden = DpsMarkOutline('garden') end
         local ok, res = lib.callback.await('dps_housing:makeProperty', false, {
+            lot = lot.id and { id = lot.id } or { parts = lot.parts },
             shell = label,
             door = { x = door.x, y = door.y, z = door.z, h = door.h },
+            inside = inside,
             garage = garage,
-            garden = garden,
             street = data.street,
             region = door.region,
             deal = data.deal,
@@ -291,6 +360,7 @@ RegisterNUICallback('housingMake', function(data, cb)
             rent = data.rent,
             description = data.description,
         })
+        if ok then draft = nil end
         lib.notify({ type = ok and 'success' or 'error', description = ok and ('Listed: %s'):format(data.street) or ('Not listed: %s'):format(res) })
     end)
 end)
@@ -300,22 +370,27 @@ end)
 RegisterNUICallback('housingMakeBuilding', function(data, cb)
     cb('ok')
     local at = here()
+    local lot = draft
     close()
+    if not lot then return end
     CreateThread(function()
-        -- the details are step 1, on the screen. The rest is done in the world.
-        local total = data.garage and 4 or 3
+        -- the lines and the details are steps 1 and 2. The rest is done in the world.
+        local total = data.garage and 5 or 4
         local function step(n, what)
             lib.notify({ type = 'info', description = ('Step %d of %d: %s'):format(n, total, what) })
         end
-        step(2, 'mark the doors')
+        DpsLotShow('marking', lot.parts)
+        step(3, 'mark the doors')
         local doors = DpsMarkDoors()
+        if doors then step(4, 'walk the outline of the building') end
+        local outline = doors and DpsMarkOutline(lot.parts)
+        DpsLotShow('marking', nil)
         if not doors then return lib.notify({ type = 'error', description = 'Not listed: no doors marked' }) end
-        step(3, 'walk the outline')
-        local outline = DpsMarkOutline()
         if not outline then return lib.notify({ type = 'error', description = 'Not listed: no outline marked' }) end
-        if data.garage then step(4, 'mark the garage') end
-        local garage = data.garage and markGarage() or nil
+        if data.garage then step(5, 'mark the garage') end
+        local garage = data.garage and markGarage(lot.parts) or nil
         local ok, res = lib.callback.await('dps_housing:makeBuilding', false, {
+            lot = lot.id and { id = lot.id } or { parts = lot.parts },
             doors = doors,
             outline = outline,
             floors = data.floors,
@@ -327,6 +402,7 @@ RegisterNUICallback('housingMakeBuilding', function(data, cb)
             rent = data.rent,
             description = data.description,
         })
+        if ok then draft = nil end
         lib.notify({ type = ok and 'success' or 'error', description = ok and ('Listed: %s'):format(data.street) or ('Not listed: %s'):format(res) })
     end)
 end)
