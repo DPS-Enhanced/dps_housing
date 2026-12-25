@@ -825,7 +825,8 @@ lib.callback.register('dps_housing:screen:act', function(src, id, what, value)
         local parts = DpsLots.of(id)
         local entrance, bad = entranceOf(value, parts and parts[1])
         if not entrance then return false, bad end
-        if not parts and DpsLots.at(door.x, door.y) then return false, 'that is on another property' end
+        local b = entrance.box
+        if not parts and (DpsLots.at(door.x, door.y) or DpsLots.at(b.x, b.y)) then return false, 'that is on another property' end
         data.door = entrance
         data.street, data.region = pd.street, pd.region
         property:UpdateDoor(data)
