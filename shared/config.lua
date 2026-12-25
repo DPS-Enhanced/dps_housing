@@ -39,6 +39,8 @@ Config.PoliceJobNames = {  -- add multiple police jobs that are allowed to raid 
 
 Config.DoorHeldOpen = 6
 
+Config.GarageReach = 300
+
 Config.DoorCameraItem = 'home_camera'
 
 Config.RealtorGrades = { list = 0, sale = 0, manage = 1, delete = 2 }

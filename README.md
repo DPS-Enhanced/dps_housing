@@ -269,7 +269,9 @@ the `K4MB1-StarterShells` pack, which must be running.
 
 **The home's garage.** With JG Advanced Garages running, a home with a garage spot gets a
 garage of its own there, named `House <id>`. At the garage spot the owner presses
-E on foot to open it, or E in a car to park it. No staff step.
+E on foot to open it, or E in a car to park it. No staff step. The spot can be up to 300 metres
+from the front door, in a straight line (`Config.GarageReach` in `shared/config.lua`). The distance
+shows on screen while you mark it.
 
 **The garden.** For a shell home, not a building or an apartment. Open the home on the screen
 and pick "Add garden". The screen closes. Walk to each corner of the garden and press E, then
@@ -336,6 +338,10 @@ your inventory's item list and to a shop:
 
 ## Recent changes
 
+- **25 December 2026, 2.9.1.** A garage can be up to 300 metres from the front door, before it was
+  100. The distance shows while you mark it, and a spot too far away cannot be marked. For a home in
+  a real building, the doors and outline are now measured from the front door, so a far garage no
+  longer refuses the listing.
 - **25 December 2026, 2.9.0.** Making a home always takes you inside to set its entrance, and each
   home keeps its own. Before, a shell that had a front door skipped this. Two fixes. Saved homes
   now load after the shells set up in game, and a home that cannot load is named in the log and

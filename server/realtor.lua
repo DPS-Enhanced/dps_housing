@@ -135,11 +135,11 @@ registerListing('dps_housing:makeProperty', function(src, data)
     if not door then return false, 'bad door spot' end
     local inside = insideSpot(data.inside)
     if not inside then return false, 'set the entrance inside' end
-    -- a garage may be 100 metres from the door, a garden corner 80
-    if not agentNear(src, door, (data.garage or data.garden) and 115.0 or 15.0) then return false, 'stand at the front door' end
+    -- the agent may still stand at the garage or at the last garden corner
+    if not agentNear(src, door, data.garage and Config.GarageReach + 15.0 or data.garden and 95.0 or 15.0) then return false, 'stand at the front door' end
     local garage = data.garage and spot(data.garage)
     if data.garage and not garage then return false, 'bad garage spot' end
-    if garage and #(garage - door) > 100.0 then return false, 'the garage is too far from the door' end
+    if garage and #(garage - door) > Config.GarageReach then return false, 'the garage is too far from the door' end
     local zone
     if data.garden then
         local bad
@@ -205,10 +205,13 @@ registerListing('dps_housing:makeBuilding', function(src, data)
     local l, why = listing(data)
     if not l then return false, why end
 
-    local at = GetEntityCoords(GetPlayerPed(src))
-
     -- the doors: one leaf, or two for a double door. The first one is the front door.
     if type(data.doors) ~= 'table' or #data.doors < 1 or #data.doors > MAX_DOORS then return false, 'mark at least one door' end
+    -- everything is measured from the front door: the agent may still stand at the garage, far from it
+    local first = data.doors[1]
+    local at = type(first) == 'table' and spot({ x = first.x, y = first.y, z = first.z, h = 0.0 })
+    if not at then return false, 'mark at least one door' end
+    if not agentNear(src, at, data.garage and Config.GarageReach + 15.0 or REACH) then return false, 'stand near the building' end
     local taken = {}
     for _, d in ipairs(exports.ox_doorlock:getAllDoors() or {}) do
         if d.coords then taken[#taken + 1] = vector3(d.coords.x, d.coords.y, d.coords.z) end
@@ -255,7 +258,7 @@ registerListing('dps_housing:makeBuilding', function(src, data)
     local front = doors[1].coords
     local garage = data.garage and spot(data.garage)
     if data.garage and not garage then return false, 'bad garage spot' end
-    if garage and #(garage - front) > 100.0 then return false, 'the garage is too far from the door' end
+    if garage and #(garage - front) > Config.GarageReach then return false, 'the garage is too far from the door' end
 
     local id = RegisterProperty({
         street = l.street,
@@ -809,7 +812,7 @@ lib.callback.register('dps_housing:screen:act', function(src, id, what, value)
             local garage = spot(value)
             local door = doorOf(pd)
             if not garage then return false, 'bad garage spot' end
-            if door and #(garage - door) > 100.0 then return false, 'the garage is too far from the door' end
+            if door and #(garage - door) > Config.GarageReach then return false, 'the garage is too far from the door' end
             data.garage = { x = value.x, y = value.y, z = value.z, h = value.h }
             property:UpdateGarage(data)
         end

@@ -8,13 +8,37 @@ local function money(n)
     return ('$%s'):format(tostring(math.floor(n or 0)):reverse():gsub('(%d%d%d)', '%1,'):reverse():gsub('^,', ''))
 end
 
+---The front door of a home that is already listed. A building's is its first door.
+local function frontDoor(id)
+    local property = PropertiesTable[id] or PropertiesTable[tostring(id)]
+    if not property then return end
+    local c
+    if property.propertyData.shell == 'mlo' then
+        local door = lib.callback.await('ps-housing:cb:getMainMloDoor', false, property.property_id, 1)
+        c = door and door.coords
+    else
+        c = property:GetDoorCoords()
+    end
+    return c and c.x and vec3(c.x, c.y, c.z)
+end
+
 ---Where cars come out: the player (or their car) stands there facing the road and presses E.
-local function markGarage()
-    lib.showTextUI('Garage: stand where cars come out, face the road  |  [E] mark  [Backspace] leave it')
-    local spot
+---door: the front door. The distance to it is shown, and a spot too far away cannot be marked.
+local function markGarage(door)
+    local spot, shown
     while true do
         Wait(0)
-        if IsControlJustReleased(0, 38) then
+        local far = door and #(GetEntityCoords(cache.vehicle or cache.ped) - door) or 0.0
+        local tooFar = far > Config.GarageReach
+        local text = tooFar
+            and ('Garage: too far, %d m from the door, %d at most  |  [Backspace] leave it'):format(math.ceil(far), Config.GarageReach)
+            or ('Garage: stand where cars come out, face the road%s  |  [E] mark  [Backspace] leave it'):format(
+                door and ('  |  %d m from the door, %d at most'):format(math.ceil(far), Config.GarageReach) or '')
+        if text ~= shown then
+            shown = text
+            lib.showTextUI(text)
+        end
+        if not tooFar and IsControlJustReleased(0, 38) then
             local ent = cache.vehicle or cache.ped
             local c = GetEntityCoords(ent)
             spot = { x = c.x, y = c.y, z = c.z, h = GetEntityHeading(ent) }
@@ -227,7 +251,7 @@ RegisterNUICallback('housingGarage', function(data, cb)
     cb('ok')
     close()
     CreateThread(function()
-        local spot = markGarage()
+        local spot = markGarage(frontDoor(data.id))
         if not spot then return end
         local ok, msg = lib.callback.await('dps_housing:screen:act', false, data.id, 'garage', spot)
         lib.notify({ type = ok and 'success' or 'error', description = ok and 'Garage set' or msg })
@@ -276,7 +300,7 @@ RegisterNUICallback('housingMake', function(data, cb)
             return lib.notify({ type = 'error', description = 'Not listed: no entrance set' })
         end
         local garage, garden
-        if data.garage then step() garage = markGarage() end
+        if data.garage then step() garage = markGarage(vec3(door.x, door.y, door.z)) end
         if data.garden then step() garden = DpsMarkOutline('garden') end
         local ok, res = lib.callback.await('dps_housing:makeProperty', false, {
             shell = label,
@@ -314,7 +338,7 @@ RegisterNUICallback('housingMakeBuilding', function(data, cb)
         local outline = DpsMarkOutline()
         if not outline then return lib.notify({ type = 'error', description = 'Not listed: no outline marked' }) end
         if data.garage then step(4, 'mark the garage') end
-        local garage = data.garage and markGarage() or nil
+        local garage = data.garage and markGarage(vec3(doors[1].x, doors[1].y, doors[1].z)) or nil
         local ok, res = lib.callback.await('dps_housing:makeBuilding', false, {
             doors = doors,
             outline = outline,
