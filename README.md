@@ -372,6 +372,9 @@ your inventory's item list and to a shop:
 
 ## Recent changes
 
+- **25 December 2026, 2.10.1.** The spot you point at to use a shell home's front door is bigger: 2.5
+  metres in front of where the door was marked and 1 metre to each side, before it was 1 metre and
+  half a metre. Homes already made have it too.
 - **25 December 2026, 2.10.0.** Property lines. An agent draws the property from above before the
   home is made, and no property can cross another. The front door, garage and yard are inside the
   lines, so the 300 metre limits are gone, and so is walking the corners of a garden. A property can
