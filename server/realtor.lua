@@ -172,7 +172,7 @@ end)
 -- A home in a real building (an MLO): the house on the map is the home, with no shell. The agent
 -- marks its doors and walks its outline. The doors are made in ox_doorlock, here on the server,
 -- locked. Until the home is sold the agency's agents can open them, to show it.
-local REACH = 80.0          -- how far from the agent a door or a corner may be
+local REACH = 80.0          -- how far from the front door another door may be
 local MAX_DOORS = 12
 local MAX_CORNERS = 40
 local FLOOR = 4.0           -- metres for each floor
@@ -183,14 +183,16 @@ function gardenZone(corners, door)
     local low, high, points = math.huge, -math.huge, {}
     for i, p in ipairs(corners) do
         local c = type(p) == 'table' and spot({ x = p.x, y = p.y, z = p.z, h = 0.0 })
-        if not c or (door and #(c - door) > REACH) then return nil, 'a corner is too far from the front door' end
+        if not c or (door and #(c - door) > Config.CornerReach) then return nil, 'a corner is too far from the front door' end
         low, high = math.min(low, c.z), math.max(high, c.z)
         points[i] = c
     end
     -- one height for every corner, in the middle of the slope. The client lowers it by 0.2.
     local z = (low + high) / 2 + 0.2
     for i, c in ipairs(points) do points[i] = { x = c.x, y = c.y, z = z } end
-    return { points = points, thickness = (high - low) + 4.0 }
+    -- the game reads a zone as half as tall as its number: this is the whole slope and 3 metres
+    -- above and below it
+    return { points = points, thickness = (high - low) * 2 + 12.0 }
 end
 
 ---One door leaf as the agent marked it. Returns it in ox_doorlock's form, or nil.
@@ -219,7 +221,10 @@ registerListing('dps_housing:makeBuilding', function(src, data)
     local garage = data.garage and spot(data.garage)
     if data.garage and not garage then return false, 'bad garage spot' end
     if garage and #(garage - at) > Config.GarageReach then return false, 'the garage is too far from the door' end
-    if not agentNear(src, at, REACH, garage) then return false, 'stand near the building' end
+    local last = type(data.outline) == 'table' and data.outline[#data.outline]
+    local corner = type(last) == 'table' and spot({ x = last.x, y = last.y, z = last.z, h = 0.0 })
+    if corner and #(corner - at) > Config.CornerReach then return false, 'a corner is too far from the front door' end
+    if not agentNear(src, at, REACH, garage, corner) then return false, 'stand near the building' end
     local taken = {}
     for _, d in ipairs(exports.ox_doorlock:getAllDoors() or {}) do
         if d.coords then taken[#taken + 1] = vector3(d.coords.x, d.coords.y, d.coords.z) end
@@ -251,7 +256,7 @@ registerListing('dps_housing:makeBuilding', function(src, data)
     local low, high, corners = math.huge, -math.huge, {}
     for i, p in ipairs(data.outline) do
         local c = type(p) == 'table' and spot({ x = p.x, y = p.y, z = p.z, h = 0.0 })
-        if not c or #(c - at) > REACH then return false, 'a corner is too far away' end
+        if not c or #(c - at) > Config.CornerReach then return false, 'a corner is too far from the front door' end
         low, high = math.min(low, c.z), math.max(high, c.z)
         corners[i] = c
     end

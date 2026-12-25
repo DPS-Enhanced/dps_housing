@@ -77,12 +77,22 @@ end
 
 ---The agent walks round the building and presses E at each corner. Returns the corners, or nil.
 ---@param what? string what is being outlined: 'building' when left out
-function DpsMarkOutline(what)
+---@param door? vector3 the front door. The distance to it is shown, and a corner too far away cannot be marked.
+function DpsMarkOutline(what, door)
     local corners = {}
-    lib.showTextUI(('Outline: walk to each corner of the %s, in order  |  [E] corner  [Backspace] undo  [Enter] done'):format(what or 'building'))
-    local left = false
+    local left, shown = false, nil
     while true do
         Wait(0)
+        local far = door and #(GetEntityCoords(cache.ped) - door) or 0.0
+        local tooFar = far > Config.CornerReach
+        local text = tooFar
+            and ('Outline: too far, %d m from the door, %d at most  |  [Backspace] undo  [Enter] done'):format(math.ceil(far), Config.CornerReach)
+            or ('Outline: walk to each corner of the %s, in order%s  |  [E] corner  [Backspace] undo  [Enter] done'):format(what or 'building',
+                door and ('  |  %d m from the door, %d at most'):format(math.ceil(far), Config.CornerReach) or '')
+        if text ~= shown then
+            shown = text
+            lib.showTextUI(text)
+        end
         for i, c in ipairs(corners) do
             local n = corners[i + 1] or (#corners > 2 and corners[1])
             dot(vec3(c.x, c.y, c.z), 242, 232, 208)
@@ -91,7 +101,9 @@ function DpsMarkOutline(what)
         if IsControlJustReleased(0, MARK) then
             local c = GetEntityCoords(cache.ped)
             local last = corners[#corners]
-            if last and #(vec3(last.x, last.y, last.z) - c) < 1.0 then
+            if tooFar then
+                lib.notify({ type = 'error', description = 'Too far from the front door' })
+            elseif last and #(vec3(last.x, last.y, last.z) - c) < 1.0 then
                 lib.notify({ type = 'error', description = 'Too close to the last corner' })
             elseif #corners >= 40 then
                 lib.notify({ type = 'error', description = '40 corners at most' })

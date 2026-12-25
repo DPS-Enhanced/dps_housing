@@ -275,7 +275,10 @@ shows on screen while you mark it.
 
 **The garden.** For a shell home, not a building or an apartment. Open the home on the screen
 and pick "Add garden". The screen closes. Walk to each corner of the garden and press E, then
-Enter (Backspace undoes one). Every corner must be within 80 metres of the front door. Inside
+Enter (Backspace undoes one). Every corner must be within 300 metres of the front door
+(`Config.CornerReach` in `shared/config.lua`), and the distance shows while you walk. The same goes
+for the outline of a real building; its other doors must be within 80 metres of the front door.
+Nothing checks whether two gardens overlap. Inside
 the garden the owner gets the furniture menu, and what they place stays outside. A garden is
 added, moved or removed only while the home holds no furniture: furniture is sorted into
 garden and inside by where the garden is.
@@ -338,6 +341,11 @@ your inventory's item list and to a shop:
 
 ## Recent changes
 
+- **25 December 2026, 2.9.2.** Big properties. Garden and outline corners can be up to 300 metres
+  from the front door, before it was 80, and the distance shows while you walk them. Furniture
+  outside, and in a real building, now loads over the whole plot, before it was within 40 metres of
+  one spot. A new garden on a slope counts from its lowest to its highest corner. Garden furniture is
+  taken away when you leave, before it stayed and was made a second time when you came back.
 - **25 December 2026, 2.9.1.** A garage can be up to 300 metres from the front door, before it was
   100. The distance shows while you mark it, and a spot too far away cannot be marked. For a home in
   a real building, the doors and outline are now measured from the front door, so a far garage no

@@ -173,7 +173,7 @@ RegisterNUICallback('housingGarden', function(data, cb)
     cb('ok')
     close()
     CreateThread(function()
-        local corners = DpsMarkOutline('garden')
+        local corners = DpsMarkOutline('garden', frontDoor(data.id))
         if not corners then return end
         local ok, msg = lib.callback.await('dps_housing:screen:act', false, data.id, 'garden', corners)
         lib.notify({ type = ok and 'success' or 'error', description = ok and 'Garden set' or msg })
@@ -301,7 +301,7 @@ RegisterNUICallback('housingMake', function(data, cb)
         end
         local garage, garden
         if data.garage then step() garage = markGarage(vec3(door.x, door.y, door.z)) end
-        if data.garden then step() garden = DpsMarkOutline('garden') end
+        if data.garden then step() garden = DpsMarkOutline('garden', vec3(door.x, door.y, door.z)) end
         local ok, res = lib.callback.await('dps_housing:makeProperty', false, {
             shell = label,
             door = { x = door.x, y = door.y, z = door.z, h = door.h },
@@ -335,7 +335,7 @@ RegisterNUICallback('housingMakeBuilding', function(data, cb)
         local doors = DpsMarkDoors()
         if not doors then return lib.notify({ type = 'error', description = 'Not listed: no doors marked' }) end
         step(3, 'walk the outline')
-        local outline = DpsMarkOutline()
+        local outline = DpsMarkOutline('building', vec3(doors[1].x, doors[1].y, doors[1].z))
         if not outline then return lib.notify({ type = 'error', description = 'Not listed: no outline marked' }) end
         if data.garage then step(4, 'mark the garage') end
         local garage = data.garage and markGarage(vec3(doors[1].x, doors[1].y, doors[1].z)) or nil
