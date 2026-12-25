@@ -10,18 +10,17 @@ end
 
 local draft   -- the property being made: { parts } when its lines were just drawn, { id, parts } for one that is there
 
----The player (or their car) stands on a spot, faces the right way and presses E. The property lines
----show meanwhile, and a spot outside them cannot be marked. anywhere: the second piece counts too.
-local function markSpot(says, parts, anywhere)
+---Where cars come out: the player (or their car) stands there, faces the road and presses E. The
+---property lines show meanwhile, and a spot outside them cannot be marked.
+local function markGarage(parts)
     local spot, shown
     DpsLotShow('marking', parts)
     while true do
         Wait(0)
         local ent = cache.vehicle or cache.ped
         local c = GetEntityCoords(ent)
-        local inside
-        if anywhere then inside = DpsLot.hasAny(parts, c.x, c.y, 0.5) else inside = DpsLot.has(parts[1], c.x, c.y, 0.5) end
-        local text = inside and ('%s  |  [E] mark  [Backspace] leave it'):format(says)
+        local inside = DpsLot.hasAny(parts, c.x, c.y, 0.5)
+        local text = inside and 'Garage: stand where cars come out, face the road  |  [E] mark  [Backspace] leave it'
             or 'You are outside the property lines  |  [Backspace] leave it'
         if text ~= shown then
             shown = text
@@ -36,11 +35,6 @@ local function markSpot(says, parts, anywhere)
     lib.hideTextUI()
     DpsLotShow('marking', nil)
     return spot
-end
-
----Where cars come out.
-local function markGarage(parts)
-    return markSpot('Garage: stand where cars come out, face the road', parts, true)
 end
 
 ---Where the player stands and faces, with the street and area there.
@@ -279,11 +273,24 @@ end)
 
 ---One change to one home. The front door moves to where the player stands.
 RegisterNUICallback('housingAct', function(data, cb)
-    local value = data.value
-    if data.what == 'door' then value = here() end
-    local ok, msg, home = lib.callback.await('dps_housing:screen:act', false, data.id, data.what, value)
+    local ok, msg, home = lib.callback.await('dps_housing:screen:act', false, data.id, data.what, data.value)
     if not ok then lib.notify({ type = 'error', description = msg or 'Not changed' }) end
     cb({ ok = ok == true, home = home or false })
+end)
+
+---The front door is set in the world, so the screen closes first.
+RegisterNUICallback('housingDoor', function(data, cb)
+    cb('ok')
+    close()
+    CreateThread(function()
+        local lot = lib.callback.await('dps_housing:lotOf', false, data.id)
+        local property = Property.Get(data.id)
+        local now = property and property.propertyData.door_data
+        local door = DpsMarkEntrance(lot and lot.parts, type(now) == 'table' and now.box or nil)
+        if not door then return end
+        local ok, msg = lib.callback.await('dps_housing:screen:act', false, data.id, 'door', door)
+        lib.notify({ type = ok and 'success' or 'error', description = ok and 'Front door set' or msg })
+    end)
 end)
 
 ---The garage spot is marked in the world, so the screen closes first.
@@ -327,7 +334,7 @@ RegisterNUICallback('housingMake', function(data, cb)
     if not s or not lot then return end
     CreateThread(function()
         -- the lines, the shell and the details are steps 1 to 3. The rest is done in the world.
-        local todo = { 'mark the front door' }
+        local todo = { 'set the front door' }
         if data.garage then todo[#todo + 1] = 'mark the garage' end
         todo[#todo + 1] = 'set the entrance inside'
         local at = 3
@@ -336,8 +343,8 @@ RegisterNUICallback('housingMake', function(data, cb)
             lib.notify({ type = 'info', description = ('Step %d of %d: %s'):format(at, 3 + #todo, todo[at - 3]) })
         end
         step()
-        local door = markSpot('Front door: stand at it, facing it', lot.parts)
-        if not door then return lib.notify({ type = 'error', description = 'Not listed: no front door marked' }) end
+        local door = DpsMarkEntrance(lot.parts)
+        if not door then return lib.notify({ type = 'error', description = 'Not listed: no front door set' }) end
         door.region = here().region
         local garage
         if data.garage then step() garage = markGarage(lot.parts) end
@@ -350,7 +357,7 @@ RegisterNUICallback('housingMake', function(data, cb)
         local ok, res = lib.callback.await('dps_housing:makeProperty', false, {
             lot = lot.id and { id = lot.id } or { parts = lot.parts },
             shell = label,
-            door = { x = door.x, y = door.y, z = door.z, h = door.h },
+            door = { x = door.x, y = door.y, z = door.z, h = door.h, box = door.box },
             inside = inside,
             garage = garage,
             street = data.street,

@@ -34,6 +34,7 @@ CreateThread(function()
         HomeLot[tostring(r.property_id)] = r.lot_id
     end
     loaded = true
+    DpsMapSigns()
     print(('[dps_housing] %d properties with lines loaded'):format(count))
 end)
 
@@ -234,6 +235,7 @@ function DpsLots.save(lot, src, extra)
             { tonumber(id), lot.id })
     end
     settle(lot.id, src)
+    DpsMapSigns()
     return true
 end
 
@@ -257,6 +259,21 @@ function DpsLots.of(id)
     local lotId = HomeLot[tostring(id)]
     if not lotId or not Lots[lotId] then return nil end
     return Lots[lotId].parts, #homesOn(lotId), lotId
+end
+
+---Does a home have lines?
+function DpsLots.has(id) return HomeLot[tostring(id)] ~= nil end
+
+---The homes of the property a spot is on, or the closest one within reach metres. Nil when there is none.
+function DpsLots.homesAt(x, y, reach)
+    local lotId, best = nil, reach
+    for id, lot in pairs(Lots) do
+        if type(id) == 'number' then
+            local d = DpsLot.has(lot.parts[1], x, y) and 0.0 or DpsLot.toEdge(lot.parts[1], x, y)
+            if d < best then lotId, best = id, d end
+        end
+    end
+    return lotId and homesOn(lotId) or nil
 end
 
 ---The lot a spot is on, or nil.

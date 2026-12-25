@@ -94,6 +94,25 @@ local function insideSpot(t)
     return out
 end
 
+---The front door as the agent set it: where people come out, and the box they point at. land: the
+---first piece of the property, or nil for a home with no lines. Returns it, or nil and what is wrong.
+local function entranceOf(t, land)
+    local at = spot(t)
+    local b = at and type(t.box) == 'table' and t.box
+    local c = b and spot(b)
+    if not c then return nil, 'set the entrance box' end
+    for k, range in pairs({ w = { 0.8, 6.0 }, t = { 1.5, 5.0 } }) do
+        if type(b[k]) ~= 'number' or not (b[k] >= range[1] - 0.01 and b[k] <= range[2] + 0.01) then return nil, 'that box is not a good size' end
+    end
+    if #(vector2(at.x, at.y) - vector2(c.x, c.y)) > 4.5 or math.abs(at.z - c.z) > 4.5 then return nil, 'stand closer to the box' end
+    if land and not (DpsLot.has(land, at.x, at.y, 0.6) and DpsLot.has(land, c.x, c.y, 0.6)) then
+        return nil, 'the front door is outside the lines'
+    end
+    local function round(n) return math.floor(n * 1000 + 0.5) / 1000 end
+    return { x = t.x, y = t.y, z = t.z, h = t.h,
+        box = { x = round(b.x), y = round(b.y), z = round(b.z), h = round(b.h % 360), w = round(b.w), d = 1.5, t = round(b.t) } }
+end
+
 ---The lot of a listing with its front door and garage on it, checked, and the land held for it.
 ---The agent must stand on the property. Returns the lot, or nil and what is wrong.
 local function landFor(src, data, door, garage, agency)
@@ -141,8 +160,15 @@ registerListing('dps_housing:makeProperty', function(src, data)
     if not inside then return false, 'set the entrance inside' end
     local garage = data.garage and spot(data.garage)
     if data.garage and not garage then return false, 'bad garage spot' end
-    local lot, bad = landFor(src, data, door, garage, agency)
+    local entrance, bad = entranceOf(data.door)
+    if not entrance then return false, bad end
+    local lot
+    lot, bad = landFor(src, data, door, garage, agency)
     if not lot then return false, bad end
+    if not DpsLot.has(lot.parts[1], entrance.box.x, entrance.box.y, 0.6) then
+        DpsLots.drop(lot)
+        return false, 'the entrance box is outside the lines'
+    end
 
     local id = RegisterProperty({
         street = l.street,
@@ -152,7 +178,7 @@ registerListing('dps_housing:makeProperty', function(src, data)
         price = l.price or 0,
         shell = data.shell,
         zone_data = #lot.homes == 0 and DpsLots.yard(lot.parts) or nil,
-        door_data = { x = data.door.x, y = data.door.y, z = data.door.z, h = data.door.h, length = 2.0, width = 1.0, inside = inside },
+        door_data = { x = data.door.x, y = data.door.y, z = data.door.z, h = data.door.h, length = 2.0, width = 1.0, box = entrance.box, inside = inside },
         garage_data = garage and { x = data.garage.x, y = data.garage.y, z = data.garage.z, h = data.garage.h, length = 3.0, width = 5.0 } or {},
     }, true, src)
     if not id then
@@ -797,11 +823,11 @@ lib.callback.register('dps_housing:screen:act', function(src, id, what, value)
         if not door then return false, 'bad door spot' end
         if #(GetEntityCoords(GetPlayerPed(src)) - door) > 15.0 then return false, 'stand at the front door' end
         local parts = DpsLots.of(id)
-        if parts and not DpsLot.has(parts[1], door.x, door.y, 0.5) then return false, 'that is outside the property lines' end
+        local entrance, bad = entranceOf(value, parts and parts[1])
+        if not entrance then return false, bad end
         if not parts and DpsLots.at(door.x, door.y) then return false, 'that is on another property' end
-        data.door = { x = value.x, y = value.y, z = value.z, h = value.h }
-        data.street = clean(value.street, 100) or pd.street
-        data.region = clean(value.region, 100) or pd.region
+        data.door = entrance
+        data.street, data.region = pd.street, pd.region
         property:UpdateDoor(data)
     elseif what == 'garage' then
         if value == false then

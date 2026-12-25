@@ -24,10 +24,44 @@ local function onMarket(id)
     return fs == true or fs == 1 or (DpsForRent ~= nil and DpsForRent(id))
 end
 
+-- The map has for-sale signs of its own, at houses the game never sells (shared/map_signs.lua). One
+-- that stands by a home of ours is hidden while that home is off the market, and is back when the
+-- home is for sale or rent again.
+local BY_LINE = 3.0     -- metres outside a property's lines a sign may stand: they are put at the kerb
+local BY_DOOR = 15.0    -- metres from the front door, for a home that has no lines yet
+
+---The homes a map sign belongs to: all on the property it stands on, or the one with no lines closest to it.
+local function homesBy(sign)
+    local homes = DpsLots.homesAt(sign.x, sign.y, BY_LINE)
+    if homes then return homes end
+    homes = {}
+    local best = BY_DOOR
+    for id, property in pairs(PropertiesTable) do
+        local pd = property.propertyData
+        local door = not pd.apartment and not DpsLots.has(id) and R.doorOf(pd)
+        local d = door and #(door - vector3(sign.x, sign.y, sign.z))
+        if d and d < best then homes, best = { id }, d end
+    end
+    return homes
+end
+
+---Tells every game which of the map's own signs to hide.
+function DpsMapSigns()
+    local hide = {}
+    for i, sign in ipairs(DpsMapSignSpots) do
+        local homes = homesBy(sign)
+        local up = #homes == 0
+        for _, id in ipairs(homes) do up = up or onMarket(id) end
+        if not up then hide[#hide + 1] = i end
+    end
+    GlobalState.dpsMapSigns = hide
+end
+
 ---Takes down every sign whose home is gone or off the market. Called on every change to a home.
 function DpsSignsSweep()
     -- with no homes loaded yet there is nothing to judge by
     if not next(PropertiesTable) then return end
+    DpsMapSigns()
     local gone = {}
     for id, s in pairs(Signs) do
         if not onMarket(s.property) then gone[#gone + 1] = id end

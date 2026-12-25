@@ -172,8 +172,7 @@
       a.push({ label: 'Change price', line: money(h.price), run: () => go('edit', { id: h.id, what: 'price' }) });
       a.push({ label: 'Change description', line: h.description || 'None', run: () => go('edit', { id: h.id, what: 'description' }) });
       if (!h.building) a.push({ label: 'Change shell', line: bare(h.shell), run: () => openShells('change', h.id) });
-      if (!h.building) a.push({ label: 'Move front door here', line: 'Where you stand now, facing the door', run: () =>
-        ask(`Move the front door of ${h.street} to where you stand?`, 'Move it', () => act(h.id, 'door')) });
+      if (!h.building && !h.apartment) a.push({ label: 'Set the front door', line: 'Put a box on the door. People point at it to come in', run: () => { post('housingDoor', { id: h.id }); close(); } });
       if (!h.apartment) a.push({ label: h.land ? 'Change the property lines' : 'Draw the property lines', line: h.land ? 'From above. Drag a corner to move it' : 'From above. Stand near the home first', run: () => { post('housingLines', { id: h.id, street: h.street }); close(); } });
       a.push(h.land
         ? { label: h.garage ? 'Move garage' : 'Add garage', line: 'Stand where cars come out, inside the lines', run: () => { post('housingGarage', { id: h.id }); close(); } }
@@ -454,7 +453,7 @@
           rent: Number(x.rent) || 0, description: x.description.trim(), garage: x.garage === 'yes', floors: Number(x.floors) || 1 });
         close();
       },
-      hints: (v) => [['↑ ↓', 'Field'], ['← →', 'Change'], ['Enter', v.building ? 'Mark doors' : 'Mark front door'], BACK],
+      hints: (v) => [['↑ ↓', 'Field'], ['← →', 'Change'], ['Enter', v.building ? 'Mark doors' : 'Set front door'], BACK],
     },
     edit: {
       eyebrow: (v) => homeOf(v.id).street, title: (v) => (v.what === 'price' ? 'Change price' : 'Change description'),
