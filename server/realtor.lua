@@ -57,7 +57,8 @@ local function listing(data, fallback)
     if not deal then return nil, 'choose sale, rent, or both' end
     local price = deal ~= 'rent' and money(data.price)
     local rent = deal ~= 'sale' and money(data.rent)
-    if rent and rent > 10000000 then return nil, 'the rent is $10,000,000 at most' end
+    if deal ~= 'rent' and (tonumber(data.price) or 0) > MAX_PRICE then return nil, 'the sale price is $100,000,000 at most' end
+    if deal ~= 'sale' and (tonumber(data.rent) or 0) > 10000000 then return nil, 'the rent is $10,000,000 at most' end
     if deal ~= 'rent' and not price then return nil, 'set a sale price' end
     if deal ~= 'sale' and not rent then return nil, 'set the rent' end
     local street = clean(data.street, 100)
@@ -82,7 +83,44 @@ local function listed(src, id, l, agency)
         'house.listed', src, { property_id = id, deal = l.deal, price = l.price, rent = l.rent, agency = agency or 'staff' })
 end
 
-lib.callback.register('dps_housing:makeProperty', function(src, data)
+---The entrance inside a shell, from the shell's centre, as the agent set it. Nil if it is not one.
+local function insideSpot(t)
+    if type(t) ~= 'table' then return nil end
+    local out = {}
+    for _, k in ipairs({ 'x', 'y', 'z', 'h' }) do
+        if type(t[k]) ~= 'number' or t[k] ~= t[k] or math.abs(t[k]) > 400 then return nil end
+        out[k] = math.floor(t[k] * 100 + 0.5) / 100
+    end
+    return out
+end
+
+---The agent must be near the front door. Marking a garage or a garden takes them further away,
+---and just after they come out of the shell the server may still have them inside: it waits a little.
+local function agentNear(src, door, reach)
+    local giveUp = GetGameTimer() + 3000
+    repeat
+        local ped = GetPlayerPed(src)
+        if ped ~= 0 and #(GetEntityCoords(ped) - door) <= reach then return true end
+        Wait(100)
+    until GetGameTimer() > giveUp
+    return false
+end
+
+---Makes a listing. One that is refused goes in the server log with its reason.
+local function registerListing(name, make)
+    lib.callback.register(name, function(src, data)
+        local ok, res = make(src, data)
+        if not ok then
+            local d = type(data) == 'table' and data or {}
+            print(('[dps_housing] listing refused for %s: %s (street %s, shell %s, deal %s, price %s, rent %s, garage %s, garden %s)'):format(
+                tostring(GetPlayerName(src)), tostring(res), tostring(clean(d.street, 100)), tostring(clean(d.shell, 64)), tostring(clean(d.deal, 10)),
+                tostring(tonumber(d.price)), tostring(tonumber(d.rent)), d.garage and 'yes' or 'no', d.garden and 'yes' or 'no'))
+        end
+        return ok, res
+    end)
+end
+
+registerListing('dps_housing:makeProperty', function(src, data)
     local ok, agency = CanMakeProperty(src)
     if not ok then return false, 'real estate on duty, or staff, only' end
     if type(data) ~= 'table' then return false, 'bad data' end
@@ -95,7 +133,10 @@ lib.callback.register('dps_housing:makeProperty', function(src, data)
 
     local door = spot(data.door)
     if not door then return false, 'bad door spot' end
-    if #(GetEntityCoords(GetPlayerPed(src)) - door) > 15.0 then return false, 'stand at the front door' end
+    local inside = insideSpot(data.inside)
+    if not inside then return false, 'set the entrance inside' end
+    -- a garage may be 100 metres from the door, a garden corner 80
+    if not agentNear(src, door, (data.garage or data.garden) and 115.0 or 15.0) then return false, 'stand at the front door' end
     local garage = data.garage and spot(data.garage)
     if data.garage and not garage then return false, 'bad garage spot' end
     if garage and #(garage - door) > 100.0 then return false, 'the garage is too far from the door' end
@@ -114,7 +155,7 @@ lib.callback.register('dps_housing:makeProperty', function(src, data)
         price = l.price or 0,
         shell = data.shell,
         zone_data = zone,
-        door_data = { x = data.door.x, y = data.door.y, z = data.door.z, h = data.door.h, length = 2.0, width = 1.0 },
+        door_data = { x = data.door.x, y = data.door.y, z = data.door.z, h = data.door.h, length = 2.0, width = 1.0, inside = inside },
         garage_data = garage and { x = data.garage.x, y = data.garage.y, z = data.garage.z, h = data.garage.h, length = 3.0, width = 5.0 } or {},
     }, true, src)
     if not id then return false, 'not saved' end
@@ -155,7 +196,7 @@ local function leaf(t, at)
     return { model = math.floor(t.model), coords = c, heading = math.floor(t.heading + 0.5) }
 end
 
-lib.callback.register('dps_housing:makeBuilding', function(src, data)
+registerListing('dps_housing:makeBuilding', function(src, data)
     local ok, agency = CanMakeProperty(src)
     if not ok then return false, 'real estate on duty, or staff, only' end
     if type(data) ~= 'table' then return false, 'bad data' end

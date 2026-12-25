@@ -8,6 +8,8 @@ QBCore = exports['qb-core']:GetCoreObject()
 
 local dbloaded = false
 MySQL.ready(function()
+    -- DPS: the shells set up in game come first, a home may use one of them
+    while not DpsShellsReady do Wait(50) end
     MySQL.query('SELECT * FROM properties', {}, function(result)
         if not result then
             print("Error: No result returned from properties query.")
@@ -16,7 +18,7 @@ MySQL.ready(function()
         if result.id then -- If only one result
             result = {result}
         end
-        for _, v in pairs(result) do
+        local function loadHome(v)
             local id = tostring(v.property_id)
             local has_access = json.decode(v.has_access)
             local owner = v.owner_citizenid
@@ -50,6 +52,20 @@ MySQL.ready(function()
                 end
             end
         end
+
+        -- DPS: one home that cannot load is named in the log and left out. The rest still load.
+        local loaded, left = 0, 0
+        for _, v in pairs(result) do
+            local ok, err = pcall(loadHome, v)
+            if ok then
+                loaded = loaded + 1
+            else
+                left = left + 1
+                local why = not Config.Shells[v.shell] and ('its shell "%s" is not set up'):format(tostring(v.shell)) or err
+                print(('[dps_housing] home %s (%s) not loaded: %s'):format(tostring(v.property_id), tostring(v.street or v.apartment), tostring(why)))
+            end
+        end
+        print(('[dps_housing] %d homes loaded, %d left out'):format(loaded, left))
 
         dbloaded = true
     end, function(err)

@@ -250,9 +250,13 @@ function Property:UpdateShell(data)
     if self.propertyData.shell == shell then return end
 
     self.propertyData.shell = shell
+    -- DPS: the entrance set for this home belongs to the old shell. The new one uses its own front door.
+    local door = self.propertyData.door_data
+    if type(door) == 'table' then door.inside = nil end
 
-    MySQL.update("UPDATE properties SET shell = @shell WHERE property_id = @property_id", {
+    MySQL.update("UPDATE properties SET shell = @shell, door_data = @door WHERE property_id = @property_id", {
         ["@shell"] = shell,
+        ["@door"] = json.encode(door or {}),
         ["@property_id"] = self.property_id
     })
 
@@ -434,6 +438,8 @@ function Property:UpdateDoor(data)
         length = door.length or 1.5,
         width = door.width or 2.2,
         locked = door.locked or false,
+        -- DPS: the entrance inside stays where it was set when the door outside moves
+        inside = type(self.propertyData.door_data) == 'table' and self.propertyData.door_data.inside or nil,
     }
 
     self.propertyData.door_data = newDoor

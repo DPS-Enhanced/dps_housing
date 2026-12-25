@@ -250,7 +250,7 @@
     const x = v.values || {};
     const list = v.building
       ? [['Details'], ['Doors'], ['Outline'], ['Garage', x.garage !== 'yes']]
-      : [['Shell'], ['Details'], ['Shell door', v.model ? shellOf(v.model).ready : false], ['Garage', x.garage === 'no'], ['Garden', x.garden === 'no']];
+      : [['Shell'], ['Details'], ['Entrance'], ['Garage', x.garage === 'no'], ['Garden', x.garden === 'no']];
     return list.map((s, i) => ({ name: s[0], skip: !!s[1], now: i === now }));
   };
 
@@ -426,11 +426,13 @@
         if (!x.street.trim()) return focusField(v, 'street');
         if (x.deal !== 'rent' && !(Number(x.price) >= 1)) return focusField(v, 'price');
         if (x.deal !== 'sale' && !(Number(x.rent) >= 1)) return focusField(v, 'rent');
+        if (x.deal !== 'rent' && Number(x.price) > 100000000) return focusField(v, 'price', '$100,000,000 at most');
+        if (x.deal !== 'sale' && Number(x.rent) > 10000000) return focusField(v, 'rent', '$10,000,000 at most');
         post(v.building ? 'housingMakeBuilding' : 'housingMake', { model: v.model, street: x.street.trim(), deal: x.deal, price: Number(x.price) || 0,
           rent: Number(x.rent) || 0, description: x.description.trim(), garage: x.garage === 'yes', garden: x.garden === 'yes', floors: Number(x.floors) || 1 });
         close();
       },
-      hints: (v) => [['↑ ↓', 'Field'], ['← →', 'Change'], ['Enter', v.building ? 'Mark doors' : 'List it'], BACK],
+      hints: (v) => [['↑ ↓', 'Field'], ['← →', 'Change'], ['Enter', v.building ? 'Mark doors' : 'Go inside'], BACK],
     },
     edit: {
       eyebrow: (v) => homeOf(v.id).street, title: (v) => (v.what === 'price' ? 'Change price' : 'Change description'),
@@ -487,8 +489,10 @@
     if (yes && a) a.yes();
   }
 
-  function focusField(v, key) {
-    v.at = Math.max(0, views[v.name].fields(v).findIndex((f) => f.key === key));
+  // says: why the field was sent back, shown beside its name until the form is sent again
+  function focusField(v, key, says) {
+    v.wrong = says ? { key, says } : null;
+    v.at =Math.max(0, views[v.name].fields(v).findIndex((f) => f.key === key));
     draw();
   }
 
@@ -501,7 +505,7 @@
         const c = f.choices.find((x) => x[0] === v.values[f.key]) || f.choices[0];
         return `<div class="dps-field${on}" data-i="${i}"><span class="name">${esc(f.name)}</span><div class="box">${esc(c[1])}<i>&lsaquo; &rsaquo;</i></div></div>`;
       }
-      return `<label class="dps-field${on}" data-i="${i}"><span class="name">${esc(f.name)}</span><input data-key="${f.key}" maxlength="${f.max}" value="${esc(v.values[f.key])}" /></label>`;
+      return `<label class="dps-field${on}" data-i="${i}"><span class="name">${esc(f.name)}${v.wrong && v.wrong.key === f.key ? `<b>${esc(v.wrong.says)}</b>` : ''}</span><input data-key="${f.key}" maxlength="${f.max}" value="${esc(v.values[f.key])}" /></label>`;
     }).join('');
     const f = fields[v.at];
     const input = !f.choices && $(`.dps-form input[data-key="${f.key}"]`);

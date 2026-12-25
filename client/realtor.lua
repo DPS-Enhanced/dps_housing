@@ -251,8 +251,8 @@ RegisterNUICallback('housingSetup', function(data, cb)
     if s then CreateThread(function() DpsShellSetUp(s) end) end
 end)
 
----A new home: the front door is where the player stands now. A shell with no front door is
----set up first, then the garage spot is marked if the home has one.
+---A new home: the front door is where the player stands now. They are taken inside to set the
+---entrance (a shell with no front door is set up there), then mark the garage and the garden.
 RegisterNUICallback('housingMake', function(data, cb)
     cb('ok')
     local s = DpsShellOf(data.model)
@@ -261,8 +261,7 @@ RegisterNUICallback('housingMake', function(data, cb)
     if not s then return end
     CreateThread(function()
         -- the shell and the details are steps 1 and 2, on the screen. The rest is done in the world.
-        local todo = {}
-        if not s.ready then todo[#todo + 1] = 'set the front door of the shell' end
+        local todo = { 'set the entrance inside' }
         if data.garage then todo[#todo + 1] = 'mark the garage' end
         if data.garden then todo[#todo + 1] = 'walk the garden' end
         local at = 2
@@ -270,18 +269,19 @@ RegisterNUICallback('housingMake', function(data, cb)
             at = at + 1
             lib.notify({ type = 'info', description = ('Step %d of %d: %s'):format(at, 2 + #todo, todo[at - 2]) })
         end
-        local label = s.label
-        if not s.ready then
-            step()
-            label = DpsShellSetUp(s)
+        local label, inside = s.label, nil
+        step()
+        if s.ready then inside = DpsShellEntrance(s) else label, inside = DpsShellSetUp(s) end
+        if not label or not inside then
+            return lib.notify({ type = 'error', description = 'Not listed: no entrance set' })
         end
-        if not label then return end
         local garage, garden
         if data.garage then step() garage = markGarage() end
         if data.garden then step() garden = DpsMarkOutline('garden') end
         local ok, res = lib.callback.await('dps_housing:makeProperty', false, {
             shell = label,
             door = { x = door.x, y = door.y, z = door.z, h = door.h },
+            inside = inside,
             garage = garage,
             garden = garden,
             street = data.street,

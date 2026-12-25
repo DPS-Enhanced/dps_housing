@@ -74,6 +74,13 @@ function Property:GetDoorCoords()
     return coords
 end
 
+---DPS: where you stand when you walk in, from the shell's centre. The spot set for this home when
+---it was made, or the shell's own front door.
+function Property:EntranceInside()
+    local door = self.propertyData.door_data
+    return type(door) == 'table' and door.inside or self.shellData.doorOffset
+end
+
 function Property:CreateShell()
     local coords = self:GetDoorCoords()
 
@@ -83,7 +90,7 @@ function Property:CreateShell()
 
     self.shellObj = self.shell.entity
 
-    local doorOffset = self.shellData.doorOffset
+    local doorOffset = self:EntranceInside()
     local offset = GetOffsetFromEntityInWorldCoords(self.shellObj, doorOffset.x, doorOffset.y, doorOffset.z)
     self:RegisterDoorZone(offset)
     SetEntityCoordsNoOffset(cache.ped, offset.x, offset.y, offset.z, false, false, true)
@@ -99,8 +106,8 @@ function Property:RegisterDoorZone(offset)
         self:OpenDoorbellMenu()
     end
 
-    local doorOffset = self.shellData.doorOffset
-    local size = vector3(1.0, doorOffset.width, 3.0)
+    local doorOffset = self:EntranceInside()
+    local size = vector3(1.0, doorOffset.width or 1.5, 3.0)
     local heading = doorOffset.h
 
     self.exitTarget = Framework[Config.Target].AddDoorZoneInside(offset, size, heading, leave, checkDoor)
@@ -891,6 +898,8 @@ end
 function Property:UpdateShell(newShell)
     self:LeaveShell()
     self.propertyData.shell = newShell
+    -- DPS: the entrance set for this home belongs to the old shell
+    if type(self.propertyData.door_data) == 'table' then self.propertyData.door_data.inside = nil end
 
     if self.inProperty then
         self:EnterShell()

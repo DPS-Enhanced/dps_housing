@@ -36,11 +36,16 @@ local function askInfo(s)
         bedrooms = r[5], bathrooms = r[6], rooms = r[7] }
 end
 
-local function setUp(s)
+---Takes the player into a shell to mark its front door, then back to where they stood.
+---start: where to stand first, from the shell's centre (the door it has), or nil for the middle.
+---ask: run while still inside once the door is marked; its answer comes back second.
+---Returns the door, from the shell's centre, or nil if cancelled.
+local function markInside(s, start, hint, ask)
     if busy then return end
     local model = s.model
     if not IsModelInCdimage(joaat(model)) then
-        return lib.notify({ type = 'error', description = ('%s is not streamed'):format(model) })
+        lib.notify({ type = 'error', description = ('%s is not streamed'):format(model) })
+        return
     end
     busy = true
     local ped = cache.ped
@@ -56,12 +61,18 @@ local function setUp(s)
     FreezeEntityPosition(shell, true)
     SetEntityRotation(shell, 0.0, 0.0, 0.0, 2, true)
     SetModelAsNoLongerNeeded(joaat(model))
-    SetEntityCoordsNoOffset(ped, origin.x, origin.y, origin.z + 1.0, false, false, true)
+    if start then
+        local at = GetOffsetFromEntityInWorldCoords(shell, start.x, start.y, start.z)
+        SetEntityCoordsNoOffset(ped, at.x, at.y, at.z, false, false, true)
+        SetEntityHeading(ped, start.h or 0.0)
+    else
+        SetEntityCoordsNoOffset(ped, origin.x, origin.y, origin.z + 1.0, false, false, true)
+    end
     TriggerEvent('qb-weathersync:client:DisableSync')   -- a shell is a prop: no rain inside (dps_core)
     Wait(500)
     DoScreenFadeIn(250)
 
-    lib.showTextUI(('%s  |  walk to the front door, face into the room  |  [E] save  [Backspace] cancel'):format(s.label))
+    lib.showTextUI(('%s  |  %s'):format(s.label, hint))
     local saved
     while true do
         Wait(0)
@@ -74,8 +85,7 @@ local function setUp(s)
     local off = GetOffsetFromEntityGivenWorldCoords(shell, pos.x, pos.y, pos.z)
     local door = { x = off.x, y = off.y, z = off.z, h = GetEntityHeading(ped) }
 
-    -- asked while still inside, so the description can say what is really there
-    local info = saved and askInfo(s)
+    local answer = saved and ask and ask(s) or nil
 
     DoScreenFadeOut(250)
     while not IsScreenFadedOut() do Wait(0) end
@@ -85,20 +95,27 @@ local function setUp(s)
     SetEntityHeading(ped, backH)
     Wait(250)
     DoScreenFadeIn(250)
-
-    local label
-    if info then
-        local ok, res = lib.callback.await('dps_housing:saveShellDoor', false, model, door, info)
-        lib.notify({ type = ok and 'success' or 'error', description = ok and ('Saved: %s is ready to sell'):format(res) or ('Not saved: %s'):format(res) })
-        label = ok and res or nil
-    end
     busy = false
-    return label
+    return saved and door or nil, answer
 end
 
----Sets a shell up: used by Shell doors on the housing screen, and by New home when the chosen
----shell has no front door yet. Returns the shell's name once saved.
-DpsShellSetUp = setUp
+---Sets a shell up: used by Prepare a shell on the housing screen, and by New home when the chosen
+---shell has no front door yet. Returns the shell's name and its front door once saved.
+function DpsShellSetUp(s)
+    -- the name and description are asked while still inside, so they can say what is really there
+    local door, info = markInside(s, nil, 'walk to the front door, face into the room  |  [E] save  [Backspace] cancel', askInfo)
+    if not door or not info then return end
+    local ok, res = lib.callback.await('dps_housing:saveShellDoor', false, s.model, door, info)
+    lib.notify({ type = ok and 'success' or 'error', description = ok and ('Saved: %s is ready to sell'):format(res) or ('Not saved: %s'):format(res) })
+    if ok then return res, door end
+end
+
+---New home in a shell that has its front door: the player starts at that door and may walk to
+---another spot. E sets the entrance of this one home. Returns it, or nil if cancelled.
+function DpsShellEntrance(s)
+    local known = Config.Shells[s.label]
+    return (markInside(s, known and known.doorOffset, 'stand where people come in, face into the room  |  [E] set the entrance  [Backspace] cancel'))
+end
 
 local pickerList
 

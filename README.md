@@ -224,7 +224,7 @@ The number grows as staff and agents set up shells under Prepare a shell on the 
 | `/realestate`, All properties | Staff, or real estate on duty | Every home. Open one to put it up for sale or take it off, change its price, description or shell, move its front door, add or remove its garage, add, move or remove its garden, or delete it. |
 | `/realestate`, Apartments | Staff, or real estate from grade 1 | Pick an apartment building, then a resident standing within 5 metres of you. They get an apartment there. One they have elsewhere moves. |
 | `/realestate`, Make a place | Staff, or real estate on duty | Two questions: what is it (a home, a garage or a business; apartment building is not built yet), then how its inside is made. After that only the steps that case needs, numbered at the top. |
-| Make a place, Shell | Staff, or real estate on duty | Stand at the front door, facing it. Pick a shell (a home shows home shells, a business shows the rest, but no garage shells), then the street, deal, prices, description, garage and garden. |
+| Make a place, Shell | Staff, or real estate on duty | Stand at the front door, facing it. Pick a shell (a home shows home shells, a business shows the rest, but no garage shells), then the street, deal, prices, description, garage and garden. You are then taken inside to set the entrance: you start at the shell's front door, walk to where people should come in, face into the room and press E. Press E at once to keep the shell's own door. |
 | Make a place, Building on the map | Staff, or real estate on duty | For a house on the map with a real inside (an MLO). Fill in the street, deal, prices, description, floors and garage. Then, in the world: look at each closed door and press E, front door first (G adds the other half of a double door). Walk to each corner of the building and press E. Enter ends each step, Backspace undoes one. |
 | `/realestate`, Prepare a shell | Staff, or real estate on duty | Set up a shell before it is first used: you stand inside it, walk to the front door, face into the room and press E, then check its name, type and description. Picking a shell with no door under Make a place asks for this on the spot. |
 | Make a place, Garage | Staff | A garage on its own, kept by JG Advanced Garages. Step 1, once for each garage shell: "Set up an inside" lists the 16 garage shells, Enter takes you into one. There, open the garage admin, Interiors, Create interior: set the entry point, the car spots and the exits. Step 2: stand where the garage goes, "Make the garage" opens the garage admin. Under Garages, make a private garage, pick its inside and put it up for sale. |
@@ -253,6 +253,15 @@ under Prepare a shell (rooms, bedrooms, bathrooms) replaces the guess.
 **The look inside.** While the shell list is open, the game shows the inside of the shell in focus:
 from its front door if the door is set, from inside the room if not. Drag the mouse on the game
 side to look around.
+
+**The entrance inside.** Each new home keeps its own entrance, so two homes in the same shell can
+have different ones. It is also where you leave from. Moving the front door outside does not change
+it. Changing the shell does: the home then uses the new shell's front door. Homes made before
+2.9.0 use their shell's front door.
+
+**When a listing is refused.** The agent is told why, and the server log keeps the reason with the
+street, shell and prices: look for "listing refused". A sale price is $100,000,000 at most, a rent
+$10,000,000.
 
 **The starter shells.** The 16 K4MB1 starter shells show in the shell list as ready: their front
 doors come from `shared/config.lua`. The shell files are not in this resource. They come from
@@ -327,6 +336,12 @@ your inventory's item list and to a shop:
 
 ## Recent changes
 
+- **25 December 2026, 2.9.0.** Making a home always takes you inside to set its entrance, and each
+  home keeps its own. Before, a shell that had a front door skipped this. Two fixes. Saved homes
+  now load after the shells set up in game, and a home that cannot load is named in the log and
+  left out: before, one such home stopped the whole list, so no saved home worked. And marking a
+  garage or garden more than 15 metres from the door no longer refuses the listing. Refused
+  listings go in the server log with the reason.
 - **25 December 2026, 2.8.4.** The 16 starter shell files are no longer inside this resource.
   They were a second copy of the `K4MB1-StarterShells` pack under the same names, and two
   different files with one name can crash the game. Run that pack for the starter shells.

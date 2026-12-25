@@ -96,9 +96,17 @@ local function load()
     print(('[dps_housing] %d shells set up in game'):format(n))
 end
 
-CreateThread(load)
+-- The homes wait for this (server/server.lua): a home in a shell set up in game needs that shell first.
+DpsShellsReady = false
+
+CreateThread(function()
+    local ok, err = pcall(load)
+    if not ok then print(('[dps_housing] the shells set up in game did not load: %s'):format(err)) end
+    DpsShellsReady = true
+end)
 
 lib.callback.register('dps_housing:shells', function()
+    while not DpsShellsReady do Wait(50) end
     return dpsShells
 end)
 
