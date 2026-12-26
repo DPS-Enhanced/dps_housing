@@ -15,6 +15,7 @@ DpsPlan = {
     LOOKS = 60,         -- different materials at once, for walls and for floors
     WALL = 'plaster_white',
     FLOOR = 'wood_oak',
+    ANY = { cols = 40, rows = 40, levels = 4 },   -- for a design, which belongs to no shell yet
     -- shells that are plain boxes: the name of the model starts with one of these
     BOXES = { 'k4_box_' },
 }
@@ -111,6 +112,22 @@ function DpsPlan.read(raw, size)
         if n > DpsPlan.LOOKS then return nil, ('a home can have %d different %s'):format(DpsPlan.LOOKS, kind) end
     end
     return plan
+end
+
+---The smallest shell a plan fits in.
+---@return { cols: integer, rows: integer, levels: integer }
+function DpsPlan.needs(plan)
+    local n = { cols = 1, rows = 1, levels = 1 }
+    local function reach(c, r, l)
+        n.cols, n.rows, n.levels = math.max(n.cols, c), math.max(n.rows, r), math.max(n.levels, l)
+    end
+    for _, p in ipairs(plan.walls) do reach(p.c, p.r, p.l) end
+    for _, p in ipairs(plan.floors) do reach(p.c, p.r, p.l) end
+    for _, p in ipairs(plan.stairs) do
+        reach(p.c, p.r, p.l + 1)
+        reach(p.c + WAY[p.d][1] * 2, p.r + WAY[p.d][2] * 2, p.l + 1)
+    end
+    return n
 end
 
 ---The pieces of a plan, each with its place measured from the middle of the shell's floor.

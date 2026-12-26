@@ -25,6 +25,23 @@
 #dps-plan .swatch.on { outline: calc(var(--u) * 3) solid var(--cream); }
 #dps-plan .looks .name { margin-top: calc(var(--u) * 10); font-size: calc(var(--u) * 15); }
 
+/* The designs: a name to save under, and the list */
+#dps-plan .designs { display: flex; flex-direction: column; gap: calc(var(--u) * 8); pointer-events: auto; }
+#dps-plan .keep { display: flex; gap: calc(var(--u) * 10); }
+#dps-plan .keep input { flex: 1; min-width: 0; height: calc(var(--u) * 34); padding: 0 calc(var(--u) * 12); border: 0; border-radius: calc(var(--u) * 11); outline: 0; background: var(--cream-faint); color: var(--cream); font: 500 calc(var(--u) * 15) var(--font-body); user-select: text; }
+#dps-plan .keep input::placeholder { color: var(--cream-dim); }
+#dps-plan .keep input:focus { box-shadow: var(--edge-line); }
+#dps-plan .row { display: flex; justify-content: space-between; align-items: center; gap: calc(var(--u) * 12); padding: calc(var(--u) * 8) calc(var(--u) * 10); border-radius: calc(var(--u) * 8); cursor: pointer; }
+#dps-plan .row b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: italic 700 calc(var(--u) * 18) var(--font-label); letter-spacing: 0.03em; }
+#dps-plan .row span { flex: none; font-size: calc(var(--u) * 14); color: var(--cream-dim); }
+#dps-plan .row:hover { background: var(--cream-faint); }
+#dps-plan .row.off b { color: var(--cream-dim); }
+#dps-plan .row.on { background: var(--cream); }
+#dps-plan .row.on b, #dps-plan .row.on span { color: var(--navy); }
+#dps-plan .quiet { font-size: calc(var(--u) * 14); color: var(--cream-dim); }
+#dps-plan .foot { display: flex; justify-content: flex-end; gap: calc(var(--u) * 10); margin-top: calc(var(--u) * 12); }
+#dps-plan .foot:empty { display: none; }
+
 /* The floor plan */
 #dps-plan .paper { padding: calc(var(--u) * 20); border-radius: calc(var(--u) * 11); background: var(--haze-pane); box-shadow: var(--edge-line); cursor: crosshair; }
 #dps-plan .paper svg { position: static; display: block; width: auto; height: auto; overflow: visible; }
