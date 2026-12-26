@@ -1,6 +1,7 @@
-/* Drawing property lines from above: the DPS Look part MapDraw. The fonts are in housing.css. */
+/* A screen drawn over the game, with its words at the edges: the DPS Look part MapDraw. Used by the
+   property lines (lots.js) and the house builder (plan.js, plan.css). The fonts are in housing.css. */
 
-#dps-lots {
+.dps-over {
   --u: calc(100vh / 1080);
   --cream: #f2ead9;
   --cream-dim: rgba(242, 234, 217, 0.72);
@@ -26,50 +27,50 @@
   color: var(--cream);
   font: 500 calc(var(--u) * 15) var(--font-body);
 }
-#dps-lots.open { display: block; }
-#dps-lots * { box-sizing: border-box; margin: 0; padding: 0; font-family: inherit; color: inherit; }
+.dps-over.open { display: block; }
+.dps-over * { box-sizing: border-box; margin: 0; padding: 0; font-family: inherit; color: inherit; }
 
 /* The lines on the ground */
-#dps-lots svg { position: absolute; inset: 0; width: 100%; height: 100%; }
-#dps-lots .line-mine { fill: rgba(242, 234, 217, 0.14); stroke: var(--cream); stroke-width: calc(var(--u) * 4); stroke-linejoin: round; }
-#dps-lots .line-theirs { fill: rgba(8, 16, 28, 0.34); stroke: var(--cream-dim); stroke-width: calc(var(--u) * 2); stroke-dasharray: calc(var(--u) * 10) calc(var(--u) * 7); }
-#dps-lots .line-next { fill: none; stroke: var(--cream); stroke-width: calc(var(--u) * 2); stroke-dasharray: calc(var(--u) * 4) calc(var(--u) * 6); }
-#dps-lots .corner { fill: var(--cream); stroke: var(--navy); stroke-width: calc(var(--u) * 3); }
-#dps-lots.bad .line-mine { fill: rgba(229, 56, 59, 0.2); stroke: var(--critical); }
-#dps-lots .theirs-name { fill: var(--cream); font: italic 700 calc(var(--u) * 17) var(--font-label); letter-spacing: 0.03em; text-transform: uppercase; text-anchor: middle; paint-order: stroke; stroke: rgba(8, 16, 28, 0.78); stroke-width: calc(var(--u) * 4); }
+.dps-over svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.dps-over .line-mine { fill: rgba(242, 234, 217, 0.14); stroke: var(--cream); stroke-width: calc(var(--u) * 4); stroke-linejoin: round; }
+.dps-over .line-theirs { fill: rgba(8, 16, 28, 0.34); stroke: var(--cream-dim); stroke-width: calc(var(--u) * 2); stroke-dasharray: calc(var(--u) * 10) calc(var(--u) * 7); }
+.dps-over .line-next { fill: none; stroke: var(--cream); stroke-width: calc(var(--u) * 2); stroke-dasharray: calc(var(--u) * 4) calc(var(--u) * 6); }
+.dps-over .corner { fill: var(--cream); stroke: var(--navy); stroke-width: calc(var(--u) * 3); }
+.dps-over.bad .line-mine { fill: rgba(229, 56, 59, 0.2); stroke: var(--critical); }
+.dps-over .theirs-name { fill: var(--cream); font: italic 700 calc(var(--u) * 17) var(--font-label); letter-spacing: 0.03em; text-transform: uppercase; text-anchor: middle; paint-order: stroke; stroke: rgba(8, 16, 28, 0.78); stroke-width: calc(var(--u) * 4); }
 
 /* Title, top left */
-#dps-lots .dps-title { position: absolute; left: calc(var(--u) * 44); top: calc(var(--u) * 40); display: flex; align-items: center; gap: calc(var(--u) * 14); text-shadow: 0 calc(var(--u) * 1) calc(var(--u) * 6) rgba(0, 0, 0, 0.7); pointer-events: none; }
-#dps-lots .dps-title .mark { flex: none; width: calc(var(--u) * 8); height: calc(var(--u) * 54); border-radius: calc(var(--u) * 3); background: linear-gradient(180deg, var(--fill-from), var(--edge)); }
-#dps-lots .dps-title .eyebrow { font: italic 600 calc(var(--u) * 17) var(--font-label); letter-spacing: 0.2em; text-transform: uppercase; color: var(--fill-from); }
-#dps-lots .dps-title h2 { font: italic 700 calc(var(--u) * 34) / 1.05 var(--font-label); letter-spacing: 0.03em; text-transform: uppercase; }
+.dps-over .dps-title { position: absolute; left: calc(var(--u) * 44); top: calc(var(--u) * 40); display: flex; align-items: center; gap: calc(var(--u) * 14); text-shadow: 0 calc(var(--u) * 1) calc(var(--u) * 6) rgba(0, 0, 0, 0.7); pointer-events: none; }
+.dps-over .dps-title .mark { flex: none; width: calc(var(--u) * 8); height: calc(var(--u) * 54); border-radius: calc(var(--u) * 3); background: linear-gradient(180deg, var(--fill-from), var(--edge)); }
+.dps-over .dps-title .eyebrow { font: italic 600 calc(var(--u) * 17) var(--font-label); letter-spacing: 0.2em; text-transform: uppercase; color: var(--fill-from); }
+.dps-over .dps-title h2 { font: italic 700 calc(var(--u) * 34) / 1.05 var(--font-label); letter-spacing: 0.03em; text-transform: uppercase; }
 
 /* The size, and what the server says, top right */
-#dps-lots .side { position: absolute; right: calc(var(--u) * 44); top: calc(var(--u) * 40); width: calc(var(--u) * 340); display: flex; flex-direction: column; gap: calc(var(--u) * 12); pointer-events: none; }
-#dps-lots .dps-info { padding: calc(var(--u) * 16) calc(var(--u) * 18) calc(var(--u) * 18); border-radius: calc(var(--u) * 11); background: var(--haze-pane); box-shadow: var(--edge-line); }
-#dps-lots .dps-info .eyebrow { margin-bottom: calc(var(--u) * 8); font: italic 600 calc(var(--u) * 15) / 1 var(--font-label); letter-spacing: 0.18em; text-transform: uppercase; color: var(--fill-from); }
-#dps-lots .dps-info .fact { display: flex; justify-content: space-between; gap: calc(var(--u) * 12); padding: calc(var(--u) * 4) 0; font-size: calc(var(--u) * 15); }
-#dps-lots .dps-info .fact span { color: var(--cream-dim); }
-#dps-lots .dps-info .fact b { font: 800 calc(var(--u) * 12) / 1.4 var(--font-number); }
-#dps-lots .dps-info .quiet { margin-top: calc(var(--u) * 8); font-size: calc(var(--u) * 14); line-height: 1.4; color: var(--cream-dim); }
-#dps-lots .dps-note { display: flex; align-items: flex-start; gap: calc(var(--u) * 12); padding: calc(var(--u) * 10) calc(var(--u) * 16) calc(var(--u) * 12); border-radius: calc(var(--u) * 11); background: var(--haze-pane); box-shadow: var(--edge-line); }
-#dps-lots .dps-note .dot { flex: none; width: calc(var(--u) * 12); height: calc(var(--u) * 12); margin-top: calc(var(--u) * 5); border-radius: calc(var(--u) * 3); background: var(--fill); }
-#dps-lots .dps-note .head { font: italic 700 calc(var(--u) * 18) / 1.15 var(--font-label); letter-spacing: 0.03em; text-transform: uppercase; }
-#dps-lots .dps-note.bad { box-shadow: inset 0 calc(var(--u) * -2) 0 0 var(--critical); }
-#dps-lots .dps-note.bad .dot { background: var(--critical); }
+.dps-over .side { position: absolute; right: calc(var(--u) * 44); top: calc(var(--u) * 40); width: calc(var(--u) * 340); display: flex; flex-direction: column; gap: calc(var(--u) * 12); pointer-events: none; }
+.dps-over .dps-info { padding: calc(var(--u) * 16) calc(var(--u) * 18) calc(var(--u) * 18); border-radius: calc(var(--u) * 11); background: var(--haze-pane); box-shadow: var(--edge-line); }
+.dps-over .dps-info .eyebrow { margin-bottom: calc(var(--u) * 8); font: italic 600 calc(var(--u) * 15) / 1 var(--font-label); letter-spacing: 0.18em; text-transform: uppercase; color: var(--fill-from); }
+.dps-over .dps-info .fact { display: flex; justify-content: space-between; gap: calc(var(--u) * 12); padding: calc(var(--u) * 4) 0; font-size: calc(var(--u) * 15); }
+.dps-over .dps-info .fact span { color: var(--cream-dim); }
+.dps-over .dps-info .fact b { font: 800 calc(var(--u) * 12) / 1.4 var(--font-number); }
+.dps-over .dps-info .quiet { margin-top: calc(var(--u) * 8); font-size: calc(var(--u) * 14); line-height: 1.4; color: var(--cream-dim); }
+.dps-over .dps-note { display: flex; align-items: flex-start; gap: calc(var(--u) * 12); padding: calc(var(--u) * 10) calc(var(--u) * 16) calc(var(--u) * 12); border-radius: calc(var(--u) * 11); background: var(--haze-pane); box-shadow: var(--edge-line); }
+.dps-over .dps-note .dot { flex: none; width: calc(var(--u) * 12); height: calc(var(--u) * 12); margin-top: calc(var(--u) * 5); border-radius: calc(var(--u) * 3); background: var(--fill); }
+.dps-over .dps-note .head { font: italic 700 calc(var(--u) * 18) / 1.15 var(--font-label); letter-spacing: 0.03em; text-transform: uppercase; }
+.dps-over .dps-note.bad { box-shadow: inset 0 calc(var(--u) * -2) 0 0 var(--critical); }
+.dps-over .dps-note.bad .dot { background: var(--critical); }
 
 /* Key hints, along the bottom */
-#dps-lots .dps-hints { position: absolute; left: calc(var(--u) * 44); right: calc(var(--u) * 44); bottom: calc(var(--u) * 40); display: flex; flex-wrap: wrap; gap: calc(var(--u) * 10); pointer-events: none; }
-#dps-lots .dps-hint { display: flex; align-items: center; height: calc(var(--u) * 34); padding-right: calc(var(--u) * 14); border-radius: calc(var(--u) * 11); overflow: hidden; background: var(--haze-pane); box-shadow: var(--edge-line); font: italic 700 calc(var(--u) * 17) var(--font-label); letter-spacing: 0.03em; text-transform: uppercase; }
-#dps-lots .dps-hint kbd { display: flex; align-items: center; justify-content: center; min-width: calc(var(--u) * 34); height: calc(var(--u) * 34); padding: 0 calc(var(--u) * 9); background: var(--fill); color: var(--navy); font: 700 calc(var(--u) * 15) var(--font-body); }
-#dps-lots .dps-hint kbd + kbd { margin-left: calc(var(--u) * 2); }
-#dps-lots .dps-hint span { margin-left: calc(var(--u) * 12); }
+.dps-over .dps-hints { position: absolute; left: calc(var(--u) * 44); right: calc(var(--u) * 44); bottom: calc(var(--u) * 40); display: flex; flex-wrap: wrap; gap: calc(var(--u) * 10); pointer-events: none; }
+.dps-over .dps-hint { display: flex; align-items: center; height: calc(var(--u) * 34); padding-right: calc(var(--u) * 14); border-radius: calc(var(--u) * 11); overflow: hidden; background: var(--haze-pane); box-shadow: var(--edge-line); font: italic 700 calc(var(--u) * 17) var(--font-label); letter-spacing: 0.03em; text-transform: uppercase; }
+.dps-over .dps-hint kbd { display: flex; align-items: center; justify-content: center; min-width: calc(var(--u) * 34); height: calc(var(--u) * 34); padding: 0 calc(var(--u) * 9); background: var(--fill); color: var(--navy); font: 700 calc(var(--u) * 15) var(--font-body); }
+.dps-over .dps-hint kbd + kbd { margin-left: calc(var(--u) * 2); }
+.dps-over .dps-hint span { margin-left: calc(var(--u) * 12); }
 
 /* Confirm: leaving with corners on the ground */
-#dps-lots .ask { position: absolute; inset: 0; display: none; align-items: center; justify-content: center; cursor: default; }
-#dps-lots.asking .ask { display: flex; }
-#dps-lots .dps-box { width: calc(var(--u) * 400); padding: calc(var(--u) * 20); border-radius: calc(var(--u) * 11); background: var(--haze-pane); box-shadow: var(--edge-line); }
-#dps-lots .dps-box .says { font: 500 calc(var(--u) * 15) / 1.5 var(--font-body); }
-#dps-lots .dps-buttons { display: flex; justify-content: flex-end; gap: calc(var(--u) * 10); margin-top: calc(var(--u) * 20); }
-#dps-lots .dps-button { display: flex; align-items: center; height: calc(var(--u) * 34); padding: 0 calc(var(--u) * 16); border-radius: calc(var(--u) * 11); background: var(--cream-faint); font: italic 700 calc(var(--u) * 17) var(--font-label); letter-spacing: 0.03em; text-transform: uppercase; cursor: pointer; }
-#dps-lots .dps-button.lead { background: var(--fill); color: var(--navy); }
+.dps-over .ask { position: absolute; inset: 0; display: none; align-items: center; justify-content: center; cursor: default; }
+.dps-over.asking .ask { display: flex; }
+.dps-over .dps-box { width: calc(var(--u) * 400); padding: calc(var(--u) * 20); border-radius: calc(var(--u) * 11); background: var(--haze-pane); box-shadow: var(--edge-line); }
+.dps-over .dps-box .says { font: 500 calc(var(--u) * 15) / 1.5 var(--font-body); }
+.dps-over .dps-buttons { display: flex; justify-content: flex-end; gap: calc(var(--u) * 10); margin-top: calc(var(--u) * 20); }
+.dps-over .dps-button { display: flex; align-items: center; height: calc(var(--u) * 34); padding: 0 calc(var(--u) * 16); border-radius: calc(var(--u) * 11); background: var(--cream-faint); font: italic 700 calc(var(--u) * 17) var(--font-label); letter-spacing: 0.03em; text-transform: uppercase; cursor: pointer; }
+.dps-over .dps-button.lead { background: var(--fill); color: var(--navy); }

@@ -4,6 +4,7 @@
 (() => {
   const root = document.createElement('div');
   root.id = 'dps-lots';
+  root.className = 'dps-over';
   root.innerHTML = `
     <svg></svg>
     <header class="dps-title"><span class="mark"></span><div><p class="eyebrow"></p><h2>Property lines</h2></div></header>

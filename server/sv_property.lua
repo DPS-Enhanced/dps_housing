@@ -576,6 +576,7 @@ function Property:DeleteProperty(data)
 
     PropertiesTable[propertyid] = nil
     DpsLots.leave(propertyid, realtorSrc)
+    DpsPlanGone(propertyid)
     self = nil
 
     Debug("Deleted property with id: " .. propertyid, "by: " .. realtorName)
