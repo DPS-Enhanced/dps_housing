@@ -8,7 +8,12 @@
 
 DpsBuild = {}
 
-local CELL <const> = 2.085       -- one piece, side to side
+---Every step is written to F8, so a fault can be found from the log.
+local function log(text, ...)
+    print('[dps_housing] build: ' .. text:format(...))
+end
+
+local CELL <const> = 2.085      -- one piece, side to side
 local WALL_FOOT <const> = 1.111  -- a wall's middle is this far above its foot
 
 ---@param build table
@@ -18,7 +23,11 @@ local WALL_FOOT <const> = 1.111  -- a wall's middle is this far above its foot
 ---@return integer[] entities
 function DpsBuild.draw(build, origin, heading, stop)
     local made = {}
-    if not DpsMaterialsReady() then return made end
+    log('drawing %s pieces', #build.pieces)
+    if not DpsMaterialsReady() then
+        log('stopped, the materials did not load')
+        return made
+    end
     for _, kind in ipairs({ 'wall', 'floor' }) do
         for slot, id in pairs(build.looks[kind] or {}) do DpsDressSlot(kind, slot, id) end
     end
@@ -35,10 +44,11 @@ function DpsBuild.draw(build, origin, heading, stop)
             FreezeEntityPosition(entity, true)
             made[#made + 1] = entity
         else
-            print(('[dps_housing] build: %s %s did not load'):format(p[1], p[2]))
+            log('%s %s did not load', p[1], p[2])
         end
         if i % 20 == 0 then Wait(0) end
     end
+    log('%s of %s pieces up', #made, #build.pieces)
     return made
 end
 
@@ -124,6 +134,7 @@ local function leaveSample()
     local s = sample
     if not s then return end
     sample = nil
+    log('sample home closed, going back')
     DpsBuild.clear(s.build, s.entities)
     for _, e in ipairs(s.load) do if DoesEntityExist(e) then DeleteEntity(e) end end
     if s.shell and DoesEntityExist(s.shell) then DeleteEntity(s.shell) end
@@ -135,7 +146,9 @@ end
 
 local function enterSample()
     local model = joaat(SHELL)
+    log('sample home: loading %s, known to the game: %s', SHELL, IsModelInCdimage(model))
     if not IsModelInCdimage(model) or not pcall(lib.requestModel, model, 20000) then
+        log('stopped, the shell did not load')
         return lib.notify({ title = 'Sample home', description = 'The empty shell did not load.', type = 'error' })
     end
 
@@ -145,27 +158,30 @@ local function enterSample()
     FreezeEntityPosition(ped, true)
     indoors(true)
 
-    me.shell = CreateObjectNoOffset(model, SPOT.x, SPOT.y, SPOT.z, false, false, false)
-    SetModelAsNoLongerNeeded(model)
-    FreezeEntityPosition(me.shell, true)
+    -- The player goes there first. A shell made far from the player cannot be touched.
     local low, high = GetModelDimensions(model)
     local mid = vec3(SPOT.x + (low.x + high.x) / 2, SPOT.y + (low.y + high.y) / 2, SPOT.z + low.z + 1.5)
     SetEntityCoordsNoOffset(ped, mid.x, mid.y, mid.z, false, false, false)
+    Wait(500)
+    if sample ~= me then return end
+    me.shell = CreateObjectNoOffset(model, SPOT.x, SPOT.y, SPOT.z, false, false, false)
+    SetModelAsNoLongerNeeded(model)
+    FreezeEntityPosition(me.shell, true)
 
     -- The floor is found by looking down for it, once the shell can be touched.
     local floor
     local giveUp = GetGameTimer() + 8000
     while not floor and GetGameTimer() < giveUp do
+        RequestCollisionAtCoord(mid.x, mid.y, mid.z)
         Wait(100)
-        local ray = StartExpensiveSynchronousShapeTestLosProbe(mid.x, mid.y, mid.z, mid.x, mid.y, mid.z - 3.0, 1 | 16, ped, 4)
+        local ray = StartExpensiveSynchronousShapeTestLosProbe(mid.x, mid.y, mid.z, mid.x, mid.y, mid.z - 3.0, 1 | 16, ped, 7)
         local _, hit, at = GetShapeTestResult(ray)
         if hit == 1 or hit == true then floor = at.z end
     end
     if sample ~= me then return end
-    if not floor then
-        leaveSample()
-        return lib.notify({ title = 'Sample home', description = 'No floor was found in the shell.', type = 'error' })
-    end
+    log('shell there: %s, size %.1f x %.1f x %.1f, floor %s', DoesEntityExist(me.shell),
+        high.x - low.x, high.y - low.y, high.z - low.z, floor and ('%.2f above the bottom'):format(floor - SPOT.z - low.z) or 'not found, so the bottom of the shell is used')
+    floor = floor or SPOT.z + low.z + 0.1
 
     -- In the living room, looking across the home.
     local origin = vec3(mid.x, mid.y, floor)
@@ -218,13 +234,28 @@ local function enterSample()
     FreezeEntityPosition(ped, false)
     print('[dps_housing] speed: done')
     lib.notify({ title = 'Sample home', description = 'Done. Walk around. /materials house brings you back.', type = 'success', duration = 8000 })
+
+    -- Is the floor solid? If the player drops, bring them back rather than let them fall into the sea.
+    Wait(2000)
+    if gone() then return end
+    local drop = floor + 1.0 - GetEntityCoords(ped).z
+    log('standing %.2f m from where the floor should hold you', drop)
+    if drop > 2.0 then
+        leaveSample()
+        lib.notify({ title = 'Sample home', description = 'The floor did not hold you. It is in the log.', type = 'error' })
+    end
 end
 
 function DpsInSampleHome() return sample ~= nil end
 
 function DpsSampleHome()
     if sample then return leaveSample() end
-    enterSample()
+    local ok, err = pcall(enterSample)
+    if not ok then
+        log('fault: %s', err)
+        leaveSample()
+        lib.notify({ title = 'Sample home', description = 'Something went wrong. It is in the log.', type = 'error' })
+    end
 end
 
 AddEventHandler('onResourceStop', function(res)

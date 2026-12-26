@@ -398,6 +398,8 @@ your inventory's item list and to a shop:
 
 ## Recent changes
 
+- **25 December 2026, 2.13.1.** The sample home closed itself because no floor was found: the shell was
+  made while the player was still far away. The player now goes there first. Every step is written to F8.
 - **25 December 2026, 2.13.0.** The part that draws a build in an empty shell (`client/builder.lua`),
   and a sample home to measure it with. The materials from 2.12.0 were seen in game and work.
 - **25 December 2026, 2.12.1.** `/materials` waits for the first download of the materials (14 MB) and
