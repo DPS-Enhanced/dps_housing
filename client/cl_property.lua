@@ -435,7 +435,7 @@ function Property:LeaveShell()
         SetEntityCoordsNoOffset(cache.ped, coords.x, coords.y, coords.z, false, false, true)
         -- with an entrance box they come out with their back to the door
         if coords.box then
-            SetEntityHeading(cache.ped, (coords.h + 180.0) % 360.0)
+            SetEntityHeading(cache.ped, (coords.box.h + 180.0) % 360.0)
             SetGameplayCamRelativeHeading(0.0)
         end
 

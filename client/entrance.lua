@@ -118,8 +118,8 @@ function DpsMarkEntrance(parts, was)
             held = not held
             if held then turn = 0.0 end
         elseif IsControlJustReleased(0, SAVE) and held and not why then
-            local h = wrap(math.deg(math.atan(me.x - box.x, box.y - me.y)))
-            out = { x = me.x, y = me.y, z = me.z, h = h,
+            -- facing the door the way the box does: they may stand right in the doorway
+            out = { x = me.x, y = me.y, z = me.z, h = box.h,
                 box = { x = box.x, y = box.y, z = box.z, h = box.h, w = box.w, t = box.t } }
             break
         elseif IsControlJustReleased(0, LEAVE) then
