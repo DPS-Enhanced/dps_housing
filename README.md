@@ -394,6 +394,8 @@ your inventory's item list and to a shop:
 
 ## Recent changes
 
+- **25 December 2026, 2.11.1.** People come out straight away from the door, also when the agent stood
+  right in the doorway while saving the box.
 - **25 December 2026, 2.11.0.** The entrance box. The agent puts a see-through box on the front door,
   and that box is where people point to use it. They come out where the agent stood, with their back
   to the door. A home already made keeps the 2.10.1 spot until its front door is set again. The for-sale
