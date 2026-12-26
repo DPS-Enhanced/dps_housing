@@ -93,7 +93,7 @@ lib.callback.register('dps_housing:signPlace', function(src, propertyId, spot, s
     if #(GetEntityCoords(GetPlayerPed(src)) - at) > 6.0 then return false, 'stand where the sign goes' end
     local door = R.doorOf(property.propertyData)
     if not door or #(door - at) > CFG.reach then
-        return false, ('a sign stands within %d metres of the home'):format(math.floor(CFG.reach))
+        return false, ('a sign stands within %d feet of the home'):format(math.floor(CFG.reach * 3.281))
     end
 
     local count = 0

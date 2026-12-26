@@ -49,9 +49,8 @@ local function whole(v, low, high)
     return type(v) == 'number' and v == math.floor(v) and v >= low and v <= high and math.floor(v) or nil
 end
 
-local function material(id, on)
-    local m = type(id) == 'string' and DpsMaterialById[id]
-    return m and m.on == on and id or nil
+local function material(id)
+    return type(id) == 'string' and DpsMaterialById[id] and id or nil
 end
 
 ---Reads a plan somebody sent. Everything in it is checked and copied.
@@ -85,7 +84,7 @@ function DpsPlan.read(raw, size)
     end
     for _, p in ipairs(raw.floors) do
         if type(p) ~= 'table' then return nil, 'a floor is wrong' end
-        local l, c, r, m = whole(p.l, 1, size.levels), whole(p.c, 1, size.cols), whole(p.r, 1, size.rows), material(p.m, 'floor')
+        local l, c, r, m = whole(p.l, 1, size.levels), whole(p.c, 1, size.cols), whole(p.r, 1, size.rows), material(p.m)
         if not (l and c and r and m) then return nil, 'a floor is outside the home' end
         local at = ('%d:%d:%d'):format(l, c, r)
         if holes[at] then return nil, 'a floor is over the stairs' end
@@ -98,7 +97,7 @@ function DpsPlan.read(raw, size)
         local l = whole(p.l, 1, size.levels)
         local c = a and whole(p.c, a == 0 and 1 or 0, size.cols)
         local r = a and whole(p.r, a == 0 and 0 or 1, size.rows)
-        local m = material(p.m, 'wall')
+        local m = material(p.m)
         if not (l and c and r and m and SHAPES[p.s]) then return nil, 'a wall is outside the home' end
         if not once(('w%d:%d:%d:%d'):format(l, a, c, r)) then return nil, 'two walls are in one place' end
         plan.walls[#plan.walls + 1] = { l = l, a = a, c = c, r = r, s = p.s, m = m }
@@ -115,23 +114,23 @@ function DpsPlan.read(raw, size)
 end
 
 ---The pieces of a plan, each with its place measured from the middle of the shell's floor.
----@return { key: string, kind: 'wall'|'floor'|'stairs', shape: string, m: string?, x: number, y: number, z: number, h: number }[]
+---@return { key: string, l: integer, kind: 'wall'|'floor'|'stairs', shape: string, m: string?, x: number, y: number, z: number, h: number }[]
 function DpsPlan.pieces(plan, size)
     local out = {}
     local left, front = -size.cols * CELL / 2, -size.rows * CELL / 2
     for _, p in ipairs(plan.floors) do
-        out[#out + 1] = { key = ('f%d:%d:%d'):format(p.l, p.c, p.r), kind = 'floor', shape = 'floor', m = p.m,
+        out[#out + 1] = { key = ('f%d:%d:%d'):format(p.l, p.c, p.r), l = p.l, kind = 'floor', shape = 'floor', m = p.m,
             x = left + (p.c - 0.5) * CELL, y = front + (p.r - 0.5) * CELL, z = (p.l - 1) * LEVEL + FLOOR_TOP, h = 0.0 }
     end
     for _, p in ipairs(plan.stairs) do
         local w = WAY[p.d]
         local far = 1.5 * CELL - STAIR_BACK
-        out[#out + 1] = { key = ('s%d:%d:%d:%d'):format(p.l, p.c, p.r, p.d), kind = 'stairs', shape = 'stairs',
+        out[#out + 1] = { key = ('s%d:%d:%d:%d'):format(p.l, p.c, p.r, p.d), l = p.l, kind = 'stairs', shape = 'stairs',
             x = left + (p.c - 0.5) * CELL + w[1] * far, y = front + (p.r - 0.5) * CELL + w[2] * far,
             z = (p.l - 1) * LEVEL + FLOOR_TOP + STAIR_FOOT, h = p.d * 90.0 }
     end
     for _, p in ipairs(plan.walls) do
-        out[#out + 1] = { key = ('w%d:%d:%d:%d'):format(p.l, p.a, p.c, p.r), kind = 'wall', shape = p.s, m = p.m,
+        out[#out + 1] = { key = ('w%d:%d:%d:%d'):format(p.l, p.a, p.c, p.r), l = p.l, kind = 'wall', shape = p.s, m = p.m,
             x = left + (p.a == 0 and p.c - 0.5 or p.c) * CELL, y = front + (p.a == 0 and p.r or p.r - 0.5) * CELL,
             z = (p.l - 1) * LEVEL + WALL_FOOT, h = p.a * 90.0 }
     end

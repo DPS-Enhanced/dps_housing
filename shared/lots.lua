@@ -169,6 +169,6 @@ function DpsLot.wrong(parts)
             if DpsLot.overlap(points, parts[j]) then return 'the two pieces of land cross' end
         end
     end
-    if DpsLot.across(parts) > Config.LotMax then return ('the property is over %d metres across'):format(Config.LotMax) end
+    if DpsLot.across(parts) > Config.LotMax then return ('the property is over %d feet across'):format(math.floor(Config.LotMax * 3.281 + 0.5)) end
     return nil
 end
