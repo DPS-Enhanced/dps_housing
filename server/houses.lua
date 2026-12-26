@@ -3,6 +3,7 @@
 -- For staff, and real estate agents on duty.
 
 local Houses = {}   -- id -> { owner, number, box, floors, plan, at }
+local making = {}   -- characters whose new house is on its way to the database
 local ready = false
 local MOST <const> = 40   -- for one character
 
@@ -93,19 +94,24 @@ lib.callback.register('dps_housing:houseSave', function(src, id, box, floors, ra
         return tonumber(id)
     end
 
+    -- one new house at a time for a character, so two cannot share a number or pass the limit
+    while making[cid] do Wait(20) end
     local n, number = 0, 0
     for _, h in pairs(Houses) do
         if h.owner == cid then n, number = n + 1, math.max(number, h.number) end
     end
     if n >= MOST then return nil, ('you have %d houses, delete one first'):format(MOST) end
     number = number + 1
+    local text = json.encode(plan)
+    making[cid] = true
     local ok, new = pcall(MySQL.insert.await, 'INSERT INTO dps_housing_houses (owner, number, box, floors, plan, changed_at) VALUES (?, ?, ?, ?, ?, ?)',
-        { cid, number, box, floors, json.encode(plan), now })
+        { cid, number, box, floors, text, now })
+    if ok and new then Houses[new] = { owner = cid, number = number, box = box, floors = floors, plan = plan, at = now } end
+    making[cid] = nil
     if not ok or not new then
         print(('[dps_housing] a new practice house was not saved: %s'):format(tostring(new)))
         return nil, 'the database did not save it'
     end
-    Houses[new] = { owner = cid, number = number, box = box, floors = floors, plan = plan, at = now }
     print(('[dps_housing] practice house %d made by %s'):format(new, cid))
     return new
 end)
