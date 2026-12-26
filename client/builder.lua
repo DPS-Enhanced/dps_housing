@@ -1,0 +1,232 @@
+-- Draws a build: the walls and floors put up inside an empty shell.
+--
+-- A build is a plain table, so it can be saved and used again:
+--   looks  = { wall = { [slot] = material id }, floor = { [slot] = material id } }
+--   pieces = { { shape, slot, x, y, z, heading }, ... }
+-- Places are measured from the middle of the shell's floor. The pieces are only on the screen of
+-- the player who is there, and are taken away when they leave.
+
+DpsBuild = {}
+
+local CELL <const> = 2.085       -- one piece, side to side
+local WALL_FOOT <const> = 1.111  -- a wall's middle is this far above its foot
+
+---@param build table
+---@param origin vector3 the middle of the shell's floor
+---@param heading number the way the shell faces
+---@param stop? fun(): boolean true when the player has left and drawing should end
+---@return integer[] entities
+function DpsBuild.draw(build, origin, heading, stop)
+    local made = {}
+    if not DpsMaterialsReady() then return made end
+    for _, kind in ipairs({ 'wall', 'floor' }) do
+        for slot, id in pairs(build.looks[kind] or {}) do DpsDressSlot(kind, slot, id) end
+    end
+
+    local a = math.rad(heading)
+    local c, s = math.cos(a), math.sin(a)
+    for i, p in ipairs(build.pieces) do
+        if stop and stop() then break end
+        local model = joaat(DpsPieceModel(p[1], p[2]))
+        if pcall(lib.requestModel, model, 10000) then
+            local entity = CreateObjectNoOffset(model, origin.x + p[3] * c - p[4] * s, origin.y + p[3] * s + p[4] * c, origin.z + p[5], false, false, false)
+            SetModelAsNoLongerNeeded(model)
+            SetEntityHeading(entity, heading + p[6])
+            FreezeEntityPosition(entity, true)
+            made[#made + 1] = entity
+        else
+            print(('[dps_housing] build: %s %s did not load'):format(p[1], p[2]))
+        end
+        if i % 20 == 0 then Wait(0) end
+    end
+    return made
+end
+
+---Takes a build away again.
+function DpsBuild.clear(build, entities)
+    for _, e in ipairs(entities) do
+        if DoesEntityExist(e) then DeleteEntity(e) end
+    end
+    for _, kind in ipairs({ 'wall', 'floor' }) do
+        for slot in pairs(build.looks[kind] or {}) do DpsDressSlot(kind, slot, nil) end
+    end
+end
+
+-- ---------- The sample home ----------
+-- /materials house (staff) puts a five room home up in an empty box shell, high over the sea,
+-- takes you in, and measures how the game runs: empty, with the walls and floors, and with more
+-- and more on top. The numbers go to F8. Again brings you back.
+
+local SHELL <const> = 'k4_box_extra_large_1x'
+local SPOT <const> = vec3(-3800.0, 1200.0, 900.0)
+local COLS <const>, ROWS <const> = 9, 7
+local MOST_OBJECTS <const> = 1600   -- never add load above this many objects in the game
+
+local sample
+
+---The sample home: living room, kitchen, bedroom, bathroom and hall.
+local function sampleBuild()
+    local pieces = {}
+    local left, front = -COLS * CELL / 2, -ROWS * CELL / 2
+    -- a wall along the x side of a cell line, or along the y side
+    local function across(shape, slot, col, line) pieces[#pieces + 1] = { shape, slot, left + (col - 0.5) * CELL, front + line * CELL, WALL_FOOT, 0.0 } end
+    local function along(shape, slot, line, row) pieces[#pieces + 1] = { shape, slot, left + line * CELL, front + (row - 0.5) * CELL, WALL_FOOT, 90.0 } end
+
+    -- 1 living room, 2 kitchen, 3 bedroom, 4 hall, 5 bathroom
+    local function room(col, row)
+        if row <= 4 then return col <= 5 and 1 or 2 end
+        return col <= 5 and 3 or col <= 7 and 4 or 5
+    end
+
+    for col = 1, COLS do
+        for row = 1, ROWS do
+            pieces[#pieces + 1] = { 'floor', room(col, row), left + (col - 0.5) * CELL, front + (row - 0.5) * CELL, 0.03, 0.0 }
+        end
+        across('wall', room(col, 1), col, 0)
+        across('wall', room(col, ROWS), col, ROWS)
+        across((col == 3 or col == 6) and 'doorway' or 'wall', 6, col, 4)
+    end
+    for row = 1, ROWS do
+        along('wall', room(1, row), 0, row)
+        along('wall', room(COLS, row), COLS, row)
+        along(row == 2 and 'doorway' or 'wall', 6, 5, row)
+        if row > 4 then along(row == 6 and 'doorway' or 'wall', 6, 7, row) end
+    end
+
+    return {
+        looks = {
+            wall = { 'plaster_sage', 'plaster_white', 'plaster_blue', 'panel_wainscot', 'tile_subway_white', 'plaster_cream' },
+            floor = { 'wood_oak', 'tile_checker', 'fabric_carpet_grey', 'wood_walnut', 'tile_hex_white' },
+        },
+        pieces = pieces,
+    }
+end
+
+local function indoors(on)
+    TriggerEvent(on and 'qb-weathersync:client:DisableSync' or 'qb-weathersync:client:EnableSync')
+end
+
+---The average time one picture takes over 4 seconds, in ms.
+local function measure(name)
+    Wait(1500)
+    local sum, frames, worst, ends = 0.0, 0, 0.0, GetGameTimer() + 4000
+    while GetGameTimer() < ends do
+        local ms = GetFrameTime() * 1000
+        sum, frames, worst = sum + ms, frames + 1, math.max(worst, ms)
+        Wait(0)
+    end
+    local ms = sum / math.max(1, frames)
+    print(('[dps_housing] speed: %-24s %5.2f ms, %3.0f fps, slowest %5.1f ms, objects in the game %s')
+        :format(name, ms, 1000 / ms, worst, #GetGamePool('CObject')))
+end
+
+local function leaveSample()
+    local s = sample
+    if not s then return end
+    sample = nil
+    DpsBuild.clear(s.build, s.entities)
+    for _, e in ipairs(s.load) do if DoesEntityExist(e) then DeleteEntity(e) end end
+    if s.shell and DoesEntityExist(s.shell) then DeleteEntity(s.shell) end
+    indoors(false)
+    local ped = PlayerPedId()
+    SetEntityCoordsNoOffset(ped, s.from.x, s.from.y, s.from.z, false, false, false)
+    FreezeEntityPosition(ped, false)
+end
+
+local function enterSample()
+    local model = joaat(SHELL)
+    if not IsModelInCdimage(model) or not pcall(lib.requestModel, model, 20000) then
+        return lib.notify({ title = 'Sample home', description = 'The empty shell did not load.', type = 'error' })
+    end
+
+    local ped = PlayerPedId()
+    local me = { build = sampleBuild(), entities = {}, load = {}, from = GetEntityCoords(ped) }
+    sample = me
+    FreezeEntityPosition(ped, true)
+    indoors(true)
+
+    me.shell = CreateObjectNoOffset(model, SPOT.x, SPOT.y, SPOT.z, false, false, false)
+    SetModelAsNoLongerNeeded(model)
+    FreezeEntityPosition(me.shell, true)
+    local low, high = GetModelDimensions(model)
+    local mid = vec3(SPOT.x + (low.x + high.x) / 2, SPOT.y + (low.y + high.y) / 2, SPOT.z + low.z + 1.5)
+    SetEntityCoordsNoOffset(ped, mid.x, mid.y, mid.z, false, false, false)
+
+    -- The floor is found by looking down for it, once the shell can be touched.
+    local floor
+    local giveUp = GetGameTimer() + 8000
+    while not floor and GetGameTimer() < giveUp do
+        Wait(100)
+        local ray = StartExpensiveSynchronousShapeTestLosProbe(mid.x, mid.y, mid.z, mid.x, mid.y, mid.z - 3.0, 1 | 16, ped, 4)
+        local _, hit, at = GetShapeTestResult(ray)
+        if hit == 1 or hit == true then floor = at.z end
+    end
+    if sample ~= me then return end
+    if not floor then
+        leaveSample()
+        return lib.notify({ title = 'Sample home', description = 'No floor was found in the shell.', type = 'error' })
+    end
+
+    -- In the living room, looking across the home.
+    local origin = vec3(mid.x, mid.y, floor)
+    SetEntityCoordsNoOffset(ped, origin.x - 7.5, origin.y - 5.0, floor + 1.05, false, false, false)
+    SetEntityHeading(ped, 300.0)
+    SetGameplayCamRelativeHeading(0.0)
+    SetGameplayCamRelativePitch(0.0, 1.0)
+    lib.notify({ title = 'Sample home', description = 'Measuring. Stand still for about 40 seconds.', type = 'inform', duration = 8000 })
+
+    local gone = function() return sample ~= me end
+    measure('empty shell')
+    if gone() then return end
+
+    local began = GetGameTimer()
+    local made = DpsBuild.draw(me.build, origin, 0.0, gone)
+    if gone() then return DpsBuild.clear(me.build, made) end
+    me.entities = made
+    print(('[dps_housing] speed: %s pieces put up in %.1f s'):format(#made, (GetGameTimer() - began) / 1000))
+    SetEntityCoordsNoOffset(ped, origin.x - 7.5, origin.y - 5.0, floor + 1.08, false, false, false)
+    measure('walls and floors')
+
+    -- More and more on top, in steps of 100, as furniture would add.
+    local extra = {}
+    for _, group in ipairs(Config.Furnitures) do
+        if group.category == 'Chairs' or group.category == 'Tables' or group.category == 'Storage' then
+            for _, item in ipairs(group.items) do extra[#extra + 1] = item.object end
+        end
+    end
+    for step = 1, 4 do
+        for i = 1, 100 do
+            if gone() then return end
+            if #GetGamePool('CObject') >= MOST_OBJECTS then break end
+            local n = (step - 1) * 100 + i
+            local prop = joaat(extra[(n - 1) % #extra + 1])
+            if IsModelInCdimage(prop) and pcall(lib.requestModel, prop, 3000) and not gone() then
+                local e = CreateObjectNoOffset(prop, origin.x - 6.0 + (n * 1.7) % 14.0, origin.y - 3.0 + (n * 0.9) % 9.0, floor + 0.1 + (n % 3) * 0.8, false, false, false)
+                SetModelAsNoLongerNeeded(prop)
+                SetEntityCollision(e, false, false)
+                FreezeEntityPosition(e, true)
+                me.load[#me.load + 1] = e
+            end
+        end
+        if gone() then return end
+        measure(('and %s more props'):format(#me.load))
+        if gone() then return end
+    end
+
+    for _, e in ipairs(me.load) do if DoesEntityExist(e) then DeleteEntity(e) end end
+    me.load = {}
+    FreezeEntityPosition(ped, false)
+    print('[dps_housing] speed: done')
+    lib.notify({ title = 'Sample home', description = 'Done. Walk around. /materials house brings you back.', type = 'success', duration = 8000 })
+end
+
+function DpsInSampleHome() return sample ~= nil end
+
+function DpsSampleHome()
+    if sample then return leaveSample() end
+    enterSample()
+end
+
+AddEventHandler('onResourceStop', function(res)
+    if res == GetCurrentResourceName() then leaveSample() end
+end)

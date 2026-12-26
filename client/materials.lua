@@ -143,12 +143,16 @@ local function buildStreet()
     end)
 end
 
-RegisterCommand('materials', function()
-    if street then return clearStreet() end
+RegisterCommand('materials', function(_, args)
+    -- The street and the sample home use the same slots, so only one stands at a time.
+    local up = street
+    clearStreet()
+    if args[1] ~= 'house' and up then return end
     -- The same question /garagepark asks: is this staff?
     if not lib.callback.await('dps_housing:garagePark', false) then
         return lib.notify({ title = 'Materials', description = 'Staff only.', type = 'error' })
     end
+    if args[1] == 'house' or DpsInSampleHome() then return DpsSampleHome() end
     buildStreet()
 end, false)
 
