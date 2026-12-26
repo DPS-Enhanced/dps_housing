@@ -238,6 +238,7 @@ The number grows as staff and agents set up shells under Prepare a shell on the 
 | Make a place, Garage | Staff | A garage on its own, kept by JG Advanced Garages. Step 1, once for each garage shell: "Set up an inside" lists the 16 garage shells, Enter takes you into one. There, open the garage admin, Interiors, Create interior: set the entry point, the car spots and the exits. Step 2: stand where the garage goes, "Make the garage" opens the garage admin. Under Garages, make a private garage, pick its inside and put it up for sale. |
 | `/garagepark 1` to `16` | Staff | Takes you into that garage shell of the garage park. `/garagepark` alone takes you back. |
 | `/materials` | Staff | Stands all 102 wall and floor materials up in front of you, as two rows of walls with floors between them. The name of the nearest one shows. Needs flat, open ground about 65 m long. Again takes it away. Only you see it. |
+| `/materials house` | Staff | Takes you into a sample home: five rooms built in an empty box shell. It measures how the game runs there, empty, then with the walls and floors, then with up to 400 props on top, and writes the numbers to F8. Takes about 40 seconds. Again brings you back. |
 | Buy Property (at the door) | Anyone | Buy alone, for the price + 40%. |
 | Rent Property (at the door) | Anyone | Rent a home that is listed for rent. You pay the first rent. |
 | List for Owner (at the door) | Real estate on duty | Put an owner's own home on the market. The owner stands with you and is asked. |
@@ -397,9 +398,12 @@ your inventory's item list and to a shop:
 
 ## Recent changes
 
+- **25 December 2026, 2.13.0.** The part that draws a build in an empty shell (`client/builder.lua`),
+  and a sample home to measure it with. The materials from 2.12.0 were seen in game and work.
+- **25 December 2026, 2.12.1.** `/materials` waits for the first download of the materials (14 MB) and
+  says so. Before, it gave up after 10 seconds.
 - **25 December 2026, 2.12.0.** Materials for walls and floors, the first part of the house builder:
-  102 of them in 10 groups, listed in `shared/materials.lua`. Not seen in game yet. The pieces and the
-  pictures are not in this repository. They come from the Quasar shell creator and MLO creator, which
+  102 of them in 10 groups, listed in `shared/materials.lua`. The pieces and the pictures are not in this repository. They come from the Quasar shell creator and MLO creator, which
   you must own: the `qs_hsc_custom_*` pieces with `qs_hsc_customs.ytd`, and `qs_mlo_textures.ytd`.
   Without them the rest of the script works as before.
 - **25 December 2026, 2.11.1.** People come out straight away from the door, also when the agent stood
