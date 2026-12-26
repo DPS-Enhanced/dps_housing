@@ -237,6 +237,7 @@ The number grows as staff and agents set up shells under Prepare a shell on the 
 | `/realestate`, Prepare a shell | Staff, or real estate on duty | Set up a shell before it is first used: you stand inside it, walk to the front door, face into the room and press E, then check its name, type and description. Picking a shell with no door under Make a place asks for this on the spot. |
 | Make a place, Garage | Staff | A garage on its own, kept by JG Advanced Garages. Step 1, once for each garage shell: "Set up an inside" lists the 16 garage shells, Enter takes you into one. There, open the garage admin, Interiors, Create interior: set the entry point, the car spots and the exits. Step 2: stand where the garage goes, "Make the garage" opens the garage admin. Under Garages, make a private garage, pick its inside and put it up for sale. |
 | `/garagepark 1` to `16` | Staff | Takes you into that garage shell of the garage park. `/garagepark` alone takes you back. |
+| `/materials` | Staff | Stands all 102 wall and floor materials up in front of you, as two rows of walls with floors between them. The name of the nearest one shows. Needs flat, open ground about 65 m long. Again takes it away. Only you see it. |
 | Buy Property (at the door) | Anyone | Buy alone, for the price + 40%. |
 | Rent Property (at the door) | Anyone | Rent a home that is listed for rent. You pay the first rent. |
 | List for Owner (at the door) | Real estate on duty | Put an owner's own home on the market. The owner stands with you and is asked. |
@@ -386,6 +387,8 @@ your inventory's item list and to a shop:
 
 ## Still to come
 
+- The house builder: draw walls in an empty shell or an empty building, pick what each wall and floor
+  is made of, and save it as a design to use again. The materials are in; the drawing is next.
 - Leases: a year or more, about 25% cheaper than rent. Leaving early pays out what is left.
 - Agency offices, and ads for players selling their homes.
 - On the housing screen: commercial spaces (shop shells).
@@ -394,6 +397,11 @@ your inventory's item list and to a shop:
 
 ## Recent changes
 
+- **25 December 2026, 2.12.0.** Materials for walls and floors, the first part of the house builder:
+  102 of them in 10 groups, listed in `shared/materials.lua`. Not seen in game yet. The pieces and the
+  pictures are not in this repository. They come from the Quasar shell creator and MLO creator, which
+  you must own: the `qs_hsc_custom_*` pieces with `qs_hsc_customs.ytd`, and `qs_mlo_textures.ytd`.
+  Without them the rest of the script works as before.
 - **25 December 2026, 2.11.1.** People come out straight away from the door, also when the agent stood
   right in the doorway while saving the box.
 - **25 December 2026, 2.11.0.** The entrance box. The agent puts a see-through box on the front door,
