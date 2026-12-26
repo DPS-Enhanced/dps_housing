@@ -18,14 +18,16 @@ CreateThread(function()
     MySQL.query.await('DELETE b FROM dps_housing_plans b LEFT JOIN properties p ON p.property_id = b.property_id WHERE p.property_id IS NULL')
     local n = 0
     for _, r in ipairs(MySQL.query.await('SELECT property_id, model, plan FROM dps_housing_plans') or {}) do
-        Plans[tostring(r.property_id)] = { model = r.model, plan = json.decode(r.plan) }
+        local plan = json.decode(r.plan)
+        plan.set = plan.set or DpsPlan.SET
+        Plans[tostring(r.property_id)] = { model = r.model, plan = plan }
         n = n + 1
     end
     ready = true
     print(('[dps_housing] %d built homes loaded'):format(n))
 end)
 
----The home, its shell's model and its grid. Nil when it is not in a box shell that has been measured.
+---The home, its shell's model and its grid for each set of pieces. Nil when it is not in a box shell that has been measured.
 local function boxOf(id)
     local property = PropertiesTable[id]
     local shell = property and Config.Shells[property.propertyData.shell]
@@ -33,7 +35,7 @@ local function boxOf(id)
     if not DpsPlan.isBox(model) then return nil end
     local d = DpsShellDims(model)
     if not d then return nil end
-    return property, model, DpsPlan.size(d.w, d.d, d.h)
+    return property, model, DpsPlan.sizes(d.w, d.d, d.h)
 end
 
 local function planOf(id, model)

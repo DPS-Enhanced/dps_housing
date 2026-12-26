@@ -20,7 +20,23 @@ local EYE <const> = 1.65
 
 -- ---------- The pieces on the screen ----------
 
-local live   -- { size, origin, home, objs = key -> { entity, name }, slots = kind -> material -> number, want }
+local live   -- { sizes, set, origin, home, objs = key -> { entity, name, at }, slots = kind -> material -> number, want }
+
+---The sizes of the set of pieces that is up now.
+local function level(L) return DpsPlan.SETS[L.set].level end
+local function cell(L) return DpsPlan.SETS[L.set].cell end
+
+---Takes everything down.
+local function clear(L)
+    for _, o in pairs(L.objs) do
+        if DoesEntityExist(o.entity) then DeleteEntity(o.entity) end
+    end
+    for kind, slots in pairs(L.slots) do
+        for _, slot in pairs(slots) do DpsDressSlot(kind, slot, nil, L.set) end
+    end
+    L.objs, L.slots = {}, { wall = {}, floor = {} }
+    DpsWindows({})
+end
 
 ---Gives every material in the plan a number from 1 to 60, and frees the numbers no longer used.
 local function dress(L, pieces)
@@ -31,24 +47,30 @@ local function dress(L, pieces)
     for kind, slots in pairs(L.slots) do
         local taken = {}
         for m, slot in pairs(slots) do
-            if need[kind][m] then taken[slot] = true else slots[m] = nil; DpsDressSlot(kind, slot, nil) end
+            if need[kind][m] then taken[slot] = true else slots[m] = nil; DpsDressSlot(kind, slot, nil, L.set) end
         end
         local slot = 1
         for m in pairs(need[kind]) do
             if not slots[m] then
                 while taken[slot] do slot = slot + 1 end
                 taken[slot], slots[m] = true, slot
-                DpsDressSlot(kind, slot, m)
+                DpsDressSlot(kind, slot, m, L.set)
             end
         end
     end
 end
 
 local function put(L, plan)
-    local pieces, keep, made, gone, failed = DpsPlan.pieces(plan, L.size), {}, 0, 0, 0
+    local pieces, keep, made, gone, failed = DpsPlan.pieces(plan, L.sizes), {}, 0, 0, 0
     dress(L, pieces)
     for _, p in ipairs(pieces) do
-        p.name = DpsPieceModel(p.shape, p.m and L.slots[p.kind][p.m] or 1)
+        if p.kind == 'window' then
+            p.name = p.open and 'kq_sb_window_1b' or 'kq_sb_window_1'
+        else
+            p.name = DpsPieceModel(p.shape, p.m and L.slots[p.kind][p.m] or 1, L.set)
+        end
+        -- a wall turns round when the floor beside it changes
+        p.at = ('%.3f %.3f %.0f'):format(p.x, p.y, p.h)
         keep[p.key] = p.name
     end
     for key, o in pairs(L.objs) do
@@ -61,7 +83,7 @@ local function put(L, plan)
     for _, p in ipairs(pieces) do
         -- a piece that only changes its look stays up until the new one stands
         local old = L.objs[p.key]
-        if not old or old.name ~= p.name then
+        if not old or old.name ~= p.name or old.at ~= p.at then
             local model = joaat(p.name)
             local ok = pcall(lib.requestModel, model, 10000)
             if live ~= L then return end
@@ -72,7 +94,7 @@ local function put(L, plan)
                 FreezeEntityPosition(entity, true)
                 if L.over and p.l > L.over then SetEntityVisible(entity, false, false) end
                 if old and DoesEntityExist(old.entity) then DeleteEntity(old.entity) end
-                L.objs[p.key] = { entity = entity, name = p.name, l = p.l }
+                L.objs[p.key] = { entity = entity, name = p.name, at = p.at, l = p.l, window = p.kind == 'window', open = p.open }
                 made = made + 1
             else
                 failed = failed + 1
@@ -84,6 +106,11 @@ local function put(L, plan)
             end
         end
     end
+    local windows = {}
+    for _, o in pairs(L.objs) do
+        if o.window then windows[#windows + 1] = { entity = o.entity, open = o.open } end
+    end
+    DpsWindows(windows)
     log('%s pieces, %s put up, %s taken away, %s failed', #pieces, made, gone, failed)
 end
 
@@ -95,28 +122,30 @@ local function show(plan)
     if L.working then return end
     L.working = true
     CreateThread(function()
-        if DpsMaterialsReady() then
-            while live == L and L.want do
-                local next_ = L.want
-                L.want = nil
-                local ok, err = pcall(put, L, next_)
-                if not ok then log('fault while drawing: %s', err) end
+        while live == L and L.want do
+            local next_ = L.want
+            L.want = nil
+            if next_.set ~= L.set then clear(L); L.set = next_.set end
+            if not DpsMaterialsReady(L.set) then
+                log('stopped, the materials did not load')
+                break
             end
-        else
-            log('stopped, the materials did not load')
+            if live ~= L then break end
+            local ok, err = pcall(put, L, next_)
+            if not ok then log('fault while drawing: %s', err) end
         end
         L.working = false
     end)
 end
 
 ---Looking down from above: the shell itself and every floor over this one are out of sight. nil brings all back.
-local function lookDown(level)
+local function lookDown(l)
     local L = live
-    if not L or L.over == level then return end
-    L.over = level
-    if DoesEntityExist(L.shell) then SetEntityVisible(L.shell, level == nil, false) end
+    if not L or L.over == l then return end
+    L.over = l
+    if DoesEntityExist(L.shell) then SetEntityVisible(L.shell, l == nil, false) end
     for _, o in pairs(L.objs) do
-        if DoesEntityExist(o.entity) then SetEntityVisible(o.entity, level == nil or o.l <= level, false) end
+        if DoesEntityExist(o.entity) then SetEntityVisible(o.entity, l == nil or o.l <= l, false) end
     end
 end
 
@@ -125,26 +154,23 @@ local function close()
     if not L then return end
     lookDown(nil)
     live = nil
-    for _, o in pairs(L.objs) do
-        if DoesEntityExist(o.entity) then DeleteEntity(o.entity) end
-    end
-    for kind, slots in pairs(L.slots) do
-        for _, slot in pairs(slots) do DpsDressSlot(kind, slot, nil) end
-    end
+    clear(L)
+    DpsWindowsTime(nil)
 end
 
 ---Makes ready to draw inside a shell that stands in the world.
-local function open(shell, size, home)
+local function open(shell, sizes, home)
     close()
     DpsMaterialsClear()
     local at, low, high = GetEntityCoords(shell), GetModelDimensions(GetEntityModel(shell))
     -- A box shell's own floor is thick, and its top is level with the middle of the model. Ours goes on it.
     local foot = math.max(low.z + 0.1, 0.0)
     live = {
-        size = size, home = home, shell = shell, objs = {}, slots = { wall = {}, floor = {} },
+        sizes = sizes, set = DpsPlan.SET, home = home, shell = shell, objs = {}, slots = { wall = {}, floor = {} },
         origin = vec3(at.x + (low.x + high.x) / 2, at.y + (low.y + high.y) / 2, at.z + foot),
         top = at.z + high.z,
     }
+    local size = sizes[DpsPlan.SET]
     log('ready in %s: %s by %s squares, %s floors, shell from %.2f to %.2f, floor at %.2f', home and ('property %s'):format(home) or 'the practice box',
         size.cols, size.rows, size.levels, low.z, high.z, foot)
 end
@@ -155,7 +181,7 @@ function DpsBuildUp() return live ~= nil end
 
 local draw   -- { plan, before, home, cam, x, y, z, turn, tilt, go, paused }
 
-local function empty() return { walls = {}, floors = {}, stairs = {} } end
+local function empty() return { set = DpsPlan.SET, walls = {}, floors = {}, stairs = {} } end
 
 local function screen(on)
     local d, ped = draw, PlayerPedId()
@@ -185,22 +211,23 @@ local HIGHEST <const> = 22.0                           -- over the floor. A home
 
 ---How high the camera has to be to see the whole floor beside the plan.
 local function wholeFloor(L)
-    local wide, deep = L.size.cols * DpsPlan.CELL * 1.1, L.size.rows * DpsPlan.CELL * 1.1
+    local wide, deep = L.sizes[L.set].cols * cell(L) * 1.1, L.sizes[L.set].rows * cell(L) * 1.1
     return math.max(deep / SEES, wide / (SEES * GetAspectRatio(false) * FREE)) + 3.6
 end
 
 local function run(d)
     local L, sent = live, 0
-    local halfX, halfY = L.size.cols * DpsPlan.CELL / 2, L.size.rows * DpsPlan.CELL / 2
+    local halfX, halfY
     local function within(x, y)
         return math.max(L.origin.x - halfX, math.min(L.origin.x + halfX, x)), math.max(L.origin.y - halfY, math.min(L.origin.y + halfY, y))
     end
     while draw == d and not d.paused do
-        local above = d.above
+        local above, CELL, LEVEL = d.above, cell(L), level(L)
+        halfX, halfY = L.sizes[L.set].cols * CELL / 2, L.sizes[L.set].rows * CELL / 2
         if above then
             local step = GetFrameTime() * above.high * 0.6
             above.x, above.y = within(above.x + d.go.x * step, above.y + d.go.y * step)
-            local foot = L.origin.z + (L.over - 1) * DpsPlan.LEVEL
+            local foot = L.origin.z + (L.over - 1) * LEVEL
             local high = math.min(above.high, L.origin.z + HIGHEST - foot)
             SetCamCoord(d.cam, above.x - ASIDE * SEES * GetAspectRatio(false) * high, above.y, foot + high)
             SetCamRot(d.cam, -90.0, 0.0, 0.0, 2)
@@ -214,8 +241,8 @@ local function run(d)
         HideHudAndRadarThisFrame()
         if GetGameTimer() > sent then
             sent = GetGameTimer() + 60
-            SendNUIMessage({ action = 'dpsPlanCam', c = (d.x - L.origin.x + halfX) / DpsPlan.CELL, r = (d.y - L.origin.y + halfY) / DpsPlan.CELL,
-                l = above and 0 or math.max(1, math.floor((d.z - L.origin.z) / DpsPlan.LEVEL) + 1), h = d.turn })
+            SendNUIMessage({ action = 'dpsPlanCam', c = (d.x - L.origin.x + halfX) / CELL, r = (d.y - L.origin.y + halfY) / CELL,
+                l = above and 0 or math.max(1, math.floor((d.z - L.origin.z) / LEVEL) + 1), h = d.turn })
         end
         Wait(0)
     end
@@ -226,13 +253,18 @@ local function start(d)
     d.paused = false
     d.go = { x = 0, y = 0 }
     screen(true)
-    SendNUIMessage({ action = 'dpsPlan', plan = d.plan, size = live.size, cell = DpsPlan.CELL, most = DpsPlan.MOST, changed = d.changed == true,
+    local sets = {}
+    for id, s in pairs(DpsPlan.SETS) do
+        local size = live.sizes[id]
+        sets[id] = { name = s.name, cell = s.cell, cols = size.cols, rows = size.rows, levels = size.levels, view = id == 'kq' }
+    end
+    SendNUIMessage({ action = 'dpsPlan', plan = d.plan, sets = sets, first = DpsPlan.SET, most = DpsPlan.MOST, changed = d.changed == true,
         wall = DpsPlan.WALL, floor = DpsPlan.FLOOR, looks = DpsMaterialList(), saves = d.home ~= nil, eyebrow = d.home and 'This home' or 'Practice box' })
     CreateThread(function() run(d) end)
     -- got here already, so the first wall does not have to wait for them
     CreateThread(function()
         local from = GetGameTimer()
-        local ok = DpsMaterialsReady()
+        local ok = DpsMaterialsReady(d.plan.set)
         log('materials %s after %.1f s', ok and 'ready' or 'did not load', (GetGameTimer() - from) / 1000)
         if ok and draw == d then SendNUIMessage({ action = 'dpsPlanReady' }) end
     end)
@@ -284,12 +316,18 @@ on('planRise', function(data, d)
     d.z = d.z + (down and -0.25 or 0.25)
 end)
 
-local function floorOf(data) return math.max(1, math.min(live.size.levels, math.floor(tonumber(data.level) or 1))) end
+local function floorOf(data) return math.max(1, math.min(live.sizes[live.set].levels, math.floor(tonumber(data.level) or 1))) end
 
 on('planLevel', function(data, d)
     local l = floorOf(data)
-    d.z = live.origin.z + (l - 1) * DpsPlan.LEVEL + EYE
+    d.z = live.origin.z + (l - 1) * level(live) + EYE
     if d.above then lookDown(l) end
+end)
+
+---What time it is in the windows, to see a room by day and by night. Nobody else's clock changes.
+local PICKS <const> = { dawn = true, day = true, sunset = true, night = true }
+on('planTime', function(data)
+    DpsWindowsTime(PICKS[data.time] and data.time or nil)
 end)
 
 ---The view from above, straight down with the same side up as the plan. The player stands in it, for scale.
@@ -306,7 +344,7 @@ end)
 
 ---The whole plan comes back after every change. It is checked here the way the server will check it.
 on('planChange', function(data, d)
-    local plan, why = DpsPlan.read(data.plan, live.size)
+    local plan, why = DpsPlan.read(data.plan, live.sizes)
     if not plan then
         log('change refused: %s', why)
         return { why = why }
@@ -352,7 +390,7 @@ on('planLeave', function() finish(false) end)
 ---Puts the screen away so the player can walk round what they drew. /build brings it back.
 on('planWalk', function(_, d)
     local L = live
-    local floor = L.origin.z + math.max(0, math.floor((d.z - L.origin.z) / DpsPlan.LEVEL)) * DpsPlan.LEVEL
+    local floor = L.origin.z + math.max(0, math.floor((d.z - L.origin.z) / level(L))) * level(L)
     SetEntityCoordsNoOffset(PlayerPedId(), d.x, d.y, floor + 1.08, false, false, false)
     SetEntityHeading(PlayerPedId(), d.turn)
     screen(false)
@@ -419,7 +457,7 @@ local function practice(floors)
     local shell = CreateObjectNoOffset(model, SPOT.x, SPOT.y, SPOT.z, false, false, false)
     SetModelAsNoLongerNeeded(model)
     FreezeEntityPosition(shell, true)
-    open(shell, DpsPlan.size(high.x - low.x, high.y - low.y, high.z - low.z))
+    open(shell, DpsPlan.sizes(high.x - low.x, high.y - low.y, high.z - low.z))
     local o = live.origin
     start({ plan = empty(), before = empty(), shell = shell, from = from, x = o.x, y = o.y - 4.0, z = o.z + EYE, turn = 0.0, tilt = -8.0 })
 end

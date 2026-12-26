@@ -2,6 +2,8 @@
 -- of squares, one building piece wide, so everything meets. The sums are here for both sides: the
 -- client draws with them, and the server checks every plan with them before it is saved.
 --
+--   set    = the building pieces it is made of, one of DpsPlan.SETS. A plan never mixes them: they
+--            have different sizes. A plan without one is from before there were two, and is 'qs'
 --   walls  = { { l, a, c, r, s, m }, ... }  floor, way (0 across, 1 along), column, row, shape, material
 --            across: under square c, on line r (0 is the bottom edge). along: beside square r, on line c
 --   floors = { { l, c, r, m }, ... }
@@ -9,22 +11,30 @@
 --            0 to a lower row, 1 to a higher column, 2 to a higher row, 3 to a lower column
 
 DpsPlan = {
-    CELL = 2.085,       -- a piece, side to side
-    LEVEL = 3.66,       -- one floor up: a wall (3.6) and the floor piece on top of it
+    -- cell: a piece, side to side. level: one floor up, a wall and the floor piece on top of it
+    SETS = {
+        qs = { name = '12 ft walls', cell = 2.085, level = 3.66 },
+        kq = { name = '10 ft walls', cell = 2.0, level = 3.05 },
+    },
+    SET = 'qs',
     MOST = 400,         -- pieces in one home. 377 props and 114 pieces cost 11 of 163 fps on the test PC
     LOOKS = 60,         -- different materials at once, for walls and for floors
     WALL = 'plaster_white',
     FLOOR = 'wood_oak',
-    ANY = { cols = 40, rows = 40, levels = 4 },   -- for a design, which belongs to no shell yet
     -- shells that are plain boxes: the name of the model starts with one of these
     BOXES = { 'k4_box_' },
 }
 
-local CELL, LEVEL = DpsPlan.CELL, DpsPlan.LEVEL
-local WALL_FOOT = 1.111      -- a wall's middle is this far above its foot
-local FLOOR_TOP = 0.03       -- a floor piece stands this far out of the shell's own floor
-local STAIR_FOOT = 1.02      -- a staircase's middle is this far above its foot
-local STAIR_BACK = 2.204     -- and this far from the edge of its top step
+-- for a design, which belongs to no shell yet
+DpsPlan.ANY = {}
+for id in pairs(DpsPlan.SETS) do DpsPlan.ANY[id] = { cols = 40, rows = 40, levels = 4 } end
+
+local WALL_FOOT = 1.111      -- qs: a wall's middle is this far above its foot
+local FLOOR_TOP = 0.03       -- qs: a floor piece stands this far out of the shell's own floor
+local STAIR_FOOT = 1.02      -- qs: a staircase's middle is this far above its foot
+local STAIR_BACK = 2.204     -- qs: and this far from the edge of its top step
+local KQ_FOOT = 0.02         -- kq: every piece stands this far over the shell's own floor
+local KQ_BACK = 0.9625       -- kq: a wall is this far from the middle of its piece, on the side away from the room
 local HEADROOM = 2.2         -- the least a top floor needs under the shell's ceiling
 local SHAPES = { wall = true, doorway = true, wallhole = true, halfwall = true, quarterwall = true }
 local WAY = { [0] = { 0, -1 }, { 1, 0 }, { 0, 1 }, { -1, 0 } }
@@ -36,14 +46,18 @@ function DpsPlan.isBox(model)
     return false
 end
 
----How many squares and floors fit in a shell of this size, in metres.
----@return { cols: integer, rows: integer, levels: integer }
-function DpsPlan.size(w, d, h)
-    return {
-        cols = math.max(1, math.floor(w / CELL)),
-        rows = math.max(1, math.floor(d / CELL)),
-        levels = math.max(1, math.floor((h - 0.3 - HEADROOM) / LEVEL) + 1),
-    }
+---How many squares and floors fit in a shell of this size, in metres, for each set.
+---@return table<string, { cols: integer, rows: integer, levels: integer }>
+function DpsPlan.sizes(w, d, h)
+    local out = {}
+    for id, set in pairs(DpsPlan.SETS) do
+        out[id] = {
+            cols = math.max(1, math.floor(w / set.cell)),
+            rows = math.max(1, math.floor(d / set.cell)),
+            levels = math.max(1, math.floor((h - 0.3 - HEADROOM) / set.level) + 1),
+        }
+    end
+    return out
 end
 
 local function whole(v, low, high)
@@ -56,13 +70,17 @@ end
 
 ---Reads a plan somebody sent. Everything in it is checked and copied.
 ---@return table? plan, string? why
-function DpsPlan.read(raw, size)
+function DpsPlan.read(raw, sizes)
     if type(raw) ~= 'table' or type(raw.walls) ~= 'table' or type(raw.floors) ~= 'table' or type(raw.stairs) ~= 'table' then
         return nil, 'that is not a plan'
     end
     if #raw.walls + #raw.floors + #raw.stairs > DpsPlan.MOST then return nil, ('a home can have %d pieces'):format(DpsPlan.MOST) end
 
-    local plan, used, holes = { walls = {}, floors = {}, stairs = {} }, {}, {}
+    local set = raw.set == nil and DpsPlan.SET or raw.set
+    local size = type(set) == 'string' and sizes[set]
+    if not size then return nil, 'that set of pieces is not here' end
+
+    local plan, used, holes = { set = set, walls = {}, floors = {}, stairs = {} }, {}, {}
     local function once(key)
         if used[key] then return false end
         used[key] = true
@@ -114,10 +132,10 @@ function DpsPlan.read(raw, size)
     return plan
 end
 
----The smallest shell a plan fits in.
----@return { cols: integer, rows: integer, levels: integer }
+---The smallest shell a plan fits in, in squares of its own set.
+---@return { set: string, cols: integer, rows: integer, levels: integer }
 function DpsPlan.needs(plan)
-    local n = { cols = 1, rows = 1, levels = 1 }
+    local n = { set = plan.set, cols = 1, rows = 1, levels = 1 }
     local function reach(c, r, l)
         n.cols, n.rows, n.levels = math.max(n.cols, c), math.max(n.rows, r), math.max(n.levels, l)
     end
@@ -130,10 +148,52 @@ function DpsPlan.needs(plan)
     return n
 end
 
+---The kq pieces. A wall stands on one side of its piece and the piece is in the room, so every wall
+---has to know which side the room is: the side with a floor. With a floor on both sides, or on none,
+---it is the side nearest the middle.
+---A window is two pieces: the wall with the hole, and the frame. The frame has a view behind it, and
+---with a floor on both sides it is one that can be looked through ('open').
+local function kqPieces(plan, size)
+    local out, floor = {}, {}
+    local CELL, LEVEL = DpsPlan.SETS.kq.cell, DpsPlan.SETS.kq.level
+    local left, front = -size.cols * CELL / 2, -size.rows * CELL / 2
+    local function foot(l) return (l - 1) * LEVEL + KQ_FOOT end
+    for _, p in ipairs(plan.floors) do
+        floor[('%d:%d:%d'):format(p.l, p.c, p.r)] = true
+        out[#out + 1] = { key = ('f%d:%d:%d'):format(p.l, p.c, p.r), l = p.l, kind = 'floor', shape = 'floor', m = p.m,
+            x = left + (p.c - 0.5) * CELL, y = front + (p.r - 0.5) * CELL, z = foot(p.l), h = 0.0 }
+    end
+    for _, p in ipairs(plan.stairs) do
+        out[#out + 1] = { key = ('s%d:%d:%d:%d'):format(p.l, p.c, p.r, p.d), l = p.l, kind = 'stairs', shape = 'stairs',
+            x = left + (p.c - 0.5) * CELL, y = front + (p.r - 0.5) * CELL, z = foot(p.l), h = (p.d * 90.0 + 180.0) % 360.0 }
+    end
+    for _, p in ipairs(plan.walls) do
+        local across = p.a == 0
+        local low = floor[('%d:%d:%d'):format(p.l, p.c, p.r)] == true
+        local high = floor[('%d:%d:%d'):format(p.l, across and p.c or p.c + 1, across and p.r + 1 or p.r)] == true
+        local line = left + p.c * CELL
+        if across then line = front + p.r * CELL end
+        local side = low and -1 or 1
+        if low == high then side = line > 0 and -1 or 1 end
+        local x = across and left + (p.c - 0.5) * CELL or line + side * KQ_BACK
+        local y = across and line + side * KQ_BACK or front + (p.r - 0.5) * CELL
+        local h = across and (side == 1 and 90.0 or 270.0) or (side == 1 and 0.0 or 180.0)
+        local key = ('%d:%d:%d:%d'):format(p.l, p.a, p.c, p.r)
+        out[#out + 1] = { key = 'w' .. key, l = p.l, kind = 'wall', shape = p.s, m = p.m, x = x, y = y, z = foot(p.l), h = h }
+        if p.s == 'wallhole' then
+            out[#out + 1] = { key = 'g' .. key, l = p.l, kind = 'window', shape = 'window', open = low and high, x = x, y = y, z = foot(p.l), h = h }
+        end
+    end
+    return out
+end
+
 ---The pieces of a plan, each with its place measured from the middle of the shell's floor.
----@return { key: string, l: integer, kind: 'wall'|'floor'|'stairs', shape: string, m: string?, x: number, y: number, z: number, h: number }[]
-function DpsPlan.pieces(plan, size)
+---@return { key: string, l: integer, kind: 'wall'|'floor'|'stairs'|'window', shape: string, m: string?, open: boolean?, x: number, y: number, z: number, h: number }[]
+function DpsPlan.pieces(plan, sizes)
+    local size = sizes[plan.set]
+    if plan.set == 'kq' then return kqPieces(plan, size) end
     local out = {}
+    local CELL, LEVEL = DpsPlan.SETS.qs.cell, DpsPlan.SETS.qs.level
     local left, front = -size.cols * CELL / 2, -size.rows * CELL / 2
     for _, p in ipairs(plan.floors) do
         out[#out + 1] = { key = ('f%d:%d:%d'):format(p.l, p.c, p.r), l = p.l, kind = 'floor', shape = 'floor', m = p.m,
