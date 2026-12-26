@@ -440,14 +440,17 @@ Staff and real estate agents on duty can build. Owners cannot change looks yet.
 
 ## Recent changes
 
-- **25 December 2026, 2.17.0.** Designs: save what you drew under a name and use it in other homes. Not
-  seen in game yet.
+- **25 December 2026, 2.17.1.** The house builder's floor was hidden under the shell's own floor. It is
+  about 4 inches higher now. Not seen in game yet.
+- **25 December 2026, 2.17.0.** Designs: save what you drew under a name and use it in other homes. Seen
+  in game and works, from the practice box.
 - **25 December 2026, 2.16.0.** The house builder: looks for walls and floors, a view from above, and
-  lengths while drawing. Sizes on every screen are in feet. The DPS HUD goes away while property lines
-  are drawn too. Not seen in game yet.
+  lengths while drawing. Seen in game and works. Sizes on every screen are in feet. The DPS HUD goes
+  away while property lines are drawn too.
 - **25 December 2026, 2.15.1.** The DPS HUD goes away while the house builder is open.
 - **25 December 2026, 2.15.0.** `/build`: draw walls, doorways, windows, half walls, floors and stairs on
-  a floor plan, in a home or in a practice box. A home keeps what was saved. Not seen in game yet.
+  a floor plan, in a home or in a practice box. Drawing was seen in game and works. Saving in a home was
+  not tried yet: no home is in a box shell.
   The sample home that measured the speed is gone, its work is done.
 - **25 December 2026, 2.13.0 to 2.14.0.** A sample home to measure with, one floor and two. Both were
   walked through in game and work. On the test PC: 163 fps in the empty shell, 162 with 114 walls and
