@@ -140,6 +140,8 @@ local function empty() return { walls = {}, floors = {}, stairs = {} } end
 
 local function screen(on)
     local d, ped = draw, PlayerPedId()
+    -- the DPS HUD goes away while the plan is open, and comes back for a walk
+    if GetResourceState('dps_hud') == 'started' then exports.dps_hud:Away('house builder', on) end
     if on then
         FreezeEntityPosition(ped, true)
         d.cam = CreateCamWithParams('DEFAULT_SCRIPTED_CAMERA', d.x, d.y, d.z, d.tilt, 0.0, d.turn, FOV, false, 2)

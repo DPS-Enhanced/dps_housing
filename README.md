@@ -402,6 +402,7 @@ your inventory's item list and to a shop:
 
 ## Recent changes
 
+- **25 December 2026, 2.15.1.** The DPS HUD goes away while the house builder is open.
 - **25 December 2026, 2.15.0.** `/build`: draw walls, doorways, windows, half walls, floors and stairs on
   a floor plan, in a home or in a practice box. A home keeps what was saved. Not seen in game yet.
   The sample home that measured the speed is gone, its work is done.
