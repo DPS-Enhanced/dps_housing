@@ -155,6 +155,11 @@ An agent on duty stands a sale sign anywhere near a home that is on the market.
   the front door on their map.
 - An agent on duty takes a sign down at the sign: **Take the Sign Down**.
 - A sign comes down by itself when the home is sold, rented or taken off the market.
+- The game's own map has 165 for-sale signs at houses. One on a home's property, or within 3 metres
+  of its lines, is hidden while that home is off the market. It is back when the home is for sale or
+  rent again. If a property has several homes, it stays while any of them is on the market. For a
+  home with no lines, it is the signs within 15 metres of the front door. The list is in
+  `shared/map_signs.lua`.
 - A home has 3 signs at most, within 150 metres of its front door. Both numbers, and the signs to
   choose from, are in `Config.SaleSigns`. The signs are the game's own for-sale props.
 
@@ -224,10 +229,10 @@ The number grows as staff and agents set up shells under Prepare a shell on the 
 | `/realestate`, My places | Anyone | The homes you own, rent or hold a key to. A tenant pays rent here, switches between paying by hand and from the bank, and moves out. Open one for its keys (owner: give a key to someone standing near you, or take one back), its furniture (when you stand inside) and its door camera. |
 | `/realestate`, Market on the map | Anyone | Turns the map markers for homes for sale or rent on or off. Your choice is kept between visits. |
 | `/realestate`, Owned homes on the map | Staff, or real estate on duty | Turns the map markers for homes someone owns or rents on or off. |
-| `/realestate`, All properties | Staff, or real estate on duty | Every home. Open one to put it up for sale or take it off, change its price, description or shell, move its front door, draw or change its property lines, add or remove its garage, or delete it. Only staff change the lines of a home someone lives in. |
+| `/realestate`, All properties | Staff, or real estate on duty | Every home. Open one to put it up for sale or take it off, change its price, description or shell, set its front door, draw or change its property lines, add or remove its garage, or delete it. Only staff change the lines of a home someone lives in. |
 | `/realestate`, Apartments | Staff, or real estate from grade 1 | Pick an apartment building, then a resident standing within 5 metres of you. They get an apartment there. One they have elsewhere moves. |
 | `/realestate`, Make a place | Staff, or real estate on duty | Two questions: what is it (a home, a garage or a business; apartment building is not built yet), then the land: draw the property lines, or add to the property you stand on. Then how its inside is made, and only the steps that case needs, numbered at the top. |
-| Make a place, Shell | Staff, or real estate on duty | Pick a shell (a home shows home shells, a business shows the rest, but no garage shells), then the street, deal, prices, description and garage. Then, in the world: stand at the front door, facing it, and press E. Mark the garage the same way. You are then taken inside to set the entrance: you start at the shell's front door, walk to where people should come in, face into the room and press E. Press E at once to keep the shell's own door. |
+| Make a place, Shell | Staff, or real estate on duty | Pick a shell (a home shows home shells, a business shows the rest, but no garage shells), then the street, deal, prices, description and garage. Then, in the world, set the front door with the entrance box (see below). For the garage, stand where cars come out, face the road and press E. You are then taken inside to set the entrance: you start at the shell's front door, walk to where people should come in, face into the room and press E. Press E at once to keep the shell's own door. |
 | Make a place, Building on the map | Staff, or real estate on duty | For a house on the map with a real inside (an MLO). Fill in the street, deal, prices, description, floors and garage. Then, in the world: look at each closed door and press E, front door first (G adds the other half of a double door). Walk to each corner of the building and press E. Enter ends each step, Backspace undoes one. |
 | `/realestate`, Prepare a shell | Staff, or real estate on duty | Set up a shell before it is first used: you stand inside it, walk to the front door, face into the room and press E, then check its name, type and description. Picking a shell with no door under Make a place asks for this on the spot. |
 | Make a place, Garage | Staff | A garage on its own, kept by JG Advanced Garages. Step 1, once for each garage shell: "Set up an inside" lists the 16 garage shells, Enter takes you into one. There, open the garage admin, Interiors, Create interior: set the entry point, the car spots and the exits. Step 2: stand where the garage goes, "Make the garage" opens the garage admin. Under Garages, make a private garage, pick its inside and put it up for sale. |
@@ -256,6 +261,23 @@ under Prepare a shell (rooms, bedrooms, bathrooms) replaces the guess.
 **The look inside.** While the shell list is open, the game shows the inside of the shell in focus:
 from its front door if the door is set, from inside the room if not. Drag the mouse on the game
 side to look around.
+
+**The entrance box.** Look at the front door and a see-through box stands on it. It is the place
+people point at to view, buy, rent or enter.
+
+| Key | What it does |
+| --- | --- |
+| E | Hold the box where it is. Press again to move it |
+| Mouse wheel | Wider or narrower |
+| Shift + mouse wheel | Taller or lower |
+| Q, C | Turn it |
+| Enter | Save. Stand where people should come out first |
+| Backspace | Leave it |
+
+The box and the place you stand must be inside the property lines, within 4 metres of each other. A
+red box says why it cannot go there. People come out where you stood, with their back to the door. To
+change it later, open the home on `/realestate` and pick **Set the front door**. The doors of a real
+building are its own, so it has no box.
 
 **The entrance inside.** Each new home keeps its own entrance, so two homes in the same shell can
 have different ones. It is also where you leave from. Moving the front door outside does not change
@@ -372,6 +394,13 @@ your inventory's item list and to a shop:
 
 ## Recent changes
 
+- **25 December 2026, 2.11.0.** The entrance box. The agent puts a see-through box on the front door,
+  and that box is where people point to use it. They come out where the agent stood, with their back
+  to the door. A home already made keeps the 2.10.1 spot until its front door is set again. The for-sale
+  signs built into the game's own map are hidden at a home of ours that is off the market.
+- **25 December 2026, 2.10.1.** The spot you point at to use a shell home's front door is bigger: 2.5
+  metres in front of where the door was marked and 1 metre to each side, before it was 1 metre and
+  half a metre. Homes already made have it too.
 - **25 December 2026, 2.10.0.** Property lines. An agent draws the property from above before the
   home is made, and no property can cross another. The front door, garage and yard are inside the
   lines, so the 300 metre limits are gone, and so is walking the corners of a garden. A property can

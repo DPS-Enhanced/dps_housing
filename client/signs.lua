@@ -123,14 +123,35 @@ local function refresh(list)
     end
 end
 
+-- The map's own for-sale signs. The server says which ones to hide, by their number in
+-- shared/map_signs.lua. Signs an agent stands are not touched by this.
+local hidden = {}
+
+local function hideMapSigns(list)
+    local want = {}
+    for _, i in ipairs(list or {}) do want[i] = true end
+    for i, s in ipairs(DpsMapSignSpots) do
+        if want[i] and not hidden[i] then
+            CreateModelHideExcludingScriptObjects(s.x, s.y, s.z, 1.0, joaat(s.model), true)
+            hidden[i] = true
+        elseif hidden[i] and not want[i] then
+            RemoveModelHide(s.x, s.y, s.z, 1.0, joaat(s.model), false)
+            hidden[i] = nil
+        end
+    end
+end
+
 AddStateBagChangeHandler('dpsSigns', 'global', function(_, _, value) refresh(value) end)
+AddStateBagChangeHandler('dpsMapSigns', 'global', function(_, _, value) hideMapSigns(value) end)
 CreateThread(function()
     Wait(2000)
     refresh(GlobalState.dpsSigns)
+    hideMapSigns(GlobalState.dpsMapSigns)
 end)
 
 AddEventHandler('onResourceStop', function(name)
     if name ~= GetCurrentResourceName() then return end
+    hideMapSigns({})
     for id in pairs(points) do drop(id) end
 end)
 

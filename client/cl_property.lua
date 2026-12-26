@@ -270,8 +270,20 @@ function Property:RegisterPropertyEntrance()
     local door = isMlo and self:RegisterMlo() or self.propertyData.door_data
     if not door or not door.length then return end
 
-    local size = vector3(door.length, door.width, 2.5)
-    self.entranceTarget = Framework[Config.Target].AddEntrance(door, size, door.h, self.property_id, enter, raid, showcase, showData, targetName)
+    local at, size = door, vector3(door.length, door.width, 2.5)
+    local turned = door.h
+    local box = not isMlo and door.box
+    if box then
+        -- the box the agent set on the door
+        at, size, turned = vector3(box.x, box.y, box.z), vector3(box.d, box.w, box.t), box.h
+    elseif not isMlo then
+        -- the door was marked from where someone stood, facing it: the spot reaches 2.5 metres in
+        -- front of them, 1 metre behind and 1 metre to each side
+        local h = math.rad(door.h)
+        at = vector3(door.x - math.sin(h) * 0.75, door.y + math.cos(h) * 0.75, door.z)
+        size = vector3(3.5, 2.0, 2.5)
+    end
+    self.entranceTarget = Framework[Config.Target].AddEntrance(at, size, turned,self.property_id, enter, raid, showcase, showData, targetName)
     if self.owner or self.has_access then
         self:CreateBlip()
     end
@@ -421,6 +433,11 @@ function Property:LeaveShell()
 
         local coords = self:GetDoorCoords()
         SetEntityCoordsNoOffset(cache.ped, coords.x, coords.y, coords.z, false, false, true)
+        -- with an entrance box they come out with their back to the door
+        if coords.box then
+            SetEntityHeading(cache.ped, (coords.h + 180.0) % 360.0)
+            SetGameplayCamRelativeHeading(0.0)
+        end
 
         self:UnloadFurnitures()
         self.propertyData.furnitures = {}

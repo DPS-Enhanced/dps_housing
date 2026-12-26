@@ -438,6 +438,7 @@ function Property:UpdateDoor(data)
         length = door.length or 1.5,
         width = door.width or 2.2,
         locked = door.locked or false,
+        box = door.box,   -- DPS: where people point to use the door
         -- DPS: the entrance inside stays where it was set when the door outside moves
         inside = type(self.propertyData.door_data) == 'table' and self.propertyData.door_data.inside or nil,
     }
