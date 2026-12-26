@@ -397,6 +397,8 @@ your inventory's item list and to a shop:
 
 ## Recent changes
 
+- **25 December 2026, 2.12.1.** `/materials` waits for the first download of the materials (14 MB) and
+  says so. Before, it gave up after 10 seconds.
 - **25 December 2026, 2.12.0.** Materials for walls and floors, the first part of the house builder:
   102 of them in 10 groups, listed in `shared/materials.lua`. Not seen in game yet. The pieces and the
   pictures are not in this repository. They come from the Quasar shell creator and MLO creator, which

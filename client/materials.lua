@@ -11,10 +11,14 @@ local SLOTS = 60
 
 local worn = { wall = {}, floor = {} } -- slot -> material id
 
+-- The first time, the materials (14 MB) have to be downloaded, which can take well over 10 seconds.
+-- After that the player's game has them saved.
+local LONGEST <const> = 120000
+
 local function dictReady(name)
     if HasStreamedTextureDictLoaded(name) then return true end
     RequestStreamedTextureDict(name, false)
-    local giveUp = GetGameTimer() + 10000
+    local giveUp = GetGameTimer() + LONGEST
     while not HasStreamedTextureDictLoaded(name) and GetGameTimer() < giveUp do Wait(0) end
     return HasStreamedTextureDictLoaded(name)
 end
@@ -71,9 +75,18 @@ local function clearStreet()
     lib.hideTextUI()
 end
 
+local loading = false
+
 local function buildStreet()
-    if not DpsMaterialsReady() then
-        return lib.notify({ title = 'Materials', description = 'The pictures did not load.', type = 'error' })
+    if loading then return end
+    loading = true
+    if not HasStreamedTextureDictLoaded(LOOKS) then
+        lib.notify({ title = 'Materials', description = 'Getting the materials. The first time takes a moment.', type = 'inform' })
+    end
+    local ready = DpsMaterialsReady()
+    loading = false
+    if not ready then
+        return lib.notify({ title = 'Materials', description = 'The materials did not load.', type = 'error' })
     end
 
     local ped = PlayerPedId()
