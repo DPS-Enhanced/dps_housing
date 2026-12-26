@@ -3,7 +3,8 @@
 #dps-plan { cursor: default; }
 #dps-plan .sheet { position: absolute; left: calc(var(--u) * 44); top: calc(var(--u) * 122); display: flex; flex-direction: column; align-items: flex-start; gap: calc(var(--u) * 12); }
 
-/* The tools and the floors: tags in a row, the one in use is lit */
+/* The tools, the floors and the wall height: tags in a row, the one in use is lit */
+#dps-plan .under-paper { display: flex; gap: calc(var(--u) * 16); }
 #dps-plan .tags { display: flex; border-radius: calc(var(--u) * 11); overflow: hidden; }
 #dps-plan .tag { display: flex; align-items: center; height: calc(var(--u) * 40); padding: 0 calc(var(--u) * 14); background: var(--haze-pane); box-shadow: var(--edge-line); font: italic 700 calc(var(--u) * 17) var(--font-label); letter-spacing: 0.03em; text-transform: uppercase; white-space: nowrap; cursor: pointer; }
 #dps-plan .tag + .tag { margin-left: calc(var(--u) * 2); }

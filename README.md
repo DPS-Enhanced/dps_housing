@@ -397,8 +397,21 @@ your inventory's item list and to a shop:
 It builds the inside of a shell home. The shell is a plain empty box (`k4_box_*`), and what is drawn
 is put up inside it as real walls. It does not change a building on the map.
 
-The floor plan is on the left, the real room is behind it. One square is about 7 feet. Lengths show
-in feet while you draw.
+The floor plan is on the left, the real room is behind it. Lengths show in feet while you draw.
+
+There are two sets of pieces, picked under the plan. A home uses one of them, because their sizes
+differ. All the materials work on both.
+
+| Set | One square | Windows | Needs |
+|---|---|---|---|
+| 12 ft walls | About 7 ft | A hole in the wall | `dps_housing_props` |
+| 10 ft walls | About 6.5 ft | A frame with a view behind it | `kq_shellbuilder_props` |
+
+**Windows by day and night.** A shell stands under the street, so there is no real outside. Behind a
+window of the 10 ft set is a picture of the sky, and it follows the game clock: dawn, day, sunset, dusk
+and night. By day some light falls in through the four nearest windows. A window between two rooms has
+no view, you look through it. T shows another time of day while you build. The pictures are in
+`textures/`.
 
 | Key | Does |
 |---|---|
@@ -409,6 +422,7 @@ in feet while you draw.
 | 7 | Looks: what walls and floors are made of |
 | 8 | Erase: click or drag |
 | 9 | Designs: save this one under a name, or use another |
+| T | With 10 ft walls: the time in the windows. Game time, morning, noon, sunset, night |
 | V | Look from above, straight down into the rooms, with the roof off. You stand in it, for scale. V again goes back inside |
 | W A S D, drag, wheel | Move, turn and lift the view. From above the wheel goes closer and further |
 | Backspace | Takes back one change |
@@ -440,6 +454,8 @@ Staff and real estate agents on duty can build. Owners cannot change looks yet.
 
 ## Recent changes
 
+- **25 December 2026, 2.18.0.** The house builder: a second set of pieces with 10 ft walls, and windows
+  that follow the game clock. Not seen in game yet.
 - **25 December 2026, 2.17.1.** The house builder's floor was hidden under the shell's own floor. It is
   about 4 inches higher now. Not seen in game yet.
 - **25 December 2026, 2.17.0.** Designs: save what you drew under a name and use it in other homes. Seen
