@@ -138,12 +138,15 @@ local function open(shell, size, home)
     close()
     DpsMaterialsClear()
     local at, low, high = GetEntityCoords(shell), GetModelDimensions(GetEntityModel(shell))
+    -- A box shell's own floor is thick, and its top is level with the middle of the model. Ours goes on it.
+    local foot = math.max(low.z + 0.1, 0.0)
     live = {
         size = size, home = home, shell = shell, objs = {}, slots = { wall = {}, floor = {} },
-        origin = vec3(at.x + (low.x + high.x) / 2, at.y + (low.y + high.y) / 2, at.z + low.z + 0.1),
+        origin = vec3(at.x + (low.x + high.x) / 2, at.y + (low.y + high.y) / 2, at.z + foot),
         top = at.z + high.z,
     }
-    log('ready in %s: %s by %s squares, %s floors', home and ('property %s'):format(home) or 'the practice box', size.cols, size.rows, size.levels)
+    log('ready in %s: %s by %s squares, %s floors, shell from %.2f to %.2f, floor at %.2f', home and ('property %s'):format(home) or 'the practice box',
+        size.cols, size.rows, size.levels, low.z, high.z, foot)
 end
 
 function DpsBuildUp() return live ~= nil end
