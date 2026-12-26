@@ -13,7 +13,7 @@ local BLANK <const> = {
     kq = { dict = 'kq_shellbuilder_custom', wall = 'kq_sb_wall_tx_%d', floor = 'kq_sb_tile_%d', face = '_d', bumps = '_n' },
 }
 local KQ <const> = { wall = 'wall_xcustom', doorway = 'doorway_xcustom', wallhole = 'wall_window_xcustom', halfwall = 'halfwall_xcustom',
-    quarterwall = 'quartwall_xcustom', floor = 'tile_xcustom' }
+    quarterwall = 'quartwall_xcustom', arch = 'arch_xcustom', floor = 'tile_xcustom' }
 local LOOKS = 'qs_mlo_textures'    -- where the materials are
 local SLOTS = 60
 

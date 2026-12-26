@@ -507,6 +507,11 @@ function Property:GiveMenus(garden)
         Framework[Config.Radial].AddRadialOption("build_menu", "Build", "ruler-combined", function() DpsBuildOpen(1) end,
             "dps_housing:build", {})
     end
+
+    if self.mayDesign and not garden then
+        Framework[Config.Radial].AddRadialOption("design_menu", "Design", "paint-roller", function() DpsBuildOpen(1, true) end,
+            "dps_housing:design", {})
+    end
 end
 
 function Property:RemoveMenus(force)
@@ -521,6 +526,11 @@ function Property:RemoveMenus(force)
     if self.mayBuild then
         self.mayBuild = nil
         Framework[Config.Radial].RemoveRadialOption("build_menu")
+    end
+
+    if self.mayDesign then
+        self.mayDesign = nil
+        Framework[Config.Radial].RemoveRadialOption("design_menu")
     end
 end
 

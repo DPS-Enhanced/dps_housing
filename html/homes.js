@@ -72,6 +72,7 @@
   // what is on the floor when nobody has picked anything yet
   const FLOORS = { kit: 'tile_marble_floor', bath: 'tile_hex_white', wash: 'tile_slate_floor', bed: 'fabric_carpet_grey', closet: 'fabric_carpet_grey' };
   const WINDOWS = { live: 1, kit: 1, bed: 1, other: 1 };   // the rooms that get windows
+  const SHUT = { bed: 1, bath: 1, closet: 1, wash: 1, other: 1 };   // the rooms that get a door
 
   const id = (e) => e.join(':');
 
@@ -108,7 +109,17 @@
         plan.stairs.push({ l, c, r, d });
         steps[id([c, r])] = steps[id([c + way[0], r + way[1]])] = true;
       }
-      Object.values(wallsOf(f, open)).forEach((w) => plan.walls.push({ l, ...w, m: looks.wall }));
+      const kindAt = (c, r) => (f.r.find(([, , c0, r0, w, h]) => c >= c0 && r >= r0 && c < c0 + w && r < r0 + h) || [])[1];
+      Object.values(wallsOf(f, open)).forEach((w) => {
+        const piece = { l, ...w, m: looks.wall };
+        if (w.s === 'doorway') {
+          // every doorway has a frame. The way in, and the rooms that want to be shut, have a door
+          const sides = [kindAt(w.c, w.r), w.a === 0 ? kindAt(w.c, w.r + 1) : kindAt(w.c + 1, w.r)];
+          piece.e = true;
+          if (sides.includes(undefined)) piece.d = 'front'; else if (sides.some((k) => SHUT[k])) piece.d = 'white';
+        }
+        plan.walls.push(piece);
+      });
       f.r.forEach(([name, kind, c0, r0, w, h]) => {
         if (name) plan.names.push({ l, c: c0, r: r0, w, h, n: name });
         for (let c = c0; c < c0 + w; c++) for (let r = r0; r < r0 + h; r++) {

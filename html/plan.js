@@ -1,12 +1,14 @@
 // The house builder's drawing screen: the DPS Look part PlanDraw. The floor plan is on the left, and
 // the real home stands behind it. Every change goes to the game, which puts the pieces up at once.
 // It goes in seven steps, from the first questions (html/homes.js) to saving. Any step can be opened at any time.
+// Design is the same screen without the floor plan: the player clicks things in the real room.
 // What a plan is, is written in shared/plan.lua. The game and the server both check it.
 (() => {
   const root = document.createElement('div');
   root.id = 'dps-plan';
   root.className = 'dps-over';
   root.innerHTML = `
+    <svg class="glow"></svg>
     <header class="dps-title"><span class="mark"></span><div><p class="eyebrow"></p><h2>House builder</h2></div></header>
     <div class="sheet">
       <div class="tags steps"></div>
@@ -72,7 +74,8 @@
   const TIMES = [['clock', 'Game time'], ['dawn', 'Morning'], ['day', 'Noon'], ['sunset', 'Sunset'], ['night', 'Night']];
   const OPENINGS = { doorway: 'doorway', wallhole: 'wallhole', halfwall: 'halfwall', plain: 'wall' };   // tool -> what the wall becomes
   const WAY = [[0, -1], [1, 0], [0, 1], [-1, 0]];   // the same as in shared/plan.lua
-  const STARTER = 'kq';               // the starter homes are made of these pieces
+  const STILL = 6;                    // a click in the room may slip this many pixels
+  const STARTER = 'kq';              // the starter homes are made of these pieces
 
   let open = false, asking = false;
   let busyWith = '';                  // what the screen is waiting for, nothing can be clicked
@@ -98,6 +101,13 @@
   let designs = [], page = 0, chosen = null, busy = false;
   let time = 0;                       // what time it is in the windows, one of TIMES
   let shown = '';                     // what the looks panel shows now
+  let fitting = {};                   // the window and the doorway in hand: { t, e, d }, as in shared/plan.lua
+  let design = false;                 // in the room, not on the plan
+  let hover = null, picked = null;    // what the mouse is on, and what was clicked: { what, l, a, c, r, high }
+  let reach = {};                     // how much of it, for each kind of thing
+  let mouse = null;                   // the mouse on the screen
+  let moved = 0;                      // how far the mouse went since the button went down
+  let first = null, peeking = false;  // the plan as it was, and whether it is being shown
   const held = {};
 
   // ---- the plan
@@ -111,13 +121,30 @@
   const holeAt = (l, c, r, p) => stairsAt(l - 1, c, r, p);
   const inside = (c, r) => c >= 1 && r >= 1 && c <= grid().cols && r <= grid().rows;
   const inHouse = (l, c, r) => !!(floorAt(l, c, r) || holeAt(l, c, r));
-  const count = (p = plan) => p.walls.length + p.floors.length + p.stairs.length + p.ceilings.length;
+  const count = (p = plan) => p.floors.length + p.stairs.length + p.ceilings.length + p.walls.reduce((n, w) => n + 1 + !!w.b + !!w.d + !!w.e, 0);
   const remove = (from_, piece) => { if (piece) from_.splice(from_.indexOf(piece), 1); };
   const painting = () => tool === 'paint' || tool === 'ceiling';
 
   function setWall(l, a, c, r, s, m) {
     const w = wallAt(l, a, c, r);
-    if (w) w.s = s; else plan.walls.push({ l, a, c, r, s, m: m || mat.wall });
+    if (!w) return plan.walls.push({ l, a, c, r, s, m: m || mat.wall });
+    if (w.s !== s) { delete w.t; delete w.e; delete w.d; }
+    w.s = s;
+  }
+  ///What stands on the two sides of a wall. The high side is the one of the higher row or column.
+  const beside = (w, high) => inHouse(w.l, w.a === 1 && high ? w.c + 1 : w.c, w.a === 0 && high ? w.r + 1 : w.r);
+  const lookOf = (w, high) => (high && w.b) || w.m;
+  ///Gives one side of a wall a look. A wall with nothing on its other side gets it on both, which saves a piece.
+  function dye(w, high, id) {
+    const low_ = beside(w, !high) ? (high ? w.m : id) : id, high_ = beside(w, !high) ? (high ? id : lookOf(w, true)) : id;
+    w.m = low_;
+    if (high_ === low_) delete w.b; else w.b = high_;
+  }
+  ///Gives a window or a doorway its style, its frame and its door.
+  function fitOut(w, f) {
+    if (f.t > 1) w.t = f.t; else delete w.t;
+    if (f.e) w.e = true; else delete w.e;
+    if (f.d && !(f.t > 1)) w.d = f.d; else delete w.d;
   }
   function setFloor(l, c, r) {
     if (inside(c, r) && !holeAt(l, c, r) && !floorAt(l, c, r)) plan.floors.push({ l, c, r, m: mat.floor });
@@ -278,19 +305,24 @@
     return { c0: Math.min(...c) - 1, c1: Math.max(...c), r0: Math.min(...r) - 1, r1: Math.max(...r) };
   }
   ///Every square that can be reached without going through a wall, a doorway or a window.
-  function room(s) {
+  function room(s, l = level) {
     const seen = {}, out = [], todo = [s];
     while (todo.length) {
       const o = todo.pop(), key = `${o.c}:${o.r}`;
       if (seen[key] || !inside(o.c, o.r)) continue;
       seen[key] = true;
       out.push(o);
-      if (!wallAt(level, 0, o.c, o.r - 1)) todo.push({ c: o.c, r: o.r - 1 });
-      if (!wallAt(level, 0, o.c, o.r)) todo.push({ c: o.c, r: o.r + 1 });
-      if (!wallAt(level, 1, o.c - 1, o.r)) todo.push({ c: o.c - 1, r: o.r });
-      if (!wallAt(level, 1, o.c, o.r)) todo.push({ c: o.c + 1, r: o.r });
+      if (!wallAt(l, 0, o.c, o.r - 1)) todo.push({ c: o.c, r: o.r - 1 });
+      if (!wallAt(l, 0, o.c, o.r)) todo.push({ c: o.c, r: o.r + 1 });
+      if (!wallAt(l, 1, o.c - 1, o.r)) todo.push({ c: o.c - 1, r: o.r });
+      if (!wallAt(l, 1, o.c, o.r)) todo.push({ c: o.c + 1, r: o.r });
     }
     return out;
+  }
+  ///The walls round some squares, each with the side that is on the inside: { w, high }.
+  function wallsRound(l, cells) {
+    return cells.flatMap((o) => [[0, o.c, o.r - 1, true], [0, o.c, o.r, false], [1, o.c - 1, o.r, true], [1, o.c, o.r, false]]
+      .map(([a, c, r, high]) => ({ w: wallAt(l, a, c, r), high })).filter((s) => s.w));
   }
   function stairsHere(s) {
     const st = { l: level, c: s.c, r: s.r, d: turn };
@@ -327,14 +359,17 @@
     if (!inside(s.c, s.r)) return [];
     const cells = room(s);
     if (kind === 'floor') return cells.map((o) => floorAt(level, o.c, o.r)).filter(Boolean);
-    const out = new Set();
-    cells.forEach((o) => [[0, o.c, o.r - 1], [0, o.c, o.r], [1, o.c - 1, o.r], [1, o.c, o.r]].forEach((w) => out.add(wallAt(level, w[0], w[1], w[2]))));
-    out.delete(undefined);
-    return [...out];
+    return [...new Set(wallsRound(level, cells).map((s) => s.w))];
   }
+  ///On the plan one piece or a whole floor changes both sides of its walls. A room only changes its own side.
   function paint(quiet) {
-    const pieces = toPaint(at);
-    if (pieces.length) return change(() => pieces.forEach((p) => { if (kind === 'ceiling') setCeiling(level, p.c, p.r, true); else p.m = mat[kind]; }));
+    const pieces = toPaint(at), s = square(at);
+    if (pieces.length) {
+      return change(() => {
+        if (kind === 'wall' && scope === 'room') return wallsRound(level, room(s)).forEach((o) => dye(o.w, o.high, mat.wall));
+        pieces.forEach((p) => { if (kind === 'ceiling') setCeiling(level, p.c, p.r, true); else { p.m = mat[kind]; delete p.b; } });
+      });
+    }
     if (!quiet) refuse(kind === 'wall' ? 'There is no wall here' : kind === 'floor' ? 'There is no floor here' : 'A ceiling needs a floor under it');
   }
   function take(id) {
@@ -362,6 +397,7 @@
     const l = part(a, b, 0.24), r = part(a, b, 0.76);
     const posts = seg('post', a, l) + seg('post', r, b);
     if (w.s === 'wallhole') return posts + seg('thin', l, r);
+    if (!w.d && plan.set === STARTER) return posts;
     const reach = [l[0] + (w.a === 0 ? 0 : 0.5), l[1] + (w.a === 0 ? 0.5 : 0)];
     return `${posts}<path class="swing" d="M${X(l[0])} ${Y(l[1])}L${X(reach[0])} ${Y(reach[1])}"/>`;
   }
@@ -452,8 +488,166 @@
     return block('goes', e.square.c, e.square.r);
   }
 
+  // ---- Design: what is under the mouse in the real room. The game sends where the camera is.
+  const RAD = Math.PI / 180;
+  const KINDS_OF = { wall: 'Wall', floor: 'Floor', ceiling: 'Ceiling', wallhole: 'Window', doorway: 'Doorway' };
+  const REACHES = {
+    wall: [['wall', 'Whole wall'], ['room', 'Room'], ['one', 'One piece']], floor: [['room', 'Room'], ['one', 'One piece']], ceiling: [['room', 'Room'], ['one', 'One piece']],
+    wallhole: [['one', 'This one'], ['room', 'Room'], ['home', 'Whole house']], doorway: [['one', 'This one'], ['room', 'Room'], ['home', 'Whole house']],
+  };
+  const LOW = { halfwall: 1.35, quarterwall: 0.9 };                                                        // how high these are, in metres
+  const HOLES = { doorway: { from: 0.18, to: 0.82, low: 0, high: 2.45 }, wallhole: { from: 0.08, to: 0.92, low: 0.4, high: 2.7 } };   // the part of the wall that counts as the opening
+  const footOf = (l) => (l - 1) * grid().level + 0.03;
+  const topOf = (w) => footOf(w.l) + (LOW[w.s] || grid().level - 0.07);
+  const dot3 = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+
+  function eye() {
+    const h = cam.h * RAD, p = cam.p * RAD, cell = grid().cell;
+    return {
+      at: [cam.c * cell, cam.r * cell, cam.z], tan: Math.tan(cam.f * RAD / 2), wide: window.innerWidth / window.innerHeight,
+      ahead: [-Math.sin(h) * Math.cos(p), Math.cos(h) * Math.cos(p), Math.sin(p)], right: [Math.cos(h), Math.sin(h), 0],
+      up: [Math.sin(h) * Math.sin(p), -Math.cos(h) * Math.sin(p), Math.cos(p)],
+    };
+  }
+  ///The nearest wall, floor or ceiling under a point of the screen.
+  function under(m) {
+    if (!cam || cam.z === undefined || !m) return null;
+    const e = eye(), cell = grid().cell;
+    const x = (2 * m.x / window.innerWidth - 1) * e.tan * e.wide, y = (1 - 2 * m.y / window.innerHeight) * e.tan;
+    const way = [0, 1, 2].map((i) => e.ahead[i] + e.right[i] * x + e.up[i] * y);
+    let best = null, near = Infinity;
+    const hit = (i, plane) => {   // how far along the ray the plane is, when it is nearer than what was found
+      const far = Math.abs(way[i]) < 1e-6 ? -1 : (plane - e.at[i]) / way[i];
+      return far > 0.05 && far < near ? far : 0;
+    };
+    plan.walls.forEach((w) => {
+      const across = w.a === 0, i = across ? 1 : 0, line = (across ? w.r : w.c) * cell, far = hit(i, line);
+      if (!far) return;
+      const along = (e.at[1 - i] + way[1 - i] * far) / cell - ((across ? w.c : w.r) - 1), z = e.at[2] + way[2] * far;
+      if (along < 0 || along > 1 || z < footOf(w.l) || z > topOf(w)) return;
+      const o = HOLES[w.s], up_ = z - footOf(w.l);
+      near = far;
+      best = { what: o && along > o.from && along < o.to && up_ > o.low && up_ < o.high ? w.s : 'wall', l: w.l, a: w.a, c: w.c, r: w.r, high: e.at[i] > line };
+    });
+    const flat = (list_, what, z) => {
+      const planes = {};
+      list_.forEach((f) => { planes[f.l] = true; });
+      Object.keys(planes).map(Number).forEach((l) => {
+        const far = hit(2, z(l));
+        if (!far) return;
+        const c = Math.floor((e.at[0] + way[0] * far) / cell) + 1, r = Math.floor((e.at[1] + way[1] * far) / cell) + 1;
+        if (list_.some((f) => f.l === l && f.c === c && f.r === r)) { near = far; best = { what, l, c, r }; }
+      });
+    };
+    flat(plan.floors, 'floor', footOf);
+    flat(plan.ceilings, 'ceiling', (l) => footOf(l) + grid().level - 0.07);
+    return best;
+  }
+  ///The square of the room a thing was clicked from.
+  const roomSquare = (p) => (p.a === undefined ? { c: p.c, r: p.r } : { c: p.a === 1 && p.high ? p.c + 1 : p.c, r: p.a === 0 && p.high ? p.r + 1 : p.r });
+  ///A wall from corner to corner, on the side it is seen from: it ends where another wall meets it on that side.
+  function wholeWall(p) {
+    const out = [wallAt(p.l, p.a, p.c, p.r)], side = roomSquare(p);
+    [-1, 1].forEach((by) => {
+      for (let i = p.a === 0 ? p.c : p.r; ; i += by) {
+        const joint = by > 0 ? i : i - 1;
+        if (p.a === 0 ? wallAt(p.l, 1, joint, side.r) : wallAt(p.l, 0, side.c, joint)) return;
+        const w = p.a === 0 ? wallAt(p.l, 0, i + by, p.r) : wallAt(p.l, 1, p.c, i + by);
+        if (!w) return;
+        out.push(w);
+      }
+    });
+    return out;
+  }
+  ///Everything a choice changes: walls with their side, floors, or squares of a ceiling. Empty when the thing is gone.
+  function parts(p, how = reach[p.what]) {
+    if (p.what === 'floor' || p.what === 'ceiling') {
+      const of = p.what === 'floor' ? floorAt : ceilingAt, own = of(p.l, p.c, p.r);
+      if (!own) return [];
+      return how === 'one' ? [own] : room(p, p.l).map((o) => of(p.l, o.c, o.r)).filter(Boolean);
+    }
+    const own = wallAt(p.l, p.a, p.c, p.r);
+    if (!own || (p.what !== 'wall' && own.s !== p.what)) return [];
+    if (how === 'one') return [{ w: own, high: p.high }];
+    if (p.what === 'wall') return how === 'room' ? wallsRound(p.l, room(roomSquare(p), p.l)) : wholeWall(p).map((w) => ({ w, high: p.high }));
+    if (how === 'home') return plan.walls.filter((w) => w.s === p.what).map((w) => ({ w, high: p.high }));
+    return wallsRound(p.l, room(roomSquare(p), p.l)).filter((o) => o.w.s === p.what);
+  }
+  const lookNow = (p) => { const o = parts(p, 'one')[0]; return o && (o.w ? lookOf(o.w, o.high) : o.m); };
+
+  ///A flat shape in the room, as it is on the screen. What is behind the camera is cut off.
+  function project(points) {
+    const e = eye(), seen = [];
+    const own = points.map((p) => { const v = [p[0] - e.at[0], p[1] - e.at[1], p[2] - e.at[2]]; return [dot3(v, e.right), dot3(v, e.up), dot3(v, e.ahead)]; });
+    own.forEach((p, i) => {
+      const q_ = own[(i + 1) % own.length], front = p[2] > 0.05;
+      if (front) seen.push(p);
+      if (front !== q_[2] > 0.05) { const t = (0.05 - p[2]) / (q_[2] - p[2]); seen.push([p[0] + (q_[0] - p[0]) * t, p[1] + (q_[1] - p[1]) * t, 0.05]); }
+    });
+    return seen.map((p) => `${((0.5 + p[0] / (p[2] * e.tan * e.wide) / 2) * window.innerWidth).toFixed(1)} ${((0.5 - p[1] / (p[2] * e.tan) / 2) * window.innerHeight).toFixed(1)}`);
+  }
+  ///The shapes of a thing: the pieces to fill, and the lines round them all.
+  function shapes(p, how) {
+    const cell = grid().cell, fills = [], lines = {};
+    const line = (a, b) => { const key = [a, b].map((o) => o.map((n) => n.toFixed(2)).join()).sort().join('|'); if (lines[key]) delete lines[key]; else lines[key] = [a, b]; };
+    parts(p, how).forEach((o) => {
+      let q_;
+      if (o.w) {
+        const { w } = o, h = HOLES[p.what], n = (w.a === 0 ? w.c : w.r) - 1, from_ = (n + (h ? h.from : 0)) * cell, to = (n + (h ? h.to : 1)) * cell;
+        const low = footOf(w.l) + (h ? h.low : 0), high = h ? footOf(w.l) + h.high : topOf(w), at_ = (w.a === 0 ? w.r : w.c) * cell;
+        q_ = [[from_, low], [to, low], [to, high], [from_, high]].map(([s, z]) => (w.a === 0 ? [s, at_, z] : [at_, s, z]));
+      } else {
+        const z = footOf(o.l) + (p.what === 'ceiling' ? grid().level - 0.07 : 0);
+        q_ = [[o.c - 1, o.r - 1], [o.c, o.r - 1], [o.c, o.r], [o.c - 1, o.r]].map(([c, r]) => [c * cell, r * cell, z]);
+      }
+      fills.push(q_);
+      q_.forEach((a, i) => line(a, q_[(i + 1) % 4]));
+    });
+    return { fills, lines: Object.values(lines) };
+  }
+  function drawGlow() {
+    const path = (points, end) => { const s = project(points); return s.length > 1 ? `M${s.join('L')}${end}` : ''; };
+    let out = '';
+    if (cam && cam.z !== undefined && !asking && !peeking) {
+      const same = hover && picked && ['what', 'l', 'a', 'c', 'r', 'high'].every((k) => hover[k] === picked[k]);
+      if (hover && !look && !same) out += `<path class="lit" d="${shapes(hover, hover.what === 'wall' ? 'wall' : undefined).fills.map((f) => path(f, 'Z')).join('')}"/>`;
+      if (picked) out += `<path class="round" d="${shapes(picked).lines.map((l) => path(l, '')).join('')}"/>`;
+    }
+    $('.glow').innerHTML = out;
+  }
+  function choose(p) {
+    picked = p;
+    if (p && !HOLES[p.what]) { const id = lookNow(p); group = Math.max(0, set.looks.findIndex((g) => g.items.some((m) => m.id === id))); }
+    words(); draw();
+  }
+  ///A look for the thing that was clicked.
+  function wear(id) {
+    change(() => parts(picked).forEach((o) => { if (o.w) dye(o.w, o.high, id); else o.m = id; }));
+    words();
+  }
+  ///From the plan to the room and back. Only the floor plan can move walls, and an owner may not.
+  async function goDesign(on_) {
+    if (on_ === design || (!on_ && set.only)) return;
+    if (on_ && !count()) return refuse('Draw something first');
+    still();
+    if (on_) first = copy(plan);
+    design = on_; above = false; at = null; from = null; look = null; hover = null; picked = null; cam = null;
+    if (!on_ && step === START) { step = START + 1; tool = STEPS[step].tools[0]; }
+    await post('planInside', { on: on_ });
+    if (!open) return;
+    fit(); words(); draw();
+  }
+  function peek(on_) {
+    if (on_ === peeking) return;
+    peeking = on_;
+    post('planPeek', on_ ? { plan: first } : {});
+    words(); draw();
+  }
+
   function draw() {
     if (!open || !plan) return;
+    if (design) return drawGlow();
+    $('.glow').innerHTML = '';
     if (step === START) {
       const { home } = answers();
       $('.paper svg').innerHTML = sheet(home ? starter(home) : empty(STARTER), Math.min(level, q.floors), '', true) + scale();
@@ -474,7 +668,7 @@
 
   ///The questions of the first step.
   function questions(rows, home) {
-    const on = step === START && !asking;
+    const on = step === START && !asking && !design;
     $('.start').style.display = on ? '' : 'none';
     if (!on) return;
     $('.start').innerHTML = `<div class="shelf">${rows.map((r) => (r.all.length === 1 ? `<p class="ask-for only">${r.title}<b>${r.all[0][1]}</b></p>` : `<p class="ask-for">${r.title}</p>${tags(r.all.map((v) => [`${r.key}:${v[0]}`, v[1]]), 'answer', `${r.key}:${q[r.key]}`)}`)).join('')}
@@ -482,19 +676,56 @@
       <div class="shelf"><p class="ask-for">Or start empty</p>${tags(Object.keys(set.sets).sort().map((id) => [id, set.sets[id].name]), 'empty')}</div>`;
   }
 
-  ///The looks to pick from, under the help line. Made again only when something in it changed.
-  function panel() {
-    const on = painting() && !asking, now = on ? [kind, scope, group, mat[kind], ready, plan.set].join() : '';
-    if (now === shown) return;
-    shown = now;
-    $('.looks').style.display = on ? '' : 'none';
-    if (!on) return;
-    const order = set.looks.map((g, i) => ({ g, i })).filter(({ g }) => g.on !== 'ceiling' || (kind === 'ceiling' && g.set === plan.set)).sort((a, b) => (b.g.on === kind) - (a.g.on === kind));
+  ///The groups of looks for a wall, a floor or a ceiling, and the pictures of the open group. now: the one in use.
+  function pictures(k, now) {
+    const order = set.looks.map((g, i) => ({ g, i })).filter(({ g }) => g.on !== 'ceiling' || (k === 'ceiling' && g.set === plan.set)).sort((a, b) => (b.g.on === k) - (a.g.on === k));
+    const open_ = order.some((o) => o.i === group) ? group : order[0].i;
     const picture = (m) => (m.mark ? `<b>${m.mark}</b>` : ready ? `<i style="background-image:url('${PICTURES}${m.id}')"></i>` : '');
-    $('.looks').innerHTML = `${kind === 'ceiling' ? '' : tags(KINDS, 'kind', kind)}${tags(SCOPES, 'scope', scope)}
-      <div class="shelf"><div class="groups">${order.map(({ g, i }) => `<span class="group${i === group ? ' on' : ''}" data-group="${i}">${g.name}</span>`).join('')}</div>
-      <div class="swatches">${set.looks[group].items.map((m) => `<span class="swatch${m.id === mat[kind] ? ' on' : ''}" data-look="${m.id}" style="background-color:${m.color}">${picture(m)}</span>`).join('')}</div>
-      <p class="name">${names[mat[kind]] || ''}</p></div>`;
+    return `<div class="shelf"><div class="groups">${order.map(({ g, i }) => `<span class="group${i === open_ ? ' on' : ''}" data-group="${i}">${g.name}</span>`).join('')}</div>
+      <div class="swatches">${set.looks[open_].items.map((m) => `<span class="swatch${m.id === now ? ' on' : ''}" data-look="${m.id}" style="background-color:${m.color}">${picture(m)}</span>`).join('')}</div>
+      <p class="name" data-now="${now}">${names[now] || ''}</p></div>`;
+  }
+  ///What a window or a doorway can be. f: what it is now, { t, e, d }.
+  function openings(what, f) {
+    const styles = list(set.styles[plan.set] && set.styles[plan.set][what]);
+    if (!styles.length) return `<div class="shelf"><p class="quiet">With ${grid().name} there is one kind. The 10 ft walls have more.</p></div>`;
+    const row = (title, key, all, is) => `<p class="ask-for">${title}</p>${tags(all.map(([v, name]) => [`${key}:${v}`, name]), 'fit', `${key}:${is}`)}`;
+    let out = row('Style', 't', styles.map((name, i) => [i + 1, name]), f.t || 1);
+    if (what === 'doorway') {
+      out += row('Molding round it', 'e', [[1, 'Yes'], [0, 'No']], f.e ? 1 : 0);
+      if (!(f.t > 1)) {
+        const door = set.doors.find((d) => d.id === f.d);
+        out += `<p class="ask-for">Door</p><div class="swatches"><span class="swatch none-door${door ? '' : ' on'}" data-door="">None</span>${set.doors.map((d) => `<span class="swatch${d === door ? ' on' : ''}" data-door="${d.id}" style="background-color:${d.color}"></span>`).join('')}</div>
+          <p class="name" data-now="${door ? door.id : ''}">${door ? door.name : 'No door'}</p>`;
+      }
+    }
+    return `<div class="shelf fits">${out}</div>`;
+  }
+  ///The card of the thing that was clicked in the room.
+  function card() {
+    if (!picked) return '';
+    const own = wallAt(picked.l, picked.a, picked.c, picked.r), hole = own && HOLES[own.s];
+    return `${hole ? tags([[own.s, KINDS_OF[own.s]], ['wall', 'Wall']], 'part', picked.what) : ''}${tags(REACHES[picked.what], 'reach', reach[picked.what])}
+      ${HOLES[picked.what] ? openings(picked.what, own) : pictures(picked.what, lookNow(picked))}`;
+  }
+  ///The choices under the help line. Made again only when something in it changed.
+  function panel() {
+    let html = '';
+    if (asking || peeking) html = '';
+    else if (design) html = card();
+    else if (painting()) html = `${kind === 'ceiling' ? '' : tags(KINDS, 'kind', kind)}${tags(SCOPES, 'scope', scope)}${pictures(kind, mat[kind])}`;
+    else if (fitting[tool]) html = openings(tool, fitting[tool]);
+    if (html === shown) return;
+    shown = html;
+    $('.looks').style.display = html ? '' : 'none';
+    $('.looks').innerHTML = html;
+  }
+  ///A style, a frame or a door was picked: for what was clicked in the room, or for the next one on the plan.
+  function pickFit(key, v) {
+    const set_ = (f) => ({ t: f.t || 1, e: !!f.e, d: f.d || '', [key]: v });
+    if (!design) { fitting[tool] = set_(fitting[tool]); return words(); }
+    change(() => parts(picked).forEach(({ w }) => fitOut(w, set_(w))));
+    words();
   }
 
   // ---- designs: plans with a name, kept on the server
@@ -569,11 +800,15 @@
 
   function words() {
     if (!set) return;
+    if (design && picked && !parts(picked, 'one').length) picked = null;
+    root.classList.toggle('design', design);
+    root.classList.toggle('asking', !!asking);
+    $('h2').textContent = design ? 'Design' : 'House builder';
+    if (design) return designWords();
     const first = step === START, { rows, home } = first ? answers() : {};
     questions(rows, home);
     panel();
     shelf();
-    root.classList.toggle('asking', !!asking);
     root.classList.toggle('bad', !!why);
     root.classList.toggle('first', first);
     $('.steps').innerHTML = STEPS.map((s, i) => `<span class="tag${i === step ? ' on' : ''}" data-step="${i}"><i>${i + 1}</i>${s.name}</span>`).join('');
@@ -603,15 +838,50 @@
     const next = STEPS[step + 1];
     $('.onward').style.display = asking || first ? 'none' : '';
     $('.onward').innerHTML = `${step === UPSTAIRS && level < grid().levels ? '<span class="dps-button" data-do="up">Copy outside walls up</span>' : ''}
+      ${step > CEILINGS && count() ? '<span class="dps-button" data-do="walkin">Design in the room</span>' : ''}
       ${next ? `<span class="dps-button lead" data-do="next">Next: ${next.name}</span>` : set.saves ? '<span class="dps-button lead" data-do="save">Save this home</span>' : ''}`;
     if (asking) { $('.ask .says').textContent = asking.text; $('.ask [data-a="yes"]').textContent = asking.yes; }
     const keys = asking ? [['Enter', asking.yes], ['Esc', 'Back']] : first ? [['1 - 7', 'Steps'], home && ['Enter', 'Draw my house'], ['Esc', 'Leave']] : [
       ['1 - 7', 'Steps'], own.length > 1 && ['Q E', 'Tools'], tool === 'stairs' && ['R', 'Turn'], painting() && ['Right click', 'Copy a look'], ['Backspace', 'Undo'],
-      grid().view && ['T', 'Window time'], ['V', above ? 'From inside' : 'From above'], ['W A S D', 'Move'],
+      grid().view && ['T', 'Window time'], count() > 0 && ['F', 'Design in the room'], ['V', above ? 'From inside' : 'From above'], ['W A S D', 'Move'],
       !above && ['Drag', 'Turn'], ['Wheel', above ? 'Closer, further' : 'Up, down'], ['Tab', 'Walk round'],
       next ? ['Enter', 'Next step'] : set.saves && ['Enter', 'Save'], ['Esc', 'Leave'],
     ];
+    hints(keys);
+  }
+  function hints(keys) {
     $('.dps-hints').innerHTML = keys.filter(Boolean).map((h) => `<div class="dps-hint">${(/^. ./.test(h[0]) && h[0] !== '1 - 7' ? h[0].split(' ') : [h[0]]).map((k) => `<kbd>${k}</kbd>`).join('')}<span>${h[1]}</span></div>`).join('');
+  }
+  ///The words of Design: what was clicked, its card, and the keys.
+  function designWords() {
+    questions();
+    shelf();
+    panel();
+    root.classList.toggle('bad', !!why);
+    root.classList.remove('first');
+    const most = Math.max(1, ...plan.floors.map((f) => f.l)), now = picked ? picked.l : level;
+    $('.levels').style.display = most > 1 ? '' : 'none';
+    $('.levels').innerHTML = Array.from({ length: most }, (_, i) => `<span class="tag${i + 1 === now ? ' on' : ''}" data-level="${i + 1}">Floor ${i + 1}</span>`).join('');
+    const n = picked ? parts(picked) : [];
+    const facts = [
+      picked && picked.what === 'wall' && reach.wall !== 'room' && ['Width', `${feet(n.length)} ft`],
+      picked && (picked.what === 'floor' || picked.what === 'ceiling') && ['Size', landOf(n.length, plan.set)],
+      picked && HOLES[picked.what] && n.length > 1 && ['Changes', `${n.length} at once`],
+      (!picked || changed) && ['Changes saved', !set.saves ? 'Practice box' : changed ? 'Not yet' : 'Yes'],
+    ].filter(Boolean);
+    $('.dps-info').innerHTML = `<p class="eyebrow">${peeking ? 'How it was' : picked ? KINDS_OF[picked.what] : 'Your home'}</p>
+      ${facts.map((f) => `<div class="fact"><span>${f[0]}</span><b>${f[1]}</b></div>`).join('')}
+      ${ready ? '' : '<p class="quiet">Getting the walls and floors. The first time takes a moment.</p>'}`;
+    $('.dps-note .head').textContent = why || busyWith || (picked ? 'Pick one. It changes at once' : 'Click a wall, the floor, the ceiling, a window or a doorway');
+    $('.dps-note').classList.toggle('bad', !!why);
+    $('.onward').style.display = asking ? 'none' : '';
+    $('.onward').innerHTML = `${set.only ? '' : '<span class="dps-button" data-do="walkout">Floor plan</span>'}${set.saves && changed ? '<span class="dps-button lead" data-do="save">Save</span>' : ''}`;
+    if (asking) { $('.ask .says').textContent = asking.text; $('.ask [data-a="yes"]').textContent = asking.yes; }
+    hints(asking ? [['Enter', asking.yes], ['Esc', 'Back']] : [
+      ['Click', 'Change it'], ['Drag', 'Look round'], ['W A S D', 'Move'], changed && ['Hold C', 'How it was'], past.length > 0 && ['Backspace', 'Undo'],
+      picked && picked.what === 'wallhole' && grid().view && ['T', `Window time: ${TIMES[time][1]}`], ['Tab', 'Walk round'], !set.only && ['F', 'Floor plan'],
+      set.saves && changed && ['Enter', 'Save'], ['Esc', picked ? 'Close the card' : 'Leave'],
+    ]);
   }
 
   function fit() {
@@ -644,7 +914,7 @@
     const own = STEPS[step].tools;
     if (own.length > 1) pick(own[(own.indexOf(tool) + by + own.length) % own.length]);
   }
-  function goLevel(n) { level = n; from = null; if (step !== START) post('planLevel', { level: n }); words(); draw(); }
+  function goLevel(n) { level = n; from = null; if (design) picked = null; if (design || step !== START) post('planLevel', { level: n }); words(); draw(); }
   function go() { post('planGo', { x: (held.d ? 1 : 0) - (held.a ? 1 : 0), y: (held.w ? 1 : 0) - (held.s ? 1 : 0) }); }
   function still() { Object.keys(held).forEach((k) => delete held[k]); go(); }
 
@@ -653,7 +923,11 @@
     const walls = outside(level), cells = area({ c: 1, r: 1 }, { c: grid().cols, r: grid().rows }).filter((s) => inHouse(level, s.c, s.r));
     if (!cells.length || !walls.length) return refuse('There is nothing on this floor to copy');
     change(() => {
-      walls.forEach((w) => { if (!wallAt(level + 1, w.a, w.c, w.r)) setWall(level + 1, w.a, w.c, w.r, w.s === 'doorway' ? 'wall' : w.s, w.m); });
+      walls.forEach((w) => {
+        if (wallAt(level + 1, w.a, w.c, w.r)) return;
+        setWall(level + 1, w.a, w.c, w.r, w.s === 'doorway' ? 'wall' : w.s, lookOf(w, beside(w, true)));
+        if (w.s === 'wallhole') fitOut(wallAt(level + 1, w.a, w.c, w.r), w);
+      });
       fill(level + 1, cells);
     });
     goLevel(level + 1);
@@ -736,7 +1010,10 @@
     } else if (OPENINGS[tool]) {
       const w = nearEdge(at);
       if (tool === 'plain' && !wallAt(level, w.a, w.c, w.r)) return refuse('There is no wall here');
-      change(() => setWall(level, w.a, w.c, w.r, OPENINGS[tool]));
+      change(() => {
+        setWall(level, w.a, w.c, w.r, OPENINGS[tool]);
+        if (fitting[tool] && plan.set === STARTER) fitOut(wallAt(level, w.a, w.c, w.r), fitting[tool]);
+      });
     } else if (tool === 'floor' || tool === 'room') {
       if (inside(s.c, s.r)) { from = Object.assign(s, { moved: false }); draw(); }
     } else if (tool === 'stairs') {
@@ -796,8 +1073,13 @@
         answers();
         fit();
       }
+      if (d.fit) { const [key, v] = d.fit.split(':'); return pickFit(key, key === 'e' ? v === '1' : Number(v)); }
+      if (d.door !== undefined) return pickFit('d', d.door);
+      if (d.part) return choose({ ...picked, what: d.part });
+      if (d.reach) reach[picked.what] = d.reach;
       if (d.scope) scope = d.scope;
       if (d.group) group = Number(d.group);
+      if (d.look && design) return wear(d.look);
       if (d.look) mat[kind] = d.look;
       words();
       return draw();
@@ -807,18 +1089,28 @@
     if (b) {
       e.preventDefault();
       if (b.dataset.do === 'page') { page = (page + 1) % Math.ceil(designs.length / PAGE); chosen = null; return shelf(); }
-      return { keep, use, delete: drop, house: onward, next: onward, save, up }[b.dataset.do]();
+      return { keep, use, delete: drop, house: onward, next: onward, save, up, walkin: () => goDesign(true), walkout: () => goDesign(false) }[b.dataset.do]();
     }
     if (e.target.closest('.start, .looks, .designs, .onward')) return;
     if (e.target.closest('.paper')) return press(e);
+    if (design && e.target.closest('.dps-info, .dps-note')) return;
     look = [e.clientX, e.clientY];
+    moved = design && e.button === 0 ? 0 : Infinity;
   });
   window.addEventListener('mousemove', (e) => {
     if (!open || !set) return;
+    mouse = { x: e.clientX, y: e.clientY };
     if (look) {
-      post('planTurn', { x: e.clientX - look[0], y: e.clientY - look[1] });
+      const x = e.clientX - look[0], y = e.clientY - look[1];
+      moved += Math.abs(x) + Math.abs(y);
+      if (design && moved <= STILL) return;   // a hand is never quite still while it clicks
+      post('planTurn', { x, y });
       look = [e.clientX, e.clientY];
       return;
+    }
+    if (design) {
+      hover = e.target === root || e.target.closest('.glow') ? under(mouse) : null;
+      return draw();
     }
     const over = e.target.closest && e.target.closest('.paper');
     if (!over && !from) { if (at) { at = null; draw(); } return; }
@@ -828,9 +1120,16 @@
   });
   root.addEventListener('mouseover', (e) => {
     const s = e.target.closest('.swatch'), name = $('.looks .name');
-    if (name) name.textContent = names[s ? s.dataset.look : mat[kind]] || '';
+    if (!name) return;
+    const door = s ? s.dataset.door : $('.looks [data-door]') && name.dataset.now;
+    if (door !== undefined && door !== null) name.textContent = (set.doors.find((d) => d.id === door) || { name: 'No door' }).name;
+    else name.textContent = names[s ? s.dataset.look : name.dataset.now] || '';
   });
-  window.addEventListener('mouseup', () => { look = null; if (open && at) release(); });
+  window.addEventListener('mouseup', () => {
+    const clicked = design && look && moved <= STILL && !asking;
+    look = null;
+    if (open && clicked) choose(under(mouse)); else if (open && at) release();
+  });
   root.addEventListener('wheel', (e) => { if (!asking) post('planRise', { by: e.deltaY }); });
   root.addEventListener('click', (e) => {
     const b = asking && e.target.closest('[data-a]');
@@ -855,8 +1154,18 @@
       return;
     }
     if (LOOK[k]) { if (!held[LOOK[k]]) { held[LOOK[k]] = true; go(); } return; }
+    if (peeking) return;
     if (k === 'backspace') return undo();
     if (e.repeat) return;
+    if (design) {
+      if (k === 'c' && changed) peek(true);
+      else if (k === 'enter' && set.saves && changed) save();
+      else if (k === 'escape') { if (picked) choose(null); else leave(); }
+      else if (k === 'f') goDesign(false);
+      else if (k === 't' && grid().view) nextTime();
+      else if (k === 'tab') { still(); post('planWalk'); }
+      return;
+    }
     const n = Number(k);
     if (n >= 1 && n <= STEPS.length) goStep(n - 1);
     else if (k === 'q') nextTool(-1);
@@ -866,14 +1175,16 @@
     else if (step === START) return;
     else if (k === 'r' && tool === 'stairs') { turn = (turn + 1) % 4; draw(); }
     else if (k === 't' && grid().view) nextTime();
+    else if (k === 'f') goDesign(true);
     else if (k === 'v') { above = !above; look = null; post('planAbove', { on: above, level }); words(); }
     else if (k === 'tab') { still(); post('planWalk'); }
   });
   window.addEventListener('keyup', (e) => {
+    if (open && e.key.toLowerCase() === 'c') peek(false);
     const k = LOOK[e.key.toLowerCase()];
     if (open && k && held[k]) { delete held[k]; go(); }
   });
-  window.addEventListener('blur', () => { if (open) { look = null; still(); } });
+  window.addEventListener('blur', () => { if (open) { look = null; still(); peek(false); } });
 
   // ---- the game
   window.addEventListener('message', (e) => {
@@ -887,6 +1198,9 @@
       set.looks.forEach((g) => g.items.forEach((m) => { colors[m.id] = m.color; names[m.id] = m.name; }));
       if (!again) {
         past = []; level = 1; time = 0; turn = 0;
+        first = copy(plan);
+        reach = { wall: 'wall', floor: 'room', ceiling: 'room', wallhole: 'one', doorway: 'one' };
+        fitting = { wallhole: { t: 1 }, doorway: { t: 1, e: true, d: 'white' } };
         post('planTime', {});
         mat = { wall: d.wall, floor: d.floor, ceiling: d.ceiling };
         kind = 'wall'; group = 0;
@@ -894,6 +1208,7 @@
         step = count() ? START + 1 : START;
         tool = STEPS[step].tools[0];
       }
+      design = !!d.inside; hover = null; picked = null; peeking = false; mouse = null;
       above = false; ready = false; shown = null; busy = false; busyWith = ''; chosen = null;
       open = true; asking = false; changed = !!d.changed; why = ''; at = null; from = null; look = null; cam = null;
       Object.keys(held).forEach((k) => delete held[k]);
@@ -904,13 +1219,14 @@
     } else if (d.action === 'dpsPlanClose') {
       open = false; asking = false;
       $('.designs input').blur();
-      root.classList.remove('open', 'bad', 'asking');
+      peeking = false;
+      root.classList.remove('open', 'bad', 'asking', 'design');
     } else if (d.action === 'dpsPlanReady') {
       ready = true;
       if (open) words();
     } else if (d.action === 'dpsPlanCam') {
       cam = d;
-      if (step !== START) draw();
+      if (design) { if (d.l !== level && !picked) { level = d.l; words(); } if (hover) hover = under(mouse); draw(); } else if (step !== START) draw();
     }
   });
 })();
