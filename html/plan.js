@@ -11,6 +11,7 @@
     <svg class="glow"></svg>
     <header class="dps-title"><span class="mark"></span><div><p class="eyebrow"></p><h2>House builder</h2></div></header>
     <div class="sheet">
+      <div class="tags modes"></div>
       <div class="tags steps"></div>
       <div class="tags tools"></div>
       <div class="paper"><svg></svg></div>
@@ -99,6 +100,10 @@
   let colors = {}, names = {};        // look -> its colour, its name
   let ready = false;                  // the pictures of the looks are loaded in the game
   let designs = [], page = 0, chosen = null, busy = false;
+  let houses = null, house = null;    // the houses made here before, null while they are on their way, and the chosen one
+  let drawings = {};                  // the plans of the houses that were looked at
+  let asks = false;                   // the first step shows the questions, not the houses
+  let kept = '';                      // the practice house: '', 'saving', 'yes' or 'no'
   let time = 0;                       // what time it is in the windows, one of TIMES
   let shown = '';                     // what the looks panel shows now
   let fitting = {};                   // the window and the doorway in hand: { t, e, d }, as in shared/plan.lua
@@ -185,6 +190,7 @@
     plan = past.pop();
     changed = true;
     tellGame();
+    if (design && !count()) goDesign(false);
   }
   ///fresh: a new change, which is taken back when the game refuses it.
   async function tellGame(fresh) {
@@ -248,26 +254,97 @@
     return same ? { cols: same.f[0].w, rows: same.f[0].h } : set.sets[STARTER];
   }
   ///Starts the drawing: with a home when there is one, or with nothing, made of the pieces of set 'id'.
+  ///In the practice box it is a new house, and the one before it stays in the list.
   function begin(home, id) {
-    const swap = set.shells && (set.shell.id !== q.size || set.shell.floors !== q.floors);
     const go_ = async () => {
-      if (swap) {
-        busyWith = 'Getting the empty shell';
-        words();
-        const r = await ask('planShell', { id: q.size, floors: q.floors });
-        busyWith = '';
-        if (!open) return;
-        if (!r || !r.sets) return words();
-        set.sets = r.sets; set.shell = r.shell;
-        plan = empty(id); past = []; changed = false; above = false;
+      if (set.shells) {
+        const r = await wait_('Getting the empty shell', 'planShell', { id: q.size, floors: q.floors });
+        if (!r || !r.sets) return;
+        stand(r, empty(id));
       }
       level = 1; from = null;
       change(() => { plan = home ? starter(home) : empty(id); });
+      if (set.shells) past = [];
       goStep(START + 1);
+      if (home) return goDesign(true, true);
       post('planLevel', { level: 1 });
     };
-    if (!count()) return go_();
-    question(`This takes the place of what is drawn now. ${swap ? 'It cannot be brought back.' : 'Backspace brings it back.'}`, home ? 'Draw it' : 'Start empty', go_);
+    if (!count() || (set.shells && kept !== 'no')) return go_();
+    question(set.shells ? 'The house you have now is not saved. It goes.' : 'This takes the place of what is drawn now. Backspace brings it back.', home ? 'Draw it' : 'Start empty', go_);
+  }
+
+  // ---- your houses: the practice box keeps every house
+  const listing = () => !!set.shells && !asks && (!houses || houses.length > 0);
+  const chosenHouse = () => list(houses).find((h) => h.id === house);
+  const storiesOf = (h) => `${h.needs.levels} ${h.needs.levels > 1 ? 'stories' : 'story'}`;
+  ///The practice box has this shell now, with this plan in it.
+  function stand(r, plan_) {
+    set.sets = r.sets; set.shell = r.shell;
+    plan = plan_; past = []; changed = false; above = false; kept = ''; level = 1; from = null;
+  }
+  ///Asks the game something that takes a moment. Nothing can be clicked until it answers.
+  async function wait_(text, name, data) {
+    busyWith = text;
+    words();
+    const r = await ask(name, data);
+    busyWith = '';
+    if (!open) return null;
+    words();
+    return r;
+  }
+  async function fetchHouses() {
+    const r = await post('planHouses');
+    if (!open) return;
+    houses = list(r && r.houses);
+    drawings = {};
+    if (r && houses.some((h) => h.id === r.open)) house = r.open;
+    if (!chosenHouse()) house = houses.length ? houses[0].id : null;
+    lookAt(house);
+  }
+  ///Shows a house of the list on the plan.
+  async function lookAt(id) {
+    house = id;
+    page = Math.max(0, Math.floor(houses.findIndex((h) => h.id === id) / PAGE));
+    level = 1;
+    fit(); words(); draw();
+    if (!id || drawings[id]) return;
+    const r = await post('planHouseGet', { id });
+    if (!open || !r) return;
+    if (r.plan) drawings[id] = take_(r.plan); else if (r.why) refuse(r.why);
+    words(); draw();
+  }
+  async function openHouse() {
+    if (!chosenHouse()) return;
+    const r = await wait_('Opening your house', 'planHouseOpen', { id: house });
+    if (!r || !r.plan) return;
+    stand(r, take_(r.plan));
+    kept = 'yes';
+    goStep(START + 1);
+    goDesign(true, true);
+  }
+  function dropHouse() {
+    const h = chosenHouse();
+    if (!h) return;
+    question(`Delete House ${h.number}? It cannot be brought back.`, 'Delete', async () => {
+      const r = await wait_('Deleting', 'planHouseDelete', { id: h.id });
+      if (!r || !r.ok) return;
+      if (r.gone) { plan = empty(plan.set); past = []; changed = false; kept = ''; }
+      house = null;
+      fetchHouses();
+    });
+  }
+  function turnTo(questions_) { asks = questions_; level = 1; fit(); words(); draw(); }
+  ///Where to stand in a house that was just drawn or opened: a corner of its biggest room, looking across it.
+  function spot() {
+    const { cell, cols, rows } = grid(), low = Math.min(...plan.floors.map((f) => f.l));
+    const rooms = plan.names.filter((n) => n.l === low).sort((a, b) => b.w * b.h - a.w * a.h), n = rooms[0];
+    let c, r, to;
+    if (n) { c = n.c - 1 + n.w * 0.15; r = n.r - 1 + n.h * 0.15; to = [n.w, n.h]; } else {
+      const own = plan.floors.filter((f) => f.l === low), mid = (k) => own.reduce((s, f) => s + f[k], 0) / own.length;
+      const f = own.sort((a, b) => Math.hypot(a.c - mid('c'), a.r - mid('r')) - Math.hypot(b.c - mid('c'), b.r - mid('r')))[0];
+      c = f.c - 0.5; r = f.r - 0.5; to = [0, 1];
+    }
+    return { x: (c - cols / 2) * cell, y: (r - rows / 2) * cell, h: Math.atan2(-to[0], to[1]) * 180 / Math.PI, level: low };
   }
 
   // ---- what is under the pointer
@@ -626,14 +703,17 @@
     words();
   }
   ///From the plan to the room and back. Only the floor plan can move walls, and an owner may not.
-  async function goDesign(on_) {
+  ///land: go and stand in the biggest room.
+  async function goDesign(on_, land) {
     if (on_ === design || (!on_ && set.only)) return;
     if (on_ && !count()) return refuse('Draw something first');
     still();
     if (on_) first = copy(plan);
     design = on_; above = false; at = null; from = null; look = null; hover = null; picked = null; cam = null;
     if (!on_ && step === START) { step = START + 1; tool = STEPS[step].tools[0]; }
-    await post('planInside', { on: on_ });
+    const to = land && plan.floors.length ? spot() : undefined;
+    if (to) level = to.level;
+    await post('planInside', { on: on_, at: to });
     if (!open) return;
     fit(); words(); draw();
   }
@@ -648,6 +728,10 @@
     if (!open || !plan) return;
     if (design) return drawGlow();
     $('.glow').innerHTML = '';
+    if (step === START && listing()) {
+      $('.paper svg').innerHTML = sheet(drawings[house] || empty(STARTER), level, '', true) + scale();
+      return;
+    }
     if (step === START) {
       const { home } = answers();
       $('.paper svg').innerHTML = sheet(home ? starter(home) : empty(STARTER), Math.min(level, q.floors), '', true) + scale();
@@ -671,8 +755,18 @@
     const on = step === START && !asking && !design;
     $('.start').style.display = on ? '' : 'none';
     if (!on) return;
+    if (listing()) {
+      const pages = Math.ceil(list(houses).length / PAGE);
+      const row = (h) => `<div class="row${h.id === house ? ' on' : ''}" data-house="${h.id}"><b>House ${h.number}</b><span>${shellOf(h.box).name}, ${storiesOf(h)}</span></div>`;
+      $('.start').innerHTML = `<div class="shelf">${houses ? houses.slice(page * PAGE, (page + 1) * PAGE).map(row).join('') : '<p class="quiet">Getting your houses.</p>'}
+        ${houses ? `<div class="foot">${pages > 1 ? `<span class="dps-button" data-do="housePage">Page ${page + 1} of ${pages}</span>` : ''}<span class="dps-button" data-do="dropHouse">Delete</span><span class="dps-button lead" data-do="openHouse">Open</span></div>` : ''}</div>
+        <div class="shelf"><div class="foot alone"><span class="dps-button" data-do="newHouse">New house</span></div></div>`;
+      return;
+    }
+    const back = set.shells && list(houses).length ? '<span class="dps-button" data-do="myHouses">Your houses</span>' : '';
     $('.start').innerHTML = `<div class="shelf">${rows.map((r) => (r.all.length === 1 ? `<p class="ask-for only">${r.title}<b>${r.all[0][1]}</b></p>` : `<p class="ask-for">${r.title}</p>${tags(r.all.map((v) => [`${r.key}:${v[0]}`, v[1]]), 'answer', `${r.key}:${q[r.key]}`)}`)).join('')}
-      ${home ? '<div class="foot"><span class="dps-button lead" data-do="house">Draw my house</span></div>' : '<p class="quiet none">There is no ready house like this yet. Start empty and draw your own.</p>'}</div>
+      ${home ? '' : '<p class="quiet none">There is no ready house like this yet. Start empty and draw your own.</p>'}
+      ${home || back ? `<div class="foot">${back}${home ? '<span class="dps-button lead" data-do="house">Draw my house</span>' : ''}</div>` : ''}</div>
       <div class="shelf"><p class="ask-for">Or start empty</p>${tags(Object.keys(set.sets).sort().map((id) => [id, set.sets[id].name]), 'empty')}</div>`;
   }
 
@@ -798,14 +892,19 @@
     ].filter(Boolean);
   }
 
+  ///The practice house saves itself. This says how that goes.
+  const keptFact = () => !set.saves && kept && ['Saved', { saving: 'Saving', yes: 'Yes', no: 'Not yet' }[kept]];
+
   function words() {
     if (!set) return;
     if (design && picked && !parts(picked, 'one').length) picked = null;
     root.classList.toggle('design', design);
     root.classList.toggle('asking', !!asking);
-    $('h2').textContent = design ? 'Design' : 'House builder';
+    const modes = !set.only && !asking && (design || step !== START || count() > 0);
+    $('.modes').style.display = modes ? '' : 'none';
+    $('.modes').innerHTML = [['look', 'Change the look', design], ['walls', 'Move walls', !design && step !== START]].map(([id, name, on]) => `<span class="tag${on ? ' on' : ''}" data-mode="${id}">${name}</span>`).join('');
     if (design) return designWords();
-    const first = step === START, { rows, home } = first ? answers() : {};
+    const first = step === START, { rows, home } = first ? answers() : {}, mine = first && listing(), old = mine && chosenHouse();
     questions(rows, home);
     panel();
     shelf();
@@ -815,11 +914,16 @@
     const own = STEPS[step].tools;
     $('.tools').style.display = own.length > 1 ? '' : 'none';
     $('.tools').innerHTML = own.map((id) => `<span class="tag${id === tool ? ' on' : ''}" data-tool="${id}">${TOOLS[id].name}</span>`).join('');
-    const most = first ? q.floors : grid().levels, now = Math.min(level, most);
+    const most = mine ? (old ? old.needs.levels : 1) : first ? q.floors : grid().levels, now = Math.min(level, most);
     $('.levels').style.display = most > 1 ? '' : 'none';
     $('.levels').innerHTML = Array.from({ length: most }, (_, i) => `<span class="tag${i + 1 === now ? ' on' : ''}" data-level="${i + 1}">Floor ${i + 1}</span>`).join('');
     const box_ = first ? shellSquares(home) : grid(), id = first ? STARTER : plan.set;
-    const facts = [
+    const seen = old && drawings[house];
+    const facts = mine ? [
+      seen && ['Floor space', landOf(seen.floors.length, seen.set)],
+      seen && ['Pieces', count(seen)],
+      old && ['Last change', new Date(old.at * 1000).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })],
+    ].filter(Boolean) : [
       ['Room inside', `${feet(box_.cols, id)} x ${feet(box_.rows, id)} ft`],
       first && ['Floor space', landOf(box_.cols * box_.rows * q.floors, id)],
       !first && ['Pieces', `${count()} of ${set.most}`],
@@ -827,23 +931,23 @@
       !first && grid().view && plan.walls.some((w) => w.s === 'wallhole') && ['In the windows', TIMES[time][1]],
       ...(step === FINISH && count() ? missing() : []),
       set.saves && changed && ['Not saved', 'Yes'],
+      !first && keptFact(),
     ].filter(Boolean);
-    $('.dps-info').innerHTML = `<p class="eyebrow">${first ? 'Your house' : `Floor ${level} of ${grid().levels}`}</p>
+    $('.dps-info').innerHTML = `<p class="eyebrow">${old ? `House ${old.number}` : first ? 'Your house' : `Floor ${level} of ${grid().levels}`}</p>
       ${facts.map((f) => `<div class="fact"><span>${f[0]}</span><b>${f[1]}</b></div>`).join('')}
-      ${step === FINISH && !set.saves ? '<p class="quiet">The practice box is not saved. Give it a name to keep it.</p>' : ''}
+      ${step === FINISH && !set.saves ? '<p class="quiet">This house saves itself. Give it a name here to use it in a real home.</p>' : ''}
       ${ready ? '' : '<p class="quiet">Getting the walls and floors. The first time takes a moment.</p>'}`;
     const flat = step === UPSTAIRS && grid().levels === 1;
-    $('.dps-note .head').textContent = why || (busyWith || (flat ? 'This house has one floor. Go on to the next step' : TOOLS[tool].does));
+    $('.dps-note .head').textContent = why || (busyWith || (mine ? 'Open one to go on with it, or start a new one' : flat ? 'This house has one floor. Go on to the next step' : TOOLS[tool].does));
     $('.dps-note').classList.toggle('bad', !!why);
     const next = STEPS[step + 1];
     $('.onward').style.display = asking || first ? 'none' : '';
     $('.onward').innerHTML = `${step === UPSTAIRS && level < grid().levels ? '<span class="dps-button" data-do="up">Copy outside walls up</span>' : ''}
-      ${step > CEILINGS && count() ? '<span class="dps-button" data-do="walkin">Design in the room</span>' : ''}
       ${next ? `<span class="dps-button lead" data-do="next">Next: ${next.name}</span>` : set.saves ? '<span class="dps-button lead" data-do="save">Save this home</span>' : ''}`;
     if (asking) { $('.ask .says').textContent = asking.text; $('.ask [data-a="yes"]').textContent = asking.yes; }
-    const keys = asking ? [['Enter', asking.yes], ['Esc', 'Back']] : first ? [['1 - 7', 'Steps'], home && ['Enter', 'Draw my house'], ['Esc', 'Leave']] : [
+    const keys = asking ? [['Enter', asking.yes], ['Esc', 'Back']] : first ? [['1 - 7', 'Steps'], mine ? old && ['Enter', 'Open'] : home && ['Enter', 'Draw my house'], count() > 0 && ['F', 'Change the look'], ['Esc', 'Leave']] : [
       ['1 - 7', 'Steps'], own.length > 1 && ['Q E', 'Tools'], tool === 'stairs' && ['R', 'Turn'], painting() && ['Right click', 'Copy a look'], ['Backspace', 'Undo'],
-      grid().view && ['T', 'Window time'], count() > 0 && ['F', 'Design in the room'], ['V', above ? 'From inside' : 'From above'], ['W A S D', 'Move'],
+      grid().view && ['T', 'Window time'], count() > 0 && ['F', 'Change the look'], ['V', above ? 'From inside' : 'From above'], ['W A S D', 'Move'],
       !above && ['Drag', 'Turn'], ['Wheel', above ? 'Closer, further' : 'Up, down'], ['Tab', 'Walk round'],
       next ? ['Enter', 'Next step'] : set.saves && ['Enter', 'Save'], ['Esc', 'Leave'],
     ];
@@ -867,19 +971,20 @@
       picked && picked.what === 'wall' && reach.wall !== 'room' && ['Width', `${feet(n.length)} ft`],
       picked && (picked.what === 'floor' || picked.what === 'ceiling') && ['Size', landOf(n.length, plan.set)],
       picked && HOLES[picked.what] && n.length > 1 && ['Changes', `${n.length} at once`],
-      (!picked || changed) && ['Changes saved', !set.saves ? 'Practice box' : changed ? 'Not yet' : 'Yes'],
+      set.saves && (!picked || changed) && ['Changes saved', changed ? 'Not yet' : 'Yes'],
+      keptFact(),
     ].filter(Boolean);
     $('.dps-info').innerHTML = `<p class="eyebrow">${peeking ? 'How it was' : picked ? KINDS_OF[picked.what] : 'Your home'}</p>
       ${facts.map((f) => `<div class="fact"><span>${f[0]}</span><b>${f[1]}</b></div>`).join('')}
       ${ready ? '' : '<p class="quiet">Getting the walls and floors. The first time takes a moment.</p>'}`;
-    $('.dps-note .head').textContent = why || busyWith || (picked ? 'Pick one. It changes at once' : 'Click a wall, the floor, the ceiling, a window or a doorway');
+    $('.dps-note .head').textContent = why || busyWith || (picked ? 'Pick one. It changes at once' : 'Click anything to change it: a wall, the floor, the ceiling, a window or a door');
     $('.dps-note').classList.toggle('bad', !!why);
     $('.onward').style.display = asking ? 'none' : '';
-    $('.onward').innerHTML = `${set.only ? '' : '<span class="dps-button" data-do="walkout">Floor plan</span>'}${set.saves && changed ? '<span class="dps-button lead" data-do="save">Save</span>' : ''}`;
+    $('.onward').innerHTML = set.saves && changed ? '<span class="dps-button lead" data-do="save">Save</span>' : '';
     if (asking) { $('.ask .says').textContent = asking.text; $('.ask [data-a="yes"]').textContent = asking.yes; }
     hints(asking ? [['Enter', asking.yes], ['Esc', 'Back']] : [
       ['Click', 'Change it'], ['Drag', 'Look round'], ['W A S D', 'Move'], changed && ['Hold C', 'How it was'], past.length > 0 && ['Backspace', 'Undo'],
-      picked && picked.what === 'wallhole' && grid().view && ['T', `Window time: ${TIMES[time][1]}`], ['Tab', 'Walk round'], !set.only && ['F', 'Floor plan'],
+      picked && picked.what === 'wallhole' && grid().view && ['T', `Window time: ${TIMES[time][1]}`], ['Tab', 'Walk round'], !set.only && ['F', 'Move walls'],
       set.saves && changed && ['Enter', 'Save'], ['Esc', picked ? 'Close the card' : 'Leave'],
     ]);
   }
@@ -887,7 +992,8 @@
   function fit() {
     if (!set) return;
     const u = window.innerHeight / 1080, first = step === START;
-    view = first ? shellSquares(answers().home) : grid();
+    const old = first && listing() && chosenHouse();
+    view = old ? { cols: old.needs.cols, rows: old.needs.rows } : first ? shellSquares(answers().home) : grid();
     // the first step draws every size at one scale, so a small home looks small
     const cols = first ? 9 : view.cols, rows = first ? 8 : view.rows;
     S = Math.floor(Math.min(72 * u, 660 * u / cols, 570 * u / rows, window.innerWidth * 0.42 / cols));
@@ -907,6 +1013,7 @@
     if (i === step || !STEPS[i]) return;
     step = i;
     if (step !== START && level > grid().levels) level = grid().levels;
+    if (step === START && set.shells) { asks = false; houses = null; fetchHouses(); }
     fit();
     pick(STEPS[i].tools[0]);
   }
@@ -935,7 +1042,7 @@
 
   function leave() {
     if (from) { from = null; return draw(); }
-    if (!changed || (!set.saves && !count())) return post('planLeave');
+    if (set.saves ? !changed : kept !== 'no') return post('planLeave');
     question('Leave without saving?', 'Leave', () => post('planLeave'));
   }
   function question(text, yes, run_) {
@@ -961,6 +1068,7 @@
     if (open && r && r.why) refuse(r.why);
   }
   function onward() {
+    if (step === START && listing()) return openHouse();
     if (step === START) { const { home } = answers(); if (home) begin(home, STARTER); return; }
     if (STEPS[step + 1]) goStep(step + 1); else save();
   }
@@ -1062,6 +1170,7 @@
     if (asking || !set || busyWith) return;
     const t = e.target.closest('.tag, .group, .swatch'), d = t && t.dataset;
     if (t) {
+      if (d.mode) { if (d.mode === 'walls' && !design && step === START) return goStep(START + 1); return goDesign(d.mode === 'look'); }
       if (d.step) return goStep(Number(d.step));
       if (d.tool) return pick(d.tool);
       if (d.empty) return begin(null, d.empty);
@@ -1085,11 +1194,13 @@
       return draw();
     }
     const row = e.target.closest('.row'), b = e.target.closest('[data-do]');
+    if (row && row.dataset.house) return lookAt(Number(row.dataset.house));
     if (row) { chosen = Number(row.dataset.design); return shelf(); }
     if (b) {
       e.preventDefault();
       if (b.dataset.do === 'page') { page = (page + 1) % Math.ceil(designs.length / PAGE); chosen = null; return shelf(); }
-      return { keep, use, delete: drop, house: onward, next: onward, save, up, walkin: () => goDesign(true), walkout: () => goDesign(false) }[b.dataset.do]();
+      if (b.dataset.do === 'housePage') return lookAt(houses[((page + 1) % Math.ceil(houses.length / PAGE)) * PAGE].id);
+      return { keep, use, delete: drop, house: onward, next: onward, save, up, openHouse, dropHouse, newHouse: () => turnTo(true), myHouses: () => turnTo(false) }[b.dataset.do]();
     }
     if (e.target.closest('.start, .looks, .designs, .onward')) return;
     if (e.target.closest('.paper')) return press(e);
@@ -1172,7 +1283,7 @@
     else if (k === 'e') nextTool(1);
     else if (k === 'enter') onward();
     else if (k === 'escape') leave();
-    else if (step === START) return;
+    else if (step === START) { if (k === 'f' && count()) goDesign(true); }
     else if (k === 'r' && tool === 'stairs') { turn = (turn + 1) % 4; draw(); }
     else if (k === 't' && grid().view) nextTime();
     else if (k === 'f') goDesign(true);
@@ -1207,7 +1318,9 @@
         q = { size: d.shell && d.shell.id, floors: d.shell ? d.shell.floors : 1, beds: 3, kitchen: 'open' };
         step = count() ? START + 1 : START;
         tool = STEPS[step].tools[0];
+        houses = null; house = null; asks = false; page = 0;
       }
+      kept = d.house || '';
       design = !!d.inside; hover = null; picked = null; peeking = false; mouse = null;
       above = false; ready = false; shown = null; busy = false; busyWith = ''; chosen = null;
       open = true; asking = false; changed = !!d.changed; why = ''; at = null; from = null; look = null; cam = null;
@@ -1216,6 +1329,10 @@
       root.classList.add('open');
       fit(); words(); draw();
       if (tool === 'designs') fetchDesigns();
+      if (step === START && set.shells && !design) fetchHouses();
+    } else if (d.action === 'dpsPlanSaved') {
+      kept = d.state;
+      if (open && d.why) refuse(`Not saved: ${d.why}`); else if (open) words();
     } else if (d.action === 'dpsPlanClose') {
       open = false; asking = false;
       $('.designs input').blur();
