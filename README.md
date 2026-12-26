@@ -34,6 +34,9 @@ with credit, never sold.
 - **Buy at the door.** Anyone can buy alone at the door, or buy through an agent for less.
 - **Property lines.** An agent draws the lines of a property from above before the home is made. The
   front door, garage and yard are inside them, and no property can cross another.
+- **The house builder.** A home in a plain box shell (`k4_box_*`) starts empty. Staff and agents draw its
+  walls, openings, floors and stairs on a floor plan. The server checks every save. What was built is
+  kept apart from the furniture, so an eviction leaves the walls standing. Up to 400 pieces a home.
 - **Gardens.** The land inside the lines is the garden of a shell home. The owner places furniture
   there, outside.
 - **Apartments.** An agent gives a resident standing near them an apartment in one of the
@@ -212,7 +215,7 @@ ensure dps_housing
 3. Start the server. These tables are made by the resource itself on first start:
    `dps_housing_shells`, `dps_housing_shell_dims`, `dps_housing_shell_facts`, `dps_housing_deals`,
    `dps_housing_rent`, `dps_housing_signs`, `dps_housing_agent_record`, `dps_housing_cameras`,
-   `dps_housing_lots`, `dps_housing_lot_homes`.
+   `dps_housing_lots`, `dps_housing_lot_homes`, `dps_housing_plans`.
 4. Look for this line in the console:
 
 ```
@@ -238,7 +241,8 @@ The number grows as staff and agents set up shells under Prepare a shell on the 
 | Make a place, Garage | Staff | A garage on its own, kept by JG Advanced Garages. Step 1, once for each garage shell: "Set up an inside" lists the 16 garage shells, Enter takes you into one. There, open the garage admin, Interiors, Create interior: set the entry point, the car spots and the exits. Step 2: stand where the garage goes, "Make the garage" opens the garage admin. Under Garages, make a private garage, pick its inside and put it up for sale. |
 | `/garagepark 1` to `16` | Staff | Takes you into that garage shell of the garage park. `/garagepark` alone takes you back. |
 | `/materials` | Staff | Stands all 102 wall and floor materials up in front of you, as two rows of walls with floors between them. The name of the nearest one shows. Needs flat, open ground about 65 m long. Again takes it away. Only you see it. |
-| `/materials house` | Staff | Takes you into a sample home: five rooms built in an empty box shell. It measures how the game runs there, empty, then with the walls and floors, then with up to 400 props on top, and writes the numbers to F8. Takes about 40 seconds. Again brings you back. `/materials house 2` has a second floor and stairs. |
+| `/build`, or Build on the wheel, inside a home | Staff, or real estate on duty | Opens the floor plan of a home in a plain box shell. The home changes round you as you draw. Enter saves it for good, Tab puts the plan away so you can walk round, `/build` brings it back. |
+| `/build`, `/build 2`, `/build 3` anywhere else | Staff | The same, in an empty practice box with one, two or three floors. Nothing is saved. Esc brings you back. |
 | Buy Property (at the door) | Anyone | Buy alone, for the price + 40%. |
 | Rent Property (at the door) | Anyone | Rent a home that is listed for rent. You pay the first rent. |
 | List for Owner (at the door) | Real estate on duty | Put an owner's own home on the market. The owner stands with you and is asked. |
@@ -388,8 +392,8 @@ your inventory's item list and to a shop:
 
 ## Still to come
 
-- The house builder: draw walls in an empty shell or an empty building, pick what each wall and floor
-  is made of, and save it as a design to use again. The materials are in; the drawing is next.
+- The house builder: pick what each wall and floor is made of (every wall is white plaster and every
+  floor is oak for now), save it as a design to use again, and build in an empty building on the map.
 - Leases: a year or more, about 25% cheaper than rent. Leaving early pays out what is left.
 - Agency offices, and ads for players selling their homes.
 - On the housing screen: commercial spaces (shop shells).
@@ -398,13 +402,13 @@ your inventory's item list and to a shop:
 
 ## Recent changes
 
-- **25 December 2026, 2.14.0.** `/materials house 2`: the sample home with a second floor and stairs.
-  Not seen in game yet. The one floor home was walked through and works: on the test PC 163 fps in the
-  empty shell, 162 with 114 walls and floors, 152 with 377 props on top.
-- **25 December 2026, 2.13.1.** The sample home closed itself because no floor was found: the shell was
-  made while the player was still far away. The player now goes there first. Every step is written to F8.
-- **25 December 2026, 2.13.0.** The part that draws a build in an empty shell (`client/builder.lua`),
-  and a sample home to measure it with. The materials from 2.12.0 were seen in game and work.
+- **25 December 2026, 2.15.0.** `/build`: draw walls, doorways, windows, half walls, floors and stairs on
+  a floor plan, in a home or in a practice box. A home keeps what was saved. Not seen in game yet.
+  The sample home that measured the speed is gone, its work is done.
+- **25 December 2026, 2.13.0 to 2.14.0.** A sample home to measure with, one floor and two. Both were
+  walked through in game and work. On the test PC: 163 fps in the empty shell, 162 with 114 walls and
+  floors, 152 with 377 props on top. Two floors, 227 pieces: 157 fps. The game cannot find the floor of
+  a box shell by looking down at it, so the builder works from the shell's measured size.
 - **25 December 2026, 2.12.1.** `/materials` waits for the first download of the materials (14 MB) and
   says so. Before, it gave up after 10 seconds.
 - **25 December 2026, 2.12.0.** Materials for walls and floors, the first part of the house builder:

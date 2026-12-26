@@ -61,8 +61,8 @@ DpsMaterials = {
     } },
 }
 
--- Material id -> { label, flat }. Flat means it has no second picture for the bumps.
+-- Material id -> { label, flat, on }. Flat means it has no second picture for the bumps.
 DpsMaterialById = {}
 for _, g in ipairs(DpsMaterials) do
-    for _, m in ipairs(g.items) do DpsMaterialById[m[1]] = { label = m[2], flat = m.flat } end
+    for _, m in ipairs(g.items) do DpsMaterialById[m[1]] = { label = m[2], flat = m.flat, on = g.on } end
 end

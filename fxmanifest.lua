@@ -5,7 +5,7 @@ game "gta5"
 name 'dps_housing'
 author 'DPS Enhanced'
 license 'CC-BY-NC-SA-4.0'
-version '2.14.0'
+version '2.15.0'
 
 repository 'Project-Sloth/ps-housing'
 
@@ -26,6 +26,7 @@ shared_script {
   "shared/lots.lua",
   "shared/map_signs.lua",
   "shared/materials.lua",
+  "shared/plan.lua",
 }
 
 client_script {
@@ -54,6 +55,7 @@ server_script {
   "server/migrate.lua",
   "server/dps_shells.lua",
   "server/lots.lua",
+  "server/plan.lua",
   "server/realtor.lua",
   "server/rent.lua",
   "server/signs.lua",

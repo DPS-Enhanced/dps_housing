@@ -407,6 +407,7 @@ function Property:EnterShell()
             SetEntityCoordsNoOffset(cache.ped, coords.x, coords.y, coords.z, false, false, true)
         else
             self:CreateShell()
+            DpsBuildEnter(self)
         end
         self:LoadFurnitures()
     end
@@ -442,6 +443,7 @@ function Property:LeaveShell()
         self:UnloadFurnitures()
         self.propertyData.furnitures = {}
         if not isIpl then
+            DpsBuildLeave()
             self.shell:DespawnShell()
             self.shell = nil
         else
@@ -500,6 +502,11 @@ function Property:GiveMenus(garden)
             { propertyId = self.property_id }
         )
     end
+
+    if self.mayBuild and not garden then
+        Framework[Config.Radial].AddRadialOption("build_menu", "Build", "ruler-combined", function() DpsBuildOpen(1) end,
+            "dps_housing:build", {})
+    end
 end
 
 function Property:RemoveMenus(force)
@@ -509,6 +516,11 @@ function Property:RemoveMenus(force)
 
     if self.owner then
         Framework[Config.Radial].RemoveRadialOption("access_menu")
+    end
+
+    if self.mayBuild then
+        self.mayBuild = nil
+        Framework[Config.Radial].RemoveRadialOption("build_menu")
     end
 end
 

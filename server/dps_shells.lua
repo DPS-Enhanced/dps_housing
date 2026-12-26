@@ -31,6 +31,7 @@ local function defaults(model)
 end
 
 local dims = {}   -- model -> { w, d, h } in metres, measured from the model in game
+function DpsShellDims(model) return dims[model] end
 local facts = {}  -- model -> { rooms, bedrooms, bathrooms }: counted by a person or taken from the maker's guide
 
 local function toShell(row)
