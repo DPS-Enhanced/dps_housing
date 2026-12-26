@@ -41,6 +41,17 @@
 #dps-plan .swatch.on { outline: calc(var(--u) * 3) solid var(--cream); }
 #dps-plan .looks .name { margin-top: calc(var(--u) * 10); font-size: calc(var(--u) * 15); }
 
+/* In the room: no plan, only a glow round what is under the mouse */
+#dps-plan .glow { display: none; pointer-events: none; }
+#dps-plan.design .glow { display: block; }
+#dps-plan.design .steps, #dps-plan.design .tools, #dps-plan.design .paper { display: none !important; }
+#dps-plan .lit { fill: rgba(242, 234, 217, 0.16); }
+#dps-plan .round { fill: none; stroke: var(--cream); stroke-width: calc(var(--u) * 2.5); stroke-linecap: round; filter: drop-shadow(0 0 2px rgba(8, 16, 28, 0.9)); }
+#dps-plan .fits .tag { height: calc(var(--u) * 34); background: var(--cream-faint); box-shadow: none; }
+#dps-plan .fits .tag:hover { background: var(--navy); }
+#dps-plan .fits .tag.on { background: var(--cream); }
+#dps-plan .none-door { display: grid; place-items: center; background: var(--cream-faint); font-size: calc(var(--u) * 13); }
+
 /* The designs: a name to save under, and the list */
 #dps-plan .designs { display: flex; flex-direction: column; gap: calc(var(--u) * 8); pointer-events: auto; }
 #dps-plan .keep { display: flex; gap: calc(var(--u) * 10); }

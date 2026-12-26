@@ -49,24 +49,35 @@ local function mayDraw(src, property)
     return CanMakeProperty(src) and property.playersInside[tostring(src)] == true
 end
 
+---May this player change the looks of this home now? The one who bought it may, from inside. A tenant may not.
+local function mayDesign(src, id, property)
+    return property.propertyData.owner == GetCitizenid(src) and property.playersInside[tostring(src)] == true and not DpsRentBusy(id)
+end
+
 lib.callback.register('dps_housing:plan', function(src, id)
     while not ready do Wait(50) end
     id = tostring(id)
     local property, model, size = boxOf(id)
     -- somebody who comes back to the server inside their own home is not marked as inside
     if not property or not (property.playersInside[tostring(src)] or property:CheckForAccess(GetCitizenid(src))) then return nil end
-    return { plan = planOf(id, model), size = size, may = mayDraw(src, property) == true }
+    local plan, may = planOf(id, model), mayDraw(src, property) == true
+    return { plan = plan, size = size, may = may, design = plan ~= nil and (may or mayDesign(src, id, property)) }
 end)
 
-lib.callback.register('dps_housing:planStart', function(src, id)
+---looks: they only want to change looks, which the owner may do too.
+lib.callback.register('dps_housing:planStart', function(src, id, looks)
     id = tostring(id)
     local property, model = boxOf(id)
     if not property then return false, 'This home is not in a box shell.' end
-    if not mayDraw(src, property) then return false, 'Only staff and real estate agents can build.' end
+    local all, plan = mayDraw(src, property), planOf(id, model)
+    if not all and not (looks and mayDesign(src, id, property)) then
+        return false, looks and 'Only the owner, staff and real estate agents can redecorate.' or 'Only staff and real estate agents can build.'
+    end
+    if looks and not plan then return false, 'Nothing is built in this home yet.' end
     local other = Drawing[id]
     if other and other ~= src and GetPlayerName(other) then return false, 'Somebody is already building here.' end
     Drawing[id] = src
-    return { plan = planOf(id, model) }
+    return { plan = plan, only = not all }
 end)
 
 local function done(src, id)
@@ -84,10 +95,16 @@ lib.callback.register('dps_housing:planSave', function(src, id, raw)
     id = tostring(id)
     local property, model, size = boxOf(id)
     if not property then return false, 'this home is not in a box shell' end
-    if not mayDraw(src, property) then return false, 'only staff and real estate agents can build, from inside the home' end
-    if Drawing[id] ~= src then return false, 'open the plan again first' end
+    local all = mayDraw(src, property)
+    if not all and not mayDesign(src, id, property) then return false, 'only the owner, staff and real estate agents can change this home, from inside' end
+    if Drawing[id] ~= src then return false, 'open it again first' end
     local plan, why = DpsPlan.read(raw, size)
     if not plan then return false, why end
+    if not all then
+        local was = planOf(id, model)
+        if not was or not DpsPlan.sameHouse(was, plan) then return false, 'an owner can change looks, not walls' end
+        plan.names = was.names
+    end
 
     local player = QBCore.Functions.GetPlayer(src)
     local cid = player and player.PlayerData.citizenid

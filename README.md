@@ -243,6 +243,7 @@ The number grows as staff and agents set up shells under Prepare a shell on the 
 | Make a place, Garage | Staff | A garage on its own, kept by JG Advanced Garages. Step 1, once for each garage shell: "Set up an inside" lists the 16 garage shells, Enter takes you into one. There, open the garage admin, Interiors, Create interior: set the entry point, the car spots and the exits. Step 2: stand where the garage goes, "Make the garage" opens the garage admin. Under Garages, make a private garage, pick its inside and put it up for sale. |
 | `/garagepark 1` to `16` | Staff | Takes you into that garage shell of the garage park. `/garagepark` alone takes you back. |
 | `/materials` | Staff | Stands all 102 wall and floor materials up in front of you, as two rows of walls with floors between them. The name of the nearest one shows. Needs flat, open ground about 215 feet long. Again takes it away. Only you see it. |
+| `/design`, or Design on the wheel, inside a home | The buyer of the home, staff, or real estate on duty | Click a thing in the room and change its look. Only in a home made with the house builder. |
 | `/build`, or Build on the wheel, inside a home | Staff, or real estate on duty | Opens the floor plan of a home in a plain box shell. The home changes round you as you draw. The last step saves it for good, Tab puts the plan away so you can walk round, `/build` brings it back. |
 | `/build`, `/build 2`, `/build 3` anywhere else | Staff | The same, in an empty practice box with one, two or three floors. The first step can change its size. The box is not saved, but what you drew can be kept as a design. Esc brings you back. |
 | Buy Property (at the door) | Anyone | Buy alone, for the price + 40%. |
@@ -406,7 +407,7 @@ Enter, goes on. A number key opens any step.
 |---|---|
 | 1 Start | Answer the questions: footprint, stories, bedrooms, bathrooms, open or closed kitchen. The plan shows the house, with a person and a car for scale. "Draw my house" puts it up. Or start empty |
 | 2 Rooms | Room (drag a box: walls, floor and ceiling at once), wall, half wall, floor, erase |
-| 3 Doors and windows | Doorway, window, plain wall (closes one up) |
+| 3 Doors and windows | Doorway, window, plain wall (closes one up). With 10 ft walls you pick the style first: six windows, a square doorway or an arch, molding round it, and one of ten doors that swing |
 | 4 Upstairs | Stairs, and a button that copies the outside walls, floors and ceilings up one floor |
 | 5 Ceilings | Pick a look and click a room. With 10 ft walls there are also seven finished ceilings |
 | 6 Looks | What walls and floors are made of |
@@ -451,8 +452,22 @@ no view, you look through it. T shows another time of day while you build. The p
 
 **Looks.** Pick Walls or Floors, how much to change (one piece, a room, or the whole floor of the
 home), and one of 102 materials. Any of them can go on a wall, a floor or a ceiling. A right click on the plan
-copies the look that is there. New walls and floors get the look you picked last. A wall is one piece,
-so both of its sides look the same: a wall between two rooms belongs to both.
+copies the look that is there. New walls and floors get the look you picked last. A wall can look
+different on each side. Room changes the side in that room. One piece and Whole floor change both sides.
+
+**Design.** Change a home after it is built, from inside the room. Pick Design on the wheel, or type
+`/design`. Click a thing and a small card shows what it can do. Every choice shows at once.
+
+| Click | What you can change | How much of it |
+|---|---|---|
+| A wall | Its look | The whole wall from corner to corner (an accent wall), the room, or one piece |
+| The floor, the ceiling | Its look | The room, or one piece |
+| A window (10 ft walls) | One of six styles | This one, the room, or the whole house |
+| A doorway (10 ft walls) | Square or arch, molding round it, one of ten doors or none | The same |
+
+Drag looks round, W A S D moves. Hold C to see how it was. Backspace takes back one change. Enter saves.
+Esc closes the card, then leaves. F goes to the floor plan and back, for staff and agents. Design works in
+homes made with the house builder. An arch has no door.
 
 **Designs.** Give what you drew a name and save it, from a home or from the practice box. Use it in any
 box shell it fits. The list says when a shell is too small or has too few floors. Using one replaces
@@ -460,11 +475,14 @@ what is on the plan (Backspace brings that back), and the home still has to be s
 home gets its own copy, so changing or deleting a design never changes a home. Staff can delete any
 design, an agent only their own. 200 designs at most.
 
-Staff and real estate agents on duty can build. Owners cannot change looks yet.
+Staff and real estate agents on duty can build and design. The player who bought a home can use Design in
+it. It is free, and the server refuses it when a wall, an opening, a floor or a staircase was moved. A
+tenant cannot.
 
 ## Still to come
 
-- The house builder: let owners pay to change looks, and build in an empty building on the map.
+- The house builder: baseboards and crown molding, room styles, furniture and lights in Design, a price for
+  owners, and building in an empty building on the map.
 - Leases: a year or more, about 25% cheaper than rent. Leaving early pays out what is left.
 - Agency offices, and ads for players selling their homes.
 - On the housing screen: commercial spaces (shop shells).
@@ -473,6 +491,9 @@ Staff and real estate agents on duty can build. Owners cannot change looks yet.
 
 ## Recent changes
 
+- **26 December 2026, 2.20.0.** Design: click a wall, floor, ceiling, window or doorway in the real room and
+  change it, also for the owner of a home. A wall can look different on each side. New: six window styles,
+  arches, molding round a doorway, and doors that swing. Not seen in game yet.
 - **26 December 2026, 2.19.0.** The house builder goes in seven steps and starts with five questions that
   draw a house. New: a Room tool, ceilings, room names, four footprints, and 600 pieces in place of 400.
   Plans saved before this still work. Not seen in game yet.

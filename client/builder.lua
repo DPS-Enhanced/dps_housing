@@ -4,6 +4,8 @@
 -- puts the pieces up, and takes them away when they leave. Nothing here is a map file.
 -- /build opens the drawing screen (html/plan.js): in a home in a box shell it changes that home, and
 -- anywhere else it opens an empty practice box for staff, where nothing is saved.
+-- /design opens the same screen without the floor plan: the player clicks things in the room and changes
+-- their looks. The owner of a home may do that too, but not move a wall.
 -- Every step is written to F8, so a fault can be found from the log.
 
 local function log(text, ...)
@@ -65,7 +67,7 @@ local function put(L, plan)
     dress(L, pieces)
     for _, p in ipairs(pieces) do
         if p.kind == 'window' then
-            p.name = p.open and 'kq_sb_window_1b' or 'kq_sb_window_1'
+            p.name = ('kq_sb_window_%d%s'):format(p.style, p.open and 'b' or '')
         elseif p.model then
             p.name = p.model
         else
@@ -90,10 +92,18 @@ local function put(L, plan)
             local ok = pcall(lib.requestModel, model, 10000)
             if live ~= L then return end
             if ok then
-                local entity = CreateObjectNoOffset(model, L.origin.x + p.x, L.origin.y + p.y, L.origin.z + p.z, false, false, false)
+                local door, x, y, z = p.kind == 'door', p.x, p.y, p.z
+                if door then
+                    -- a door turns round its hinge, so its middle has to be brought to the middle of the opening
+                    local low, high = GetModelDimensions(model)
+                    local off, a = (low.x + high.x) / 2, math.rad(p.h)
+                    x, y, z = x - off * math.cos(a), y - off * math.sin(a), z - low.z + 0.01
+                end
+                local entity = CreateObjectNoOffset(model, L.origin.x + x, L.origin.y + y, L.origin.z + z, false, false, door)
                 SetModelAsNoLongerNeeded(model)
                 if p.flip then SetEntityRotation(entity, 180.0, 0.0, 0.0, 2, true) else SetEntityHeading(entity, p.h) end
-                FreezeEntityPosition(entity, true)
+                FreezeEntityPosition(entity, not door)
+                if door then log('door %s hung', p.name) end
                 if L.over and p.l > L.over then SetEntityVisible(entity, false, false) end
                 if old and DoesEntityExist(old.entity) then DeleteEntity(old.entity) end
                 L.objs[p.key] = { entity = entity, name = p.name, at = p.at, l = p.l, window = p.kind == 'window', open = p.open }
@@ -219,6 +229,7 @@ end
 
 local function run(d)
     local L, sent, halfX, halfY = live, 0, 0.0, 0.0
+    local seen   -- the view the screen knows about
     local function within(x, y)
         return math.max(L.origin.x - halfX, math.min(L.origin.x + halfX, x)), math.max(L.origin.y - halfY, math.min(L.origin.y + halfY, y))
     end
@@ -241,7 +252,16 @@ local function run(d)
             SetCamRot(d.cam, d.tilt, 0.0, d.turn, 2)
         end
         HideHudAndRadarThisFrame()
-        if GetGameTimer() > sent then
+        if d.inside then
+            -- the screen works out what is under the mouse from this, so it has to come every time the view moves
+            local now = ('%.3f %.3f %.3f %.2f %.2f'):format(d.x, d.y, d.z, d.turn, d.tilt)
+            if now ~= seen then
+                seen = now
+                SendNUIMessage({ action = 'dpsPlanCam', c = (d.x - L.origin.x + halfX) / CELL, r = (d.y - L.origin.y + halfY) / CELL,
+                    l = math.max(1, math.floor((d.z - L.origin.z) / LEVEL) + 1), h = d.turn, z = d.z - L.origin.z, p = d.tilt, f = FOV })
+            end
+        elseif GetGameTimer() > sent then
+            seen = nil
             sent = GetGameTimer() + 60
             SendNUIMessage({ action = 'dpsPlanCam', c = (d.x - L.origin.x + halfX) / CELL, r = (d.y - L.origin.y + halfY) / CELL,
                 l = above and 0 or math.max(1, math.floor((d.z - L.origin.z) / LEVEL) + 1), h = d.turn })
@@ -255,7 +275,7 @@ local function setsNow()
     local sets = {}
     for id, s in pairs(DpsPlan.SETS) do
         local size = live.sizes[id]
-        sets[id] = { name = s.name, cell = s.cell, cols = size.cols, rows = size.rows, levels = size.levels, view = id == 'kq' }
+        sets[id] = { name = s.name, cell = s.cell, cols = size.cols, rows = size.rows, levels = size.levels, level = s.level, view = id == 'kq' }
     end
     return sets
 end
@@ -266,7 +286,8 @@ local function start(d)
     d.go = { x = 0, y = 0 }
     screen(true)
     SendNUIMessage({ action = 'dpsPlan', plan = d.plan, sets = setsNow(), first = DpsPlan.SET, shells = not d.home and DpsPlan.SIZES or nil, shell = d.box, most = DpsPlan.MOST, changed = d.changed == true,
-        wall = DpsPlan.WALL, floor = DpsPlan.FLOOR, ceiling = DpsPlan.CEILING, looks = DpsMaterialList(), saves = d.home ~= nil, eyebrow = d.home and 'This home' or 'Practice box' })
+        wall = DpsPlan.WALL, floor = DpsPlan.FLOOR, ceiling = DpsPlan.CEILING, looks = DpsMaterialList(), styles = DpsPlan.STYLES, doors = DpsPlan.DOORS,
+        inside = d.inside == true, only = d.only == true, saves = d.home ~= nil, eyebrow = d.home and 'This home' or 'Practice box' })
     CreateThread(function() run(d) end)
     -- got here already, so the first wall does not have to wait for them
     CreateThread(function()
@@ -399,6 +420,23 @@ on('planShell', function(data, d)
     return { sets = setsNow(), shell = box }
 end)
 
+---From the floor plan to standing in the rooms and clicking things there (Design), and back.
+on('planInside', function(data, d)
+    if data.on == true then
+        d.above = nil
+        lookDown(nil)
+    elseif d.only then
+        return { why = 'an owner can change looks, not walls' }
+    end
+    d.inside = data.on == true
+    log('design %s', d.inside and 'on' or 'off')
+end)
+
+---Shows how it was, for as long as a key is held. Nothing changes.
+on('planPeek', function(data, d)
+    show(data.plan and DpsPlan.read(data.plan, live.sizes) or d.plan)
+end)
+
 ---The whole plan comes back after every change. It is checked here the way the server will check it.
 on('planChange', function(data, d)
     local plan, why = DpsPlan.read(data.plan, live.sizes)
@@ -452,7 +490,7 @@ on('planWalk', function(_, d)
     SetEntityHeading(PlayerPedId(), d.turn)
     screen(false)
     d.paused = true
-    tell('inform', '/build brings the plan back. Nothing is saved yet.')
+    tell('inform', d.inside and '/design brings it back. Nothing is saved yet.' or '/build brings the plan back. Nothing is saved yet.')
     -- In the practice box there is only sea below.
     if d.home then return end
     CreateThread(function()
@@ -481,7 +519,7 @@ function DpsBuildEnter(property)
         local giveUp = GetGameTimer() + 4000
         while live and live.working and GetGameTimer() < giveUp do Wait(50) end
     end
-    property.mayBuild = got.may
+    property.mayBuild, property.mayDesign = got.may, got.design
 end
 
 function DpsBuildLeave()
@@ -517,19 +555,26 @@ local function practice(floors)
     start({ plan = empty(), before = empty(), shell = shell, box = box, from = from, x = o.x, y = o.y - 4.0, z = o.z + EYE, turn = 0.0, tilt = -8.0 })
 end
 
-function DpsBuildOpen(floors)
+---inside: Design, clicking things in the room, in place of the floor plan.
+function DpsBuildOpen(floors, inside)
     if entering then return end
     if draw then
-        if draw.paused then start(draw) end
+        if draw.paused then
+            draw.inside = inside == true or draw.only == true
+            start(draw)
+        end
         return
     end
     entering = true
     local ok, err = pcall(function()
-        if not live then return practice(floors) end
-        local got, why = lib.callback.await('dps_housing:planStart', false, live.home)
+        if not live then
+            if inside then return tell('error', 'Go into a home made with the house builder first.') end
+            return practice(floors)
+        end
+        local got, why = lib.callback.await('dps_housing:planStart', false, live.home, inside == true)
         if not got then return tell('error', why or 'The server did not answer.') end
         local at, plan = GetEntityCoords(PlayerPedId()), got.plan or empty()
-        start({ plan = plan, before = plan, home = live.home, x = at.x, y = at.y, z = at.z + 0.65, turn = GetEntityHeading(PlayerPedId()), tilt = -8.0 })
+        start({ inside = inside == true, only = got.only, plan = plan, before = plan, home = live.home, x = at.x, y = at.y, z = at.z + 0.65, turn = GetEntityHeading(PlayerPedId()), tilt = -8.0 })
     end)
     entering = false
     if not ok then
@@ -542,6 +587,8 @@ end
 RegisterCommand('build', function(_, args)
     DpsBuildOpen(math.max(1, math.min(3, math.floor(tonumber(args[1]) or 1))))
 end, false)
+
+RegisterCommand('design', function() DpsBuildOpen(1, true) end, false)
 
 AddEventHandler('onResourceStop', function(res)
     if res ~= GetCurrentResourceName() then return end
