@@ -491,6 +491,8 @@ tenant cannot.
 
 ## Recent changes
 
+- **26 December 2026, 2.21.0.** 188 new pieces in the furniture menu, in four new groups: Second Hand, Boho
+  Bathroom, Wall Art, and Garden and Picnic. Not seen in game yet.
 - **26 December 2026, 2.20.0.** Design: click a wall, floor, ceiling, window or doorway in the real room and
   change it, also for the owner of a home. A wall can look different on each side. New: six window styles,
   arches, molding round a doorway, and doors that swing. Not seen in game yet.
@@ -629,7 +631,7 @@ tenant cannot.
 - Rent: `Config.Rent` in `shared/config.lua` (the clock, the notices, the days things are kept, the agent's cut).
 - Who may change a home: `Config.RealtorGrades` in `shared/config.lua`.
 - Shell types and first descriptions: `shared/dps_shell_info.lua`.
-- Furniture: `Config.Furnitures` in `shared/config.lua`. Four categories (Kawaii Gaming, Killstore, Lunatic Studio, GCOM and MURM; 169 pieces) need their prop pack started: `KawaiixQuasar_props`, `KillstorexQuasar_props`, `lunaticstudio_promo001`, `murm_dec_pack`. Without the pack, take that category out.
+- Furniture: `Config.Furnitures` in `shared/config.lua`. Four categories (Kawaii Gaming, Killstore, Lunatic Studio, GCOM and MURM; 169 pieces) need their prop pack started: `KawaiixQuasar_props`, `KillstorexQuasar_props`, `lunaticstudio_promo001`, `murm_dec_pack`. Four more (188 pieces) need these: Second Hand `ac_sth_pack`, `quixotic_daybeds` and `quix_coffin_v1`, Boho Bathroom `BohoBathroom`, Wall Art `lumi_art_prop`, Garden and Picnic `4bit_props_picnic`. Without the pack, take that category out.
 - The housing screen: `html/housing.js` and `html/housing.css`, plain files, with the
   lease pictures in `html/lease`. `ui/public` holds the same files. The furniture screen is still
   the Svelte one in `ui`. `npm ci` and `npm run build` in `ui` empty `html` and write it again
