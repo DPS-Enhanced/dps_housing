@@ -46,7 +46,7 @@ lib.callback.register('dps_housing:designs', function(src)
     while not ready do Wait(50) end
     local out = {}
     for id, d in pairs(Designs) do
-        out[#out + 1] = { id = id, name = d.name, pieces = #d.plan.walls + #d.plan.floors + #d.plan.stairs, needs = d.needs, mine = mayDelete(src, d) == true }
+        out[#out + 1] = { id = id, name = d.name, pieces = DpsPlan.count(d.plan), needs = d.needs, mine = mayDelete(src, d) == true }
     end
     table.sort(out, function(a, b) return a.name:lower() < b.name:lower() end)
     return out
@@ -68,7 +68,7 @@ lib.callback.register('dps_housing:designSave', function(src, name, raw)
     if not long or long < 2 or long > 30 then return false, 'a name has 2 to 30 letters' end
     local plan, why = DpsPlan.read(raw, DpsPlan.ANY)
     if not plan then return false, why end
-    if #plan.walls + #plan.floors + #plan.stairs == 0 then return false, 'draw something first' end
+    if DpsPlan.count(plan) == 0 then return false, 'draw something first' end
     local key, n = name:lower(), 0
     if saving[key] then return false, 'there is a design with this name' end
     for _, d in pairs(Designs) do
