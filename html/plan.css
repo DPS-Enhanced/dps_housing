@@ -6,6 +6,7 @@
 /* The steps, the tools and the floors: tags in a row, the one in use is lit */
 #dps-plan .steps i { margin-right: calc(var(--u) * 8); font: 800 calc(var(--u) * 12) var(--font-number); color: var(--cream-dim); }
 #dps-plan .steps .on i { color: var(--navy); }
+#dps-plan .foot.alone { margin-top: 0; }
 #dps-plan .onward { display: flex; justify-content: flex-end; gap: calc(var(--u) * 10); pointer-events: auto; }
 
 /* The first step: a question, its answers under it */

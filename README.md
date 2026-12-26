@@ -245,7 +245,7 @@ The number grows as staff and agents set up shells under Prepare a shell on the 
 | `/materials` | Staff | Stands all 102 wall and floor materials up in front of you, as two rows of walls with floors between them. The name of the nearest one shows. Needs flat, open ground about 215 feet long. Again takes it away. Only you see it. |
 | `/design`, or Design on the wheel, inside a home | The buyer of the home, staff, or real estate on duty | Click a thing in the room and change its look. Only in a home made with the house builder. |
 | `/build`, or Build on the wheel, inside a home | Staff, or real estate on duty | Opens the floor plan of a home in a plain box shell. The home changes round you as you draw. The last step saves it for good, Tab puts the plan away so you can walk round, `/build` brings it back. |
-| `/build`, `/build 2`, `/build 3` anywhere else | Staff | The same, in an empty practice box with one, two or three floors. The first step can change its size. The box is not saved, but what you drew can be kept as a design. Esc brings you back. |
+| `/build`, `/build 2`, `/build 3` anywhere else | Staff | The same, in a practice box. It opens on the houses you made there before, and every house saves itself after each change. New house starts another one. Esc brings you back. |
 | Buy Property (at the door) | Anyone | Buy alone, for the price + 40%. |
 | Rent Property (at the door) | Anyone | Rent a home that is listed for rent. You pay the first rent. |
 | List for Owner (at the door) | Real estate on duty | Put an owner's own home on the market. The owner stands with you and is asked. |
@@ -400,7 +400,17 @@ is put up inside it as real walls. It does not change a building on the map.
 
 The floor plan is on the left, the real room is behind it. Lengths show in feet while you draw.
 
-It goes in seven steps. Each one shows only its own tools and one line that says what to do. Next, or
+**Your houses.** In the practice box every house saves itself, about two seconds after a change. The next time
+`/build` opens on your list, newest first, with the chosen house drawn on the plan. Open goes on with it, New house
+starts another, Delete asks first. A house belongs to your character, and nobody else sees it. 40 houses at
+most. A real home is different: it is only saved when you press Save. The houses are in the table
+`dps_housing_houses`, which makes itself.
+
+**Two ways to work, always on screen.** Change the look: stand in the room and click a thing (see Design).
+Move walls: the floor plan. F goes between them. After Draw my house, or Open, you stand in the
+biggest room, ready to click.
+
+Move walls goes in seven steps. Each one shows only its own tools and one line that says what to do. Next, or
 Enter, goes on. A number key opens any step.
 
 | Step | What you do there |
@@ -443,6 +453,7 @@ no view, you look through it. T shows another time of day while you build. The p
 | Q, E | The tool before, the next tool |
 | R | Turns the stairs before you place them |
 | T | With 10 ft walls: the time in the windows. Game time, morning, noon, sunset, night |
+| F | Change the look, and back to Move walls |
 | V | Look from above, straight down into the rooms, with the roof off. You stand in it, for scale. V again goes back inside |
 | W A S D, drag, wheel | Move, turn and lift the view. From above the wheel goes closer and further |
 | Backspace | Takes back one change |
@@ -491,6 +502,9 @@ tenant cannot.
 
 ## Recent changes
 
+- **26 December 2026, 2.22.0.** The practice box remembers: every house saves itself, and `/build` opens on the
+  houses you made. After Draw my house you stand in the room, ready to click. Two buttons are always on
+  screen: Change the look, and Move walls. Not seen in game yet.
 - **26 December 2026, 2.21.0.** 188 new pieces in the furniture menu, in four new groups: Second Hand, Boho
   Bathroom, Wall Art, and Garden and Picnic. Not seen in game yet.
 - **26 December 2026, 2.20.0.** Design: click a wall, floor, ceiling, window or doorway in the real room and

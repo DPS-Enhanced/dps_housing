@@ -3,7 +3,7 @@
 -- A plan (shared/plan.lua) is saved on the server for a home. When somebody walks in, their own game
 -- puts the pieces up, and takes them away when they leave. Nothing here is a map file.
 -- /build opens the drawing screen (html/plan.js): in a home in a box shell it changes that home, and
--- anywhere else it opens an empty practice box for staff, where nothing is saved.
+-- anywhere else it opens the practice box for staff, with the houses they made there. Those save themselves.
 -- /design opens the same screen without the floor plan: the player clicks things in the room and changes
 -- their looks. The owner of a home may do that too, but not move a wall.
 -- Every step is written to F8, so a fault can be found from the log.
@@ -280,6 +280,59 @@ local function setsNow()
     return sets
 end
 
+-- ---------- The practice house saves itself (server/houses.lua) ----------
+-- d.house = { id, box, plan, state, unsaved, saving }. It stands apart from the drawing, so a house that
+-- was left is still saved while the next one is already on the screen.
+
+local writing = 0   -- how many houses are being saved now
+
+local function houseState(h, state, why)
+    h.state = state
+    if draw and draw.house == h then SendNUIMessage({ action = 'dpsPlanSaved', state = state, why = why }) end
+end
+
+---Saves the house of this drawing: a moment after the last change, and always the newest plan.
+local function remember(d)
+    local h = d.house
+    if not h then h = { box = d.box }; d.house = h end
+    -- a house taken back to nothing keeps what was saved
+    if DpsPlan.count(d.plan) == 0 then return end
+    h.plan, h.unsaved = d.plan, true
+    if h.state ~= 'saving' then houseState(h, 'saving') end
+    if h.saving then return end
+    h.saving = true
+    writing = writing + 1
+    CreateThread(function()
+        local bad
+        while h.unsaved do
+            local giveUp = GetGameTimer() + 1500
+            while draw and draw.house == h and not d.hurry and GetGameTimer() < giveUp do Wait(50) end
+            h.unsaved = false
+            local ok, id, why = pcall(lib.callback.await, 'dps_housing:houseSave', false, h.id, h.box.id, h.box.floors, h.plan)
+            if ok and id then
+                bad = nil
+                h.id = id
+            else
+                bad = ok and why or 'the server did not answer'
+                if not ok then log('fault while saving: %s', id) end
+            end
+        end
+        h.saving = false
+        writing = writing - 1
+        log('house %s: %s', h.id or 'new', bad and 'not saved, ' .. bad or 'saved')
+        houseState(h, bad and 'no' or 'yes', bad)
+        if bad and not (draw and draw.house == h and not draw.paused) then tell('error', 'Your house was not saved: ' .. bad) end
+    end)
+end
+
+---Waits until every house is saved, so a list or another house does not come before it.
+local function settled(d)
+    d.hurry = true
+    local giveUp = GetGameTimer() + 6000
+    while writing > 0 and GetGameTimer() < giveUp do Wait(20) end
+    d.hurry = nil
+end
+
 local function start(d)
     draw = d
     d.paused = false
@@ -287,7 +340,7 @@ local function start(d)
     screen(true)
     SendNUIMessage({ action = 'dpsPlan', plan = d.plan, sets = setsNow(), first = DpsPlan.SET, shells = not d.home and DpsPlan.SIZES or nil, shell = d.box, most = DpsPlan.MOST, changed = d.changed == true,
         wall = DpsPlan.WALL, floor = DpsPlan.FLOOR, ceiling = DpsPlan.CEILING, looks = DpsMaterialList(), styles = DpsPlan.STYLES, doors = DpsPlan.DOORS,
-        inside = d.inside == true, only = d.only == true, saves = d.home ~= nil, eyebrow = d.home and 'This home' or 'Practice box' })
+        inside = d.inside == true, only = d.only == true, saves = d.home ~= nil, house = d.house and d.house.state, eyebrow = d.home and 'This home' or 'Practice box' })
     CreateThread(function() run(d) end)
     -- got here already, so the first wall does not have to wait for them
     CreateThread(function()
@@ -396,35 +449,99 @@ local function stand(name)
     return shell, DpsPlan.sizes(high.x - low.x, high.y - low.y, high.z - low.z)
 end
 
----Another size of empty shell in the practice box. It starts empty: what was drawn is gone.
-on('planShell', function(data, d)
-    local name, box = shellName(data.id, data.floors)
-    if d.home or d.swapping or not name then return { why = 'the size of a home is fixed' } end
+---Makes the practice box empty, in this size of shell. True, or false and why.
+local function fresh(d, id, floors)
+    local name, box = shellName(id, floors)
+    if d.home or d.swapping or not name then return false, 'the size of a home is fixed' end
+    d.above = nil
+    lookDown(nil)
+    if box.id == d.box.id and box.floors == d.box.floors then
+        d.plan, d.changed, d.house = empty(), false, nil
+        show(d.plan)
+        return true
+    end
     d.swapping = true
     local shell, sizes = stand(name)
     d.swapping = nil
-    if not shell then return { why = 'the empty shell did not load' } end
+    if not shell then return false, 'the empty shell did not load' end
     if draw ~= d or d.paused then
         DeleteEntity(shell)
-        return {}
+        return false
     end
     local old = d.shell
-    d.above = nil
     open(shell, sizes)
-    d.shell, d.box, d.plan, d.changed = shell, box, empty(), false
+    d.shell, d.box, d.plan, d.changed, d.house = shell, box, empty(), false, nil
     if DoesEntityExist(old) then DeleteEntity(old) end
     local o = live.origin
     d.x, d.y, d.z = o.x, o.y, o.z + EYE
     SetEntityCoordsNoOffset(PlayerPedId(), o.x, o.y, o.z + 1.08, false, false, false)
     log('the practice box is %s now', name)
-    return { sets = setsNow(), shell = box }
+    return true
+end
+
+---A new house in the practice box. The one that stood there is saved, and stays in the list.
+on('planShell', function(data, d)
+    local ok, why = fresh(d, data.id, data.floors)
+    return ok and { sets = setsNow(), shell = d.box } or { why = why }
+end)
+
+on('planHouses', function(_, d)
+    if d.home then return {} end
+    settled(d)
+    return { houses = lib.callback.await('dps_housing:houses', false) or {}, open = d.house and d.house.id }
+end)
+
+on('planHouseGet', function(data, d)
+    if d.home then return {} end
+    local got, why = lib.callback.await('dps_housing:houseGet', false, data.id)
+    return got and { plan = got.plan } or { why = why or 'the server did not answer' }
+end)
+
+---Puts one of the saved houses up in the practice box, to go on with it.
+on('planHouseOpen', function(data, d)
+    if d.home then return {} end
+    settled(d)
+    local got, why = lib.callback.await('dps_housing:houseGet', false, data.id)
+    if not got then return { why = why or 'the server did not answer' } end
+    if draw ~= d or d.paused then return {} end
+    local ok
+    ok, why = fresh(d, got.box, got.floors)
+    if not ok then return { why = why } end
+    local plan
+    plan, why = DpsPlan.read(got.plan, live.sizes)
+    if not plan then
+        log('house %s was not opened: %s', data.id, why)
+        return { why = why }
+    end
+    d.plan = plan
+    d.house = { id = data.id, box = d.box, plan = plan, state = 'yes' }
+    show(plan)
+    log('house %s opened, %s pieces', data.id, DpsPlan.count(plan))
+    return { sets = setsNow(), shell = d.box, plan = plan }
+end)
+
+on('planHouseDelete', function(data, d)
+    if d.home then return {} end
+    settled(d)
+    local ok, why = lib.callback.await('dps_housing:houseDelete', false, data.id)
+    if not ok then return { why = why or 'the server did not answer' } end
+    local gone = d.house ~= nil and d.house.id == data.id
+    if gone then fresh(d, d.box.id, d.box.floors) end
+    return { ok = true, gone = gone }
 end)
 
 ---From the floor plan to standing in the rooms and clicking things there (Design), and back.
+---data.at: where to stand, for a house that was just drawn or opened, in metres from the middle of the shell.
 on('planInside', function(data, d)
     if data.on == true then
         d.above = nil
         lookDown(nil)
+        local at = type(data.at) == 'table' and data.at
+        if at then
+            d.x, d.y = live.origin.x + (tonumber(at.x) or 0), live.origin.y + (tonumber(at.y) or 0)
+            d.z = live.origin.z + (floorOf(at, d) - 1) * DpsPlan.SETS[d.plan.set].level + EYE
+            d.turn, d.tilt = (tonumber(at.h) or 0) % 360.0, -8.0
+        end
     elseif d.only then
         return { why = 'an owner can change looks, not walls' }
     end
@@ -446,10 +563,11 @@ on('planChange', function(data, d)
     end
     d.plan, d.changed = plan, true
     show(plan)
+    if not d.home then remember(d) end
 end)
 
 on('planSave', function(_, d)
-    if not d.home then return { why = 'nothing is saved in the practice box' } end
+    if not d.home then return { why = 'the practice box saves itself' } end
     local ok, why = lib.callback.await('dps_housing:planSave', false, d.home, d.plan)
     log('save of property %s: %s', d.home, ok and 'done' or why)
     if not ok then return { why = why or 'the server did not answer' } end
@@ -480,7 +598,11 @@ on('planDesignDelete', function(data)
     return ok and { ok = true } or { why = why or 'the server did not answer' }
 end)
 
-on('planLeave', function() finish(false) end)
+on('planLeave', function(_, d)
+    local kept = not d.home and d.house and d.house.state ~= 'no' and DpsPlan.count(d.plan) > 0
+    finish(false)
+    if kept then tell('success', 'Your house is kept. /build brings you back to it.') end
+end)
 
 ---Puts the screen away so the player can walk round what they drew. /build brings it back.
 on('planWalk', function(_, d)
@@ -490,7 +612,7 @@ on('planWalk', function(_, d)
     SetEntityHeading(PlayerPedId(), d.turn)
     screen(false)
     d.paused = true
-    tell('inform', d.inside and '/design brings it back. Nothing is saved yet.' or '/build brings the plan back. Nothing is saved yet.')
+    tell('inform', not d.home and '/build brings the builder back.' or d.inside and '/design brings it back. Nothing is saved yet.' or '/build brings the plan back. Nothing is saved yet.')
     -- In the practice box there is only sea below.
     if d.home then return end
     CreateThread(function()
@@ -560,7 +682,8 @@ function DpsBuildOpen(floors, inside)
     if entering then return end
     if draw then
         if draw.paused then
-            draw.inside = inside == true or draw.only == true
+            -- the practice box comes back the way it was left
+            draw.inside = inside == true or draw.only == true or (not draw.home and draw.inside == true)
             start(draw)
         end
         return
