@@ -4,6 +4,7 @@
 -- it, or by staff.
 
 local Designs = {}   -- id -> { name, plan, needs, by }
+local saving = {}    -- names on their way to the database, so two saves at once cannot share one
 local ready = false
 local MOST <const> = 200
 
@@ -61,22 +62,30 @@ end)
 lib.callback.register('dps_housing:designSave', function(src, name, raw)
     if not CanMakeProperty(src) then return false, 'only staff and real estate agents can save designs' end
     if not ready then return false, 'try again in a moment' end
-    name = type(name) == 'string' and name:gsub('%c', ''):gsub('^%s+', ''):gsub('%s+$', '') or ''
+    if type(name) ~= 'string' or #name > 120 then return false, 'a name has 2 to 30 letters' end
+    name = name:gsub('%c', ''):gsub('^%s+', ''):gsub('%s+$', '')
     local long = utf8.len(name)
     if not long or long < 2 or long > 30 then return false, 'a name has 2 to 30 letters' end
     local plan, why = DpsPlan.read(raw, DpsPlan.ANY)
     if not plan then return false, why end
     if #plan.walls + #plan.floors + #plan.stairs == 0 then return false, 'draw something first' end
-    local n = 0
+    local key, n = name:lower(), 0
+    if saving[key] then return false, 'there is a design with this name' end
     for _, d in pairs(Designs) do
-        if d.name:lower() == name:lower() then return false, 'there is a design with this name' end
+        if d.name:lower() == key then return false, 'there is a design with this name' end
         n = n + 1
     end
+    for _ in pairs(saving) do n = n + 1 end
     if n >= MOST then return false, ('there are %d designs, delete one first'):format(MOST) end
 
     local cid = cidOf(src)
-    local id = MySQL.insert.await('INSERT INTO dps_housing_designs (name, plan, made_by) VALUES (?, ?, ?)', { name, json.encode(plan), cid })
-    if not id then return false, 'the database did not save it' end
+    saving[key] = true
+    local ok, id = pcall(MySQL.insert.await, 'INSERT INTO dps_housing_designs (name, plan, made_by) VALUES (?, ?, ?)', { name, json.encode(plan), cid })
+    saving[key] = nil
+    if not ok or not id then
+        print(('[dps_housing] design "%s" was not saved: %s'):format(name, tostring(id)))
+        return false, 'the database did not save it'
+    end
     Designs[id] = { name = name, plan = plan, needs = DpsPlan.needs(plan), by = cid }
     print(('[dps_housing] design %d "%s" saved by %s'):format(id, name, tostring(cid)))
     return true
