@@ -16,11 +16,15 @@
       <aside class="dps-info"></aside>
       <div class="dps-note"><span class="dot"></span><p class="head"></p></div>
       <div class="looks"></div>
+      <div class="designs">
+        <div class="shelf keep"><input type="text" maxlength="30" placeholder="Name this design" spellcheck="false"><span class="dps-button lead" data-do="keep">Save</span></div>
+        <div class="shelf"><div class="rows"></div><div class="foot"></div></div>
+      </div>
     </div>
     <footer class="dps-hints"></footer>
     <div class="ask">
-      <section class="dps-box"><p class="says">Leave without saving?</p>
-        <div class="dps-buttons"><span class="dps-button lead" data-a="yes">Leave</span><span class="dps-button" data-a="no">Back</span></div></section>
+      <section class="dps-box"><p class="says"></p>
+        <div class="dps-buttons"><span class="dps-button lead" data-a="yes"></span><span class="dps-button" data-a="no">Back</span></div></section>
     </div>`;
   document.addEventListener('DOMContentLoaded', () => document.body.appendChild(root));
 
@@ -40,7 +44,9 @@
     { id: 'stairs', name: 'Stairs', does: 'Click where they start, R turns them' },
     { id: 'paint', name: 'Looks', does: 'Pick a look, then click the plan' },
     { id: 'erase', name: 'Erase', does: 'Click or drag' },
+    { id: 'designs', name: 'Designs', does: 'Save this one, or use another' },
   ];
+  const PAGE = 6;                     // designs on one page
   const TOOL_KEYS = `1 - ${TOOLS.length}`;
   const KINDS = [['wall', 'Walls'], ['floor', 'Floors']];
   const SCOPES = [['one', 'One piece'], ['room', 'Room'], ['level', 'Whole floor']];
@@ -67,7 +73,8 @@
   let mat = {};                       // the look in hand, for walls and for floors. New pieces get it too
   let colors = {}, names = {};        // look -> its colour, its name
   let ready = false;                  // the pictures of the looks are loaded in the game
-  let shown = '';                     // what the looks panel shows now
+  let designs = [], page = 0, chosen = null, busy = false;
+  let shown = '';                   // what the looks panel shows now
   const held = {};
 
   // ---- the plan
@@ -279,7 +286,7 @@
       const h = stairsHere(s);
       return h.st && inside(s.c, s.r) ? stairShape(h.st, h.why ? 'goes' : 'next-area') : '';
     }
-    const e = toErase(at);
+    const e = tool === 'erase' && toErase(at);
     if (!e) return '';
     if (e.wall) { const [a, b] = ends(e.wall); return seg('goes', a, b); }
     if (e.stairs) return stairShape(e.stairs, 'goes');
@@ -326,9 +333,65 @@
       <p class="name">${names[mat[kind]] || ''}</p></div>`;
   }
 
+  // ---- designs: plans with a name, kept on the server
+  const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+  const tooBig = (d) => (d.needs.levels > set.size.levels ? `Needs ${d.needs.levels} floors`
+    : d.needs.cols > set.size.cols || d.needs.rows > set.size.rows ? `Needs ${feet(d.needs.cols)} x ${feet(d.needs.rows)} ft` : '');
+  function shelf() {
+    const on = tool === 'designs';
+    $('.designs').style.display = on ? '' : 'none';
+    if (!on) return;
+    const pages = Math.max(1, Math.ceil(designs.length / PAGE));
+    page = Math.min(page, pages - 1);
+    const one = designs.find((d) => d.id === chosen);
+    $('.designs .rows').innerHTML = designs.slice(page * PAGE, (page + 1) * PAGE).map((d) => `<div class="row${d.id === chosen ? ' on' : ''}${tooBig(d) ? ' off' : ''}" data-design="${d.id}">
+      <b>${esc(d.name)}</b><span>${tooBig(d) || `${d.pieces} pieces${d.needs.levels > 1 ? `, ${d.needs.levels} floors` : ''}`}</span></div>`).join('') || '<p class="quiet">No designs yet.</p>';
+    $('.designs .foot').innerHTML = `${pages > 1 ? `<span class="dps-button" data-do="page">Page ${page + 1} of ${pages}</span>` : ''}
+      ${one && one.mine ? '<span class="dps-button" data-do="delete">Delete</span>' : ''}${one && !tooBig(one) ? '<span class="dps-button lead" data-do="use">Use</span>' : ''}`;
+  }
+  async function fetchDesigns() {
+    const r = await post('planDesigns');
+    designs = list(r && r.designs);
+    if (!designs.some((d) => d.id === chosen)) chosen = null;
+    if (open) shelf();
+  }
+  ///Asks the game one thing at a time, and says why when it is refused.
+  async function ask(name, data) {
+    if (busy) return null;
+    busy = true;
+    const r = await post(name, data);
+    busy = false;
+    if (!open) return null;
+    if (r && r.why) { refuse(r.why); return null; }
+    return r;
+  }
+  async function keep() {
+    const box = $('.designs input'), name = box.value.trim();
+    if (!name) return refuse('Give it a name first');
+    // the game must have the newest plan before it keeps it
+    if (!await ask('planChange', { plan }) || !await ask('planDesignSave', { name })) return;
+    box.value = '';
+    box.blur();
+    fetchDesigns();
+  }
+  async function use() {
+    const r = await ask('planDesignGet', { id: chosen });
+    if (!r || !r.plan) return;
+    from = null;
+    change(() => { plan = { walls: list(r.plan.walls), floors: list(r.plan.floors), stairs: list(r.plan.stairs) }; });
+  }
+  function drop() {
+    const one = designs.find((d) => d.id === chosen);
+    if (!one) return;
+    question(`Delete the design "${one.name}"? It cannot be brought back. Homes that used it stay as they are.`, 'Delete', async () => {
+      if (await ask('planDesignDelete', { id: one.id })) fetchDesigns();
+    });
+  }
+
   function words() {
     if (!set) return;
     panel();
+    shelf();
     root.classList.toggle('asking', asking);
     root.classList.toggle('bad', !!why);
     $('.tools').innerHTML = TOOLS.map((t) => `<span class="tag${t.id === tool ? ' on' : ''}" data-tool="${t.id}">${t.name}</span>`).join('');
@@ -344,11 +407,12 @@
     ];
     $('.dps-info').innerHTML = `<p class="eyebrow">Floor ${level} of ${set.size.levels}</p>
       ${facts.filter((f) => f[1]).map((f) => `<div class="fact"><span>${f[0]}</span><b>${f[1]}</b></div>`).join('')}
-      ${set.saves ? '' : '<p class="quiet">Nothing is saved in the practice box.</p>'}
+      ${set.saves ? '' : '<p class="quiet">The practice box is not saved. Keep what you drew as a design.</p>'}
       ${ready ? '' : '<p class="quiet">Getting the walls and floors. The first time takes a moment.</p>'}`;
     $('.dps-note .head').textContent = why || (saving ? 'Saving' : TOOLS.find((t) => t.id === tool).does);
     $('.dps-note').classList.toggle('bad', !!why);
-    const keys = asking ? [['Enter', 'Leave'], ['Esc', 'Back']] : [
+    if (asking) { $('.ask .says').textContent = asking.text; $('.ask [data-a="yes"]').textContent = asking.yes; }
+    const keys = asking ? [['Enter', asking.yes], ['Esc', 'Back']] : [
       [TOOL_KEYS, 'Tools'], tool === 'stairs' && ['R', 'Turn'], tool === 'paint' && ['Right click', 'Copy a look'], ['Backspace', 'Undo'],
       ['V', above ? 'Look from inside' : 'Look from above'], ['W A S D', above ? 'Move' : 'Look around'],
       !above && ['Drag', 'Turn the view'], ['Wheel', above ? 'Closer, further' : 'Up, down'], ['Tab', 'Walk round'],
@@ -366,7 +430,7 @@
     svg.setAttribute('height', set.size.rows * S);
   }
 
-  function pick(id) { tool = id; from = null; why = ''; words(); draw(); }
+  function pick(id) { tool = id; from = null; why = ''; words(); draw(); if (id === 'designs') fetchDesigns(); }
   function goLevel(n) { level = n; from = null; post('planLevel', { level: n }); words(); draw(); }
   function go() { post('planGo', { x: (held.d ? 1 : 0) - (held.a ? 1 : 0), y: (held.w ? 1 : 0) - (held.s ? 1 : 0) }); }
   function still() { Object.keys(held).forEach((k) => delete held[k]); go(); }
@@ -374,14 +438,18 @@
   function leave() {
     if (from) { from = null; return draw(); }
     if (!changed || (!set.saves && !count())) return post('planLeave');
+    question('Leave without saving?', 'Leave', () => post('planLeave'));
+  }
+  function question(text, yes, run_) {
     still();
-    asking = true;
+    asking = { text, yes, run: run_ };
     words(); draw();
   }
   function answer(yes) {
+    const was = asking;
     asking = false;
-    if (yes) return post('planLeave');
     words(); draw();
+    if (yes) was.run();
   }
   async function save() {
     if (!set.saves || saving) return;
@@ -487,7 +555,14 @@
       words();
       return draw();
     }
-    if (e.target.closest('.looks')) return;
+    const row = e.target.closest('.row'), b = e.target.closest('[data-do]');
+    if (row) { chosen = Number(row.dataset.design); return shelf(); }
+    if (b) {
+      e.preventDefault();
+      if (b.dataset.do === 'page') { page = (page + 1) % Math.ceil(designs.length / PAGE); chosen = null; return shelf(); }
+      return { keep, use, delete: drop }[b.dataset.do]();
+    }
+    if (e.target.closest('.looks, .designs')) return;
     if (e.target.closest('.paper')) return press(e);
     look = [e.clientX, e.clientY];
   });
@@ -521,6 +596,11 @@
   window.addEventListener('keydown', (e) => {
     if (!open) return;
     const k = e.key.toLowerCase();
+    if (e.target.tagName === 'INPUT') {
+      // typing a name: only these three do something else
+      if (k === 'enter' && !e.repeat) keep(); else if (k === 'escape' || k === 'tab') { e.preventDefault(); e.target.blur(); }
+      return;
+    }
     e.preventDefault();
     if (saving) return;
     if (asking) {
@@ -555,7 +635,8 @@
       colors = {}; names = {};
       set.looks.forEach((g) => g.items.forEach((m) => { colors[m.id] = m.color; names[m.id] = m.name; }));
       if (!again) { past = []; level = 1; tool = 'wall'; turn = 0; mat = { wall: d.wall, floor: d.floor }; kind = 'wall'; group = 0; }
-      above = false; ready = false; shown = null;
+      above = false; ready = false; shown = null; busy = false; chosen = null;
+      if (tool === 'designs') tool = 'wall';
       open = true; asking = false; saving = false; changed = !!d.changed; why = ''; at = null; from = null; look = null; cam = null;
       Object.keys(held).forEach((k) => delete held[k]);
       $('.eyebrow').textContent = d.eyebrow || '';
@@ -563,6 +644,7 @@
       fit(); words(); draw();
     } else if (d.action === 'dpsPlanClose') {
       open = false; asking = false;
+      $('.designs input').blur();
       root.classList.remove('open', 'bad', 'asking');
     } else if (d.action === 'dpsPlanReady') {
       ready = true;

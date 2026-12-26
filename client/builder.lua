@@ -322,6 +322,28 @@ on('planSave', function(_, d)
     tell('success', 'Saved.')
 end)
 
+-- Designs (server/designs.lua). One that is used comes back to the screen, which sends it on as a change.
+on('planDesigns', function()
+    return { designs = lib.callback.await('dps_housing:designs', false) or {} }
+end)
+
+on('planDesignGet', function(data)
+    local plan, why = lib.callback.await('dps_housing:designGet', false, data.id)
+    log('design %s: %s', data.id, plan and 'used' or why)
+    return plan and { plan = plan } or { why = why or 'the server did not answer' }
+end)
+
+on('planDesignSave', function(data, d)
+    local ok, why = lib.callback.await('dps_housing:designSave', false, data.name, d.plan)
+    log('save of a design: %s', ok and 'done' or why)
+    return ok and { ok = true } or { why = why or 'the server did not answer' }
+end)
+
+on('planDesignDelete', function(data)
+    local ok, why = lib.callback.await('dps_housing:designDelete', false, data.id)
+    return ok and { ok = true } or { why = why or 'the server did not answer' }
+end)
+
 on('planLeave', function() finish(false) end)
 
 ---Puts the screen away so the player can walk round what they drew. /build brings it back.

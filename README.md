@@ -216,7 +216,8 @@ ensure dps_housing
 3. Start the server. These tables are made by the resource itself on first start:
    `dps_housing_shells`, `dps_housing_shell_dims`, `dps_housing_shell_facts`, `dps_housing_deals`,
    `dps_housing_rent`, `dps_housing_signs`, `dps_housing_agent_record`, `dps_housing_cameras`,
-   `dps_housing_lots`, `dps_housing_lot_homes`, `dps_housing_plans`.
+   `dps_housing_lots`, `dps_housing_lot_homes`, `dps_housing_plans`,
+   `dps_housing_designs`.
 4. Look for this line in the console:
 
 ```
@@ -243,7 +244,7 @@ The number grows as staff and agents set up shells under Prepare a shell on the 
 | `/garagepark 1` to `16` | Staff | Takes you into that garage shell of the garage park. `/garagepark` alone takes you back. |
 | `/materials` | Staff | Stands all 102 wall and floor materials up in front of you, as two rows of walls with floors between them. The name of the nearest one shows. Needs flat, open ground about 215 feet long. Again takes it away. Only you see it. |
 | `/build`, or Build on the wheel, inside a home | Staff, or real estate on duty | Opens the floor plan of a home in a plain box shell. The home changes round you as you draw. Enter saves it for good, Tab puts the plan away so you can walk round, `/build` brings it back. |
-| `/build`, `/build 2`, `/build 3` anywhere else | Staff | The same, in an empty practice box with one, two or three floors. Nothing is saved. Esc brings you back. |
+| `/build`, `/build 2`, `/build 3` anywhere else | Staff | The same, in an empty practice box with one, two or three floors. The box is not saved, but what you drew can be kept as a design. Esc brings you back. |
 | Buy Property (at the door) | Anyone | Buy alone, for the price + 40%. |
 | Rent Property (at the door) | Anyone | Rent a home that is listed for rent. You pay the first rent. |
 | List for Owner (at the door) | Real estate on duty | Put an owner's own home on the market. The owner stands with you and is asked. |
@@ -407,6 +408,7 @@ in feet while you draw.
 | 6 | Stairs: click where they start. R turns them |
 | 7 | Looks: what walls and floors are made of |
 | 8 | Erase: click or drag |
+| 9 | Designs: save this one under a name, or use another |
 | V | Look from above, straight down into the rooms, with the roof off. You stand in it, for scale. V again goes back inside |
 | W A S D, drag, wheel | Move, turn and lift the view. From above the wheel goes closer and further |
 | Backspace | Takes back one change |
@@ -419,12 +421,17 @@ home), and one of 102 materials. Any of them can go on a wall or a floor. A righ
 copies the look that is there. New walls and floors get the look you picked last. A wall is one piece,
 so both of its sides look the same: a wall between two rooms belongs to both.
 
+**Designs.** Give what you drew a name and save it, from a home or from the practice box. Use it in any
+box shell it fits. The list says when a shell is too small or has too few floors. Using one replaces
+what is on the plan (Backspace brings that back), and the home still has to be saved with Enter. Each
+home gets its own copy, so changing or deleting a design never changes a home. Staff can delete any
+design, an agent only their own. 200 designs at most.
+
 Staff and real estate agents on duty can build. Owners cannot change looks yet.
 
 ## Still to come
 
-- The house builder: save a home as a design to use again, let owners pay to change looks, and build
-  in an empty building on the map.
+- The house builder: let owners pay to change looks, and build in an empty building on the map.
 - Leases: a year or more, about 25% cheaper than rent. Leaving early pays out what is left.
 - Agency offices, and ads for players selling their homes.
 - On the housing screen: commercial spaces (shop shells).
@@ -433,6 +440,8 @@ Staff and real estate agents on duty can build. Owners cannot change looks yet.
 
 ## Recent changes
 
+- **25 December 2026, 2.17.0.** Designs: save what you drew under a name and use it in other homes. Not
+  seen in game yet.
 - **25 December 2026, 2.16.0.** The house builder: looks for walls and floors, a view from above, and
   lengths while drawing. Sizes on every screen are in feet. The DPS HUD goes away while property lines
   are drawn too. Not seen in game yet.
