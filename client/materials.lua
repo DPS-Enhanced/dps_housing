@@ -53,8 +53,11 @@ function DpsDressSlot(kind, slot, id)
 end
 
 ---The model for a slot: qs_hsc_custom_wall_07, qs_hsc_custom_doorway_07 and so on.
----@param shape 'wall'|'halfwall'|'quarterwall'|'wallhole'|'doorway'|'floor'
-function DpsPieceModel(shape, slot) return ('qs_hsc_custom_%s_%02d'):format(shape, slot) end
+---Stairs come in three kinds with their own look: qs_hsc_stairs_01 to 03. Only 01 has handrails.
+---@param shape 'wall'|'halfwall'|'quarterwall'|'wallhole'|'doorway'|'floor'|'stairs'
+function DpsPieceModel(shape, slot)
+    return (shape == 'stairs' and 'qs_hsc_stairs_%02d' or 'qs_hsc_custom_' .. shape .. '_%02d'):format(slot)
+end
 
 -- ---------- The sample street ----------
 -- /materials (staff) stands every material up on real pieces: two rows of walls with floors
@@ -152,7 +155,7 @@ RegisterCommand('materials', function(_, args)
     if not lib.callback.await('dps_housing:garagePark', false) then
         return lib.notify({ title = 'Materials', description = 'Staff only.', type = 'error' })
     end
-    if args[1] == 'house' or DpsInSampleHome() then return DpsSampleHome() end
+    if args[1] == 'house' or DpsInSampleHome() then return DpsSampleHome(args[2] == '2' and 2 or 1) end
     buildStreet()
 end, false)
 

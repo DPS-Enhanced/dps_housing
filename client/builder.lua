@@ -66,21 +66,27 @@ end
 -- /materials house (staff) puts a five room home up in an empty box shell, high over the sea,
 -- takes you in, and measures how the game runs: empty, with the walls and floors, and with more
 -- and more on top. The numbers go to F8. Again brings you back.
+-- /materials house 2 is the same home with a second floor and stairs.
 
-local SHELL <const> = 'k4_box_extra_large_1x'
+local SHELLS <const> = { 'k4_box_extra_large_1x', 'k4_box_extra_large_2x' }
+local LEVEL <const> = 3.66       -- one floor up: a wall (3.6) and the floor piece on top of it
+local STAIR_FOOT <const> = 1.02  -- a staircase's middle is this far above its foot
+local STAIR_BACK <const> = 2.204 -- and this far from its top step's edge
 local SPOT <const> = vec3(-3800.0, 1200.0, 900.0)
 local COLS <const>, ROWS <const> = 9, 7
 local MOST_OBJECTS <const> = 1600   -- never add load above this many objects in the game
 
 local sample
 
----The sample home: living room, kitchen, bedroom, bathroom and hall.
-local function sampleBuild()
+---The sample home: living room, kitchen, bedroom, bathroom and hall. With two floors, the stairs go
+---up along the kitchen wall to a landing with two bedrooms and a bathroom.
+local function sampleBuild(floors)
     local pieces = {}
     local left, front = -COLS * CELL / 2, -ROWS * CELL / 2
+    local base = 0.0
     -- a wall along the x side of a cell line, or along the y side
-    local function across(shape, slot, col, line) pieces[#pieces + 1] = { shape, slot, left + (col - 0.5) * CELL, front + line * CELL, WALL_FOOT, 0.0 } end
-    local function along(shape, slot, line, row) pieces[#pieces + 1] = { shape, slot, left + line * CELL, front + (row - 0.5) * CELL, WALL_FOOT, 90.0 } end
+    local function across(shape, slot, col, line) pieces[#pieces + 1] = { shape, slot, left + (col - 0.5) * CELL, front + line * CELL, base + WALL_FOOT, 0.0 } end
+    local function along(shape, slot, line, row) pieces[#pieces + 1] = { shape, slot, left + line * CELL, front + (row - 0.5) * CELL, base + WALL_FOOT, 90.0 } end
 
     -- 1 living room, 2 kitchen, 3 bedroom, 4 hall, 5 bathroom
     local function room(col, row)
@@ -101,6 +107,37 @@ local function sampleBuild()
         along('wall', room(COLS, row), COLS, row)
         along(row == 2 and 'doorway' or 'wall', 6, 5, row)
         if row > 4 then along(row == 6 and 'doorway' or 'wall', 6, 7, row) end
+    end
+
+    if floors == 2 then
+        -- In from row 4, up over rows 3 and 2, off onto row 1.
+        pieces[#pieces + 1] = { 'stairs', 1, left + 8.5 * CELL - 0.06, front + CELL + STAIR_BACK, 0.03 + STAIR_FOOT, 0.0 }
+
+        base = LEVEL
+        local function upstairs(col, row)
+            if row <= 4 then return col <= 5 and 3 or 4 end
+            return col <= 5 and 1 or 5
+        end
+        for col = 1, COLS do
+            for row = 1, ROWS do
+                local stairwell = col == COLS and (row == 2 or row == 3)
+                if not stairwell then
+                    pieces[#pieces + 1] = { 'floor', upstairs(col, row), left + (col - 0.5) * CELL, front + (row - 0.5) * CELL, base + 0.03, 0.0 }
+                end
+            end
+            across('wall', upstairs(col, 1), col, 0)
+            across('wall', upstairs(col, ROWS), col, ROWS)
+            across((col == 3 or col == 6) and 'doorway' or 'wall', 6, col, 4)
+        end
+        for row = 1, ROWS do
+            along('wall', upstairs(1, row), 0, row)
+            along('wall', upstairs(COLS, row), COLS, row)
+            along(row == 2 and 'doorway' or 'wall', 6, 5, row)
+        end
+        -- Low walls round the stairwell, open where the stairs arrive.
+        along('halfwall', 6, COLS - 1, 2)
+        along('halfwall', 6, COLS - 1, 3)
+        across('halfwall', 6, COLS, 3)
     end
 
     return {
@@ -144,16 +181,26 @@ local function leaveSample()
     FreezeEntityPosition(ped, false)
 end
 
-local function enterSample()
+---Looks straight down from a point for something solid.
+---@return number? z, string found what the game answered, for the log
+local function solidUnder(from, kinds)
+    local ray = StartExpensiveSynchronousShapeTestLosProbe(from.x, from.y, from.z, from.x, from.y, from.z - 3.0, kinds, PlayerPedId(), 7)
+    local state, hit, at, _, entity = GetShapeTestResult(ray)
+    local z = (hit == 1 or hit == true) and at.z or nil
+    return z, ('state %s, hit %s, z %s, entity %s'):format(state, hit, z and ('%.2f'):format(z) or '-', entity)
+end
+
+local function enterSample(floors)
+    local SHELL <const> = SHELLS[floors]
     local model = joaat(SHELL)
-    log('sample home: loading %s, known to the game: %s', SHELL, IsModelInCdimage(model))
+    log('sample home: %s floors, loading %s, known to the game: %s', floors, SHELL, IsModelInCdimage(model))
     if not IsModelInCdimage(model) or not pcall(lib.requestModel, model, 20000) then
         log('stopped, the shell did not load')
         return lib.notify({ title = 'Sample home', description = 'The empty shell did not load.', type = 'error' })
     end
 
     local ped = PlayerPedId()
-    local me = { build = sampleBuild(), entities = {}, load = {}, from = GetEntityCoords(ped) }
+    local me = { build = sampleBuild(floors), entities = {}, load = {}, from = GetEntityCoords(ped) }
     sample = me
     FreezeEntityPosition(ped, true)
     indoors(true)
@@ -169,16 +216,20 @@ local function enterSample()
     FreezeEntityPosition(me.shell, true)
 
     -- The floor is found by looking down for it, once the shell can be touched.
-    local floor
-    local giveUp = GetGameTimer() + 8000
+    local floor, found
+    local giveUp = GetGameTimer() + 4000
     while not floor and GetGameTimer() < giveUp do
         RequestCollisionAtCoord(mid.x, mid.y, mid.z)
         Wait(100)
-        local ray = StartExpensiveSynchronousShapeTestLosProbe(mid.x, mid.y, mid.z, mid.x, mid.y, mid.z - 3.0, 1 | 16, ped, 7)
-        local _, hit, at = GetShapeTestResult(ray)
-        if hit == 1 or hit == true then floor = at.z end
+        floor, found = solidUnder(mid, 1 | 16)
     end
     if sample ~= me then return end
+    if not floor then
+        log('no floor, looking for objects: %s', found)
+        log('no floor, looking for anything: %s', select(2, solidUnder(mid, -1)))
+        log('the shell is at %.2f, its bottom %.2f and top %.2f from there, looked down from %.2f, solid set: %s',
+            GetEntityCoords(me.shell).z, low.z, high.z, mid.z, HasCollisionLoadedAroundEntity(me.shell))
+    end
     log('shell there: %s, size %.1f x %.1f x %.1f, floor %s', DoesEntityExist(me.shell),
         high.x - low.x, high.y - low.y, high.z - low.z, floor and ('%.2f above the bottom'):format(floor - SPOT.z - low.z) or 'not found, so the bottom of the shell is used')
     floor = floor or SPOT.z + low.z + 0.1
@@ -189,7 +240,7 @@ local function enterSample()
     SetEntityHeading(ped, 300.0)
     SetGameplayCamRelativeHeading(0.0)
     SetGameplayCamRelativePitch(0.0, 1.0)
-    lib.notify({ title = 'Sample home', description = 'Measuring. Stand still for about 40 seconds.', type = 'inform', duration = 8000 })
+    lib.notify({ title = 'Sample home', description = ('Measuring. Stand still for about %s seconds.'):format(floors == 2 and 15 or 40), type = 'inform', duration = 8000 })
 
     local gone = function() return sample ~= me end
     measure('empty shell')
@@ -202,15 +253,17 @@ local function enterSample()
     print(('[dps_housing] speed: %s pieces put up in %.1f s'):format(#made, (GetGameTimer() - began) / 1000))
     SetEntityCoordsNoOffset(ped, origin.x - 7.5, origin.y - 5.0, floor + 1.08, false, false, false)
     measure('walls and floors')
+    if gone() then return end
+    log('with the pieces up, looking for objects: %s', select(2, solidUnder(mid, 1 | 16)))
 
-    -- More and more on top, in steps of 100, as furniture would add.
+    -- More and more on top, in steps of 100, as furniture would add. Measured on the one floor home.
     local extra = {}
     for _, group in ipairs(Config.Furnitures) do
         if group.category == 'Chairs' or group.category == 'Tables' or group.category == 'Storage' then
             for _, item in ipairs(group.items) do extra[#extra + 1] = item.object end
         end
     end
-    for step = 1, 4 do
+    for step = 1, floors == 1 and 4 or 0 do
         for i = 1, 100 do
             if gone() then return end
             if #GetGamePool('CObject') >= MOST_OBJECTS then break end
@@ -248,9 +301,10 @@ end
 
 function DpsInSampleHome() return sample ~= nil end
 
-function DpsSampleHome()
+---@param floors 1|2
+function DpsSampleHome(floors)
     if sample then return leaveSample() end
-    local ok, err = pcall(enterSample)
+    local ok, err = pcall(enterSample, floors)
     if not ok then
         log('fault: %s', err)
         leaveSample()
