@@ -3,8 +3,22 @@
 #dps-plan { cursor: default; }
 #dps-plan .sheet { position: absolute; left: calc(var(--u) * 44); top: calc(var(--u) * 122); display: flex; flex-direction: column; align-items: flex-start; gap: calc(var(--u) * 12); }
 
-/* The tools, the floors and the wall height: tags in a row, the one in use is lit */
-#dps-plan .under-paper { display: flex; gap: calc(var(--u) * 16); }
+/* The steps, the tools and the floors: tags in a row, the one in use is lit */
+#dps-plan .steps i { margin-right: calc(var(--u) * 8); font: 800 calc(var(--u) * 12) var(--font-number); color: var(--cream-dim); }
+#dps-plan .steps .on i { color: var(--navy); }
+#dps-plan .onward { display: flex; justify-content: flex-end; gap: calc(var(--u) * 10); pointer-events: auto; }
+
+/* The first step: a question, its answers under it */
+#dps-plan .start { display: flex; flex-direction: column; gap: calc(var(--u) * 8); pointer-events: auto; }
+#dps-plan .start .tag { flex: 1; justify-content: center; height: calc(var(--u) * 34); padding: 0 calc(var(--u) * 6); background: var(--cream-faint); box-shadow: none; }
+#dps-plan .start .tag:hover { background: var(--navy); }
+#dps-plan .start .tag.on { background: var(--cream); }
+#dps-plan .ask-for { margin: calc(var(--u) * 12) 0 calc(var(--u) * 6); font-size: calc(var(--u) * 15); color: var(--cream-dim); }
+#dps-plan .ask-for:first-child { margin-top: 0; }
+#dps-plan .only { display: flex; justify-content: space-between; margin-bottom: 0; }
+#dps-plan .only b { font: 800 calc(var(--u) * 12) / 1.6 var(--font-number); color: var(--cream); }
+#dps-plan .none { margin-top: calc(var(--u) * 12); }
+#dps-plan.first .paper { cursor: default; }
 #dps-plan .tags { display: flex; border-radius: calc(var(--u) * 11); overflow: hidden; }
 #dps-plan .tag { display: flex; align-items: center; height: calc(var(--u) * 40); padding: 0 calc(var(--u) * 14); background: var(--haze-pane); box-shadow: var(--edge-line); font: italic 700 calc(var(--u) * 17) var(--font-label); letter-spacing: 0.03em; text-transform: uppercase; white-space: nowrap; cursor: pointer; }
 #dps-plan .tag + .tag { margin-left: calc(var(--u) * 2); }
@@ -22,6 +36,7 @@
 #dps-plan .swatches { display: grid; grid-template-columns: repeat(5, 1fr); gap: calc(var(--u) * 7); }
 #dps-plan .swatch { aspect-ratio: 1; border-radius: calc(var(--u) * 6); overflow: hidden; cursor: pointer; }
 #dps-plan .swatch i { display: block; width: 100%; height: 100%; background-size: cover; }
+#dps-plan .swatch b { display: grid; place-items: center; width: 100%; height: 100%; font: 800 calc(var(--u) * 15) var(--font-number); color: var(--navy); }
 #dps-plan .swatch:hover { outline: calc(var(--u) * 2) solid var(--cream-dim); }
 #dps-plan .swatch.on { outline: calc(var(--u) * 3) solid var(--cream); }
 #dps-plan .looks .name { margin-top: calc(var(--u) * 10); font-size: calc(var(--u) * 15); }
@@ -52,6 +67,12 @@
 #dps-plan .floor.tinted { opacity: 0.75; }
 #dps-plan .tint { stroke-width: 5; stroke-linecap: butt; }
 #dps-plan .size { fill: var(--cream); font: italic 700 calc(var(--u) * 20) var(--font-label); letter-spacing: 0.03em; text-anchor: middle; dominant-baseline: middle; paint-order: stroke; stroke: rgba(8, 16, 28, 0.85); stroke-width: calc(var(--u) * 5); pointer-events: none; }
+#dps-plan .room-name { fill: var(--cream); font: 500 calc(var(--u) * 14) var(--font-body); text-anchor: middle; dominant-baseline: middle; paint-order: stroke; stroke: rgba(8, 16, 28, 0.75); stroke-width: calc(var(--u) * 4); pointer-events: none; }
+#dps-plan .room-name.small { font-size: calc(var(--u) * 12); }
+#dps-plan .room-name.faint { fill: var(--cream-dim); }
+#dps-plan .room-name.left { text-anchor: start; fill: var(--cream-dim); }
+#dps-plan .car { fill: var(--cream-dim); }
+#dps-plan .glass { fill: var(--navy); }
 #dps-plan .hole { fill: rgba(8, 16, 28, 0.6); }
 #dps-plan .under { stroke: var(--cream-faint); stroke-width: 6; stroke-linecap: square; }
 #dps-plan .wall { stroke: var(--cream); stroke-width: 8; stroke-linecap: square; }

@@ -69,13 +69,24 @@ for _, g in ipairs(DpsMaterials) do
     for _, m in ipairs(g.items) do DpsMaterialById[m[1]] = { label = m[2], flat = m.flat, on = g.on } end
 end
 
----The same list for the drawing screen, as plain rows.
+-- Ceilings that come as a finished piece, for the 10 ft walls only. Any material can be a ceiling too.
+DpsCeilings = {
+    { 'ceil_1', 'Ceiling 1', 'kq_sb_ceil' }, { 'ceil_2', 'Ceiling 2', 'kq_sb_ceil_2' }, { 'ceil_3', 'Ceiling 3', 'kq_sb_ceil_3' },
+    { 'ceil_4', 'Ceiling 4', 'kq_sb_ceil_4' }, { 'ceil_5', 'Ceiling 5', 'kq_sb_ceil_5' }, { 'ceil_6', 'Ceiling 6', 'kq_sb_ceil_6' },
+    { 'ceil_7', 'Ceiling 7', 'kq_sb_ceil_7' },
+}
+DpsCeilingModel = {}   -- ceiling id -> model
+for _, c in ipairs(DpsCeilings) do DpsCeilingModel[c[1]] = c[3] end
+
+---The same list for the drawing screen, as plain rows. The finished ceilings come last.
 function DpsMaterialList()
-    local out = {}
+    local out, ready = {}, {}
+    for i, c in ipairs(DpsCeilings) do ready[i] = { id = c[1], name = c[2], color = '#8d959f', mark = tostring(i) } end
     for i, g in ipairs(DpsMaterials) do
         local items = {}
         for k, m in ipairs(g.items) do items[k] = { id = m[1], name = m[2], color = '#' .. m[3] } end
         out[i] = { name = g.short, on = g.on, items = items }
     end
+    out[#out + 1] = { name = 'Finished', on = 'ceiling', set = 'kq', items = ready }
     return out
 end

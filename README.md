@@ -34,10 +34,10 @@ with credit, never sold.
 - **Buy at the door.** Anyone can buy alone at the door, or buy through an agent for less.
 - **Property lines.** An agent draws the lines of a property from above before the home is made. The
   front door, garage and yard are inside them, and no property can cross another.
-- **The house builder.** A home in a plain box shell (`k4_box_*`) starts empty. Staff and agents draw its
-  walls, openings, floors and stairs on a floor plan, and pick what they are made of. See "The house
-  builder". The server checks every save. What was built is
-  kept apart from the furniture, so an eviction leaves the walls standing. Up to 400 pieces a home.
+- **The house builder.** Staff and agents answer five questions and get a house with rooms, halls and
+  closets in a plain box shell (`k4_box_*`). Then they change it in seven steps: rooms, doors and
+  windows, upstairs, ceilings, looks. See "The house builder". The server checks every save. What was built is
+  kept apart from the furniture, so an eviction leaves the walls standing. Up to 600 pieces a home.
 - **Gardens.** The land inside the lines is the garden of a shell home. The owner places furniture
   there, outside.
 - **Apartments.** An agent gives a resident standing near them an apartment in one of the
@@ -243,8 +243,8 @@ The number grows as staff and agents set up shells under Prepare a shell on the 
 | Make a place, Garage | Staff | A garage on its own, kept by JG Advanced Garages. Step 1, once for each garage shell: "Set up an inside" lists the 16 garage shells, Enter takes you into one. There, open the garage admin, Interiors, Create interior: set the entry point, the car spots and the exits. Step 2: stand where the garage goes, "Make the garage" opens the garage admin. Under Garages, make a private garage, pick its inside and put it up for sale. |
 | `/garagepark 1` to `16` | Staff | Takes you into that garage shell of the garage park. `/garagepark` alone takes you back. |
 | `/materials` | Staff | Stands all 102 wall and floor materials up in front of you, as two rows of walls with floors between them. The name of the nearest one shows. Needs flat, open ground about 215 feet long. Again takes it away. Only you see it. |
-| `/build`, or Build on the wheel, inside a home | Staff, or real estate on duty | Opens the floor plan of a home in a plain box shell. The home changes round you as you draw. Enter saves it for good, Tab puts the plan away so you can walk round, `/build` brings it back. |
-| `/build`, `/build 2`, `/build 3` anywhere else | Staff | The same, in an empty practice box with one, two or three floors. The box is not saved, but what you drew can be kept as a design. Esc brings you back. |
+| `/build`, or Build on the wheel, inside a home | Staff, or real estate on duty | Opens the floor plan of a home in a plain box shell. The home changes round you as you draw. The last step saves it for good, Tab puts the plan away so you can walk round, `/build` brings it back. |
+| `/build`, `/build 2`, `/build 3` anywhere else | Staff | The same, in an empty practice box with one, two or three floors. The first step can change its size. The box is not saved, but what you drew can be kept as a design. Esc brings you back. |
 | Buy Property (at the door) | Anyone | Buy alone, for the price + 40%. |
 | Rent Property (at the door) | Anyone | Rent a home that is listed for rent. You pay the first rent. |
 | List for Owner (at the door) | Real estate on duty | Put an owner's own home on the market. The owner stands with you and is asked. |
@@ -399,8 +399,31 @@ is put up inside it as real walls. It does not change a building on the map.
 
 The floor plan is on the left, the real room is behind it. Lengths show in feet while you draw.
 
-There are two sets of pieces, picked under the plan. A home uses one of them, because their sizes
-differ. All the materials work on both.
+It goes in seven steps. Each one shows only its own tools and one line that says what to do. Next, or
+Enter, goes on. A number key opens any step.
+
+| Step | What you do there |
+|---|---|
+| 1 Start | Answer the questions: footprint, stories, bedrooms, bathrooms, open or closed kitchen. The plan shows the house, with a person and a car for scale. "Draw my house" puts it up. Or start empty |
+| 2 Rooms | Room (drag a box: walls, floor and ceiling at once), wall, half wall, floor, erase |
+| 3 Doors and windows | Doorway, window, plain wall (closes one up) |
+| 4 Upstairs | Stairs, and a button that copies the outside walls, floors and ceilings up one floor |
+| 5 Ceilings | Pick a look and click a room. With 10 ft walls there are also seven finished ceilings |
+| 6 Looks | What walls and floors are made of |
+| 7 Finish | Says what is missing (front door, ceilings, stairs), keeps the plan as a design, saves the home |
+
+| Footprint | Shell, outside | Stories | Houses to start from |
+|---|---|---|---|
+| Small | 27 x 17 ft | 1 | Studio |
+| Medium | 34 x 27 ft | 1 or 2 | 1 or 2 bedrooms |
+| Large | 50 x 40 ft | 1 to 3 | 2 to 4 bedrooms |
+| Extra large | 67 x 54 ft | 1 to 3 | 2 to 5 bedrooms |
+
+A house of three stories starts empty. In a home the shell is fixed, so the first step only shows houses
+that fit it. The houses are in `html/homes.js`.
+
+There are two sets of pieces. A home uses one of them, because their sizes
+differ. All the materials work on both. The houses of step 1 use the 10 ft set.
 
 | Set | One square | Windows | Needs |
 |---|---|---|---|
@@ -415,29 +438,25 @@ no view, you look through it. T shows another time of day while you build. The p
 
 | Key | Does |
 |---|---|
-| 1 | Wall: click a corner, then the next, or drag |
-| 2, 3, 4 | Doorway, window, half wall: click where it goes |
-| 5 | Floor: click fills the room, drag fills a part |
-| 6 | Stairs: click where they start. R turns them |
-| 7 | Looks: what walls and floors are made of |
-| 8 | Erase: click or drag |
-| 9 | Designs: save this one under a name, or use another |
+| 1 to 7 | Opens that step |
+| Q, E | The tool before, the next tool |
+| R | Turns the stairs before you place them |
 | T | With 10 ft walls: the time in the windows. Game time, morning, noon, sunset, night |
 | V | Look from above, straight down into the rooms, with the roof off. You stand in it, for scale. V again goes back inside |
 | W A S D, drag, wheel | Move, turn and lift the view. From above the wheel goes closer and further |
 | Backspace | Takes back one change |
 | Tab | Puts the plan away to walk round. `/build` brings it back |
-| Enter | Saves, in a home |
+| Enter | Goes to the next step. On the last one it saves, in a home |
 | Esc | Leaves. It asks first when something is not saved |
 
 **Looks.** Pick Walls or Floors, how much to change (one piece, a room, or the whole floor of the
-home), and one of 102 materials. Any of them can go on a wall or a floor. A right click on the plan
+home), and one of 102 materials. Any of them can go on a wall, a floor or a ceiling. A right click on the plan
 copies the look that is there. New walls and floors get the look you picked last. A wall is one piece,
 so both of its sides look the same: a wall between two rooms belongs to both.
 
 **Designs.** Give what you drew a name and save it, from a home or from the practice box. Use it in any
 box shell it fits. The list says when a shell is too small or has too few floors. Using one replaces
-what is on the plan (Backspace brings that back), and the home still has to be saved with Enter. Each
+what is on the plan (Backspace brings that back), and the home still has to be saved. Each
 home gets its own copy, so changing or deleting a design never changes a home. Staff can delete any
 design, an agent only their own. 200 designs at most.
 
@@ -454,6 +473,9 @@ Staff and real estate agents on duty can build. Owners cannot change looks yet.
 
 ## Recent changes
 
+- **26 December 2026, 2.19.0.** The house builder goes in seven steps and starts with five questions that
+  draw a house. New: a Room tool, ceilings, room names, four footprints, and 600 pieces in place of 400.
+  Plans saved before this still work. Not seen in game yet.
 - **25 December 2026, 2.18.0.** The house builder: a second set of pieces with 10 ft walls, and windows
   that follow the game clock. Not seen in game yet.
 - **25 December 2026, 2.17.1.** The house builder's floor was hidden under the shell's own floor. It is

@@ -19,7 +19,8 @@ CreateThread(function()
     local n = 0
     for _, r in ipairs(MySQL.query.await('SELECT property_id, model, plan FROM dps_housing_plans') or {}) do
         local plan = json.decode(r.plan)
-        plan.set = plan.set or DpsPlan.SET
+        plan.set, plan.ceilings = plan.set or DpsPlan.SET, plan.ceilings or {}
+        plan.names = plan.names or {}
         Plans[tostring(r.property_id)] = { model = r.model, plan = plan }
         n = n + 1
     end
@@ -90,7 +91,7 @@ lib.callback.register('dps_housing:planSave', function(src, id, raw)
 
     local player = QBCore.Functions.GetPlayer(src)
     local cid = player and player.PlayerData.citizenid
-    local count = #plan.walls + #plan.floors + #plan.stairs
+    local count = DpsPlan.count(plan)
     if count == 0 then
         MySQL.query.await('DELETE FROM dps_housing_plans WHERE property_id = ?', { tonumber(id) })
         Plans[id] = nil
@@ -103,7 +104,7 @@ lib.callback.register('dps_housing:planSave', function(src, id, raw)
     for inside in pairs(property.playersInside) do
         TriggerClientEvent('dps_housing:planChanged', tonumber(inside), id, plan)
     end
-    print(('[dps_housing] property %s: %d walls, %d floors and %d stairs saved by %s'):format(id, #plan.walls, #plan.floors, #plan.stairs, tostring(cid)))
+    print(('[dps_housing] property %s: %d walls, %d floors, %d ceilings and %d stairs saved by %s'):format(id, #plan.walls, #plan.floors, #plan.ceilings, #plan.stairs, tostring(cid)))
     return true
 end)
 
