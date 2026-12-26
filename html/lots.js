@@ -86,8 +86,8 @@
     root.classList.toggle('asking', asking);
     const facts = [
       ['Corners', `${shape.corners || 0} of ${set.most}`],
-      ['Land', shape.land > 0 && `${count(shape.land)} m²`],
-      ['Across', shape.across > 0 && `${count(shape.across)} of ${count(set.max)} m`],
+      ['Land', shape.land > 0 && `${count(Math.round(shape.land * 10.764))} sq ft`],
+      ['Across', shape.across > 0 && `${count(Math.round(shape.across * 3.281))} of ${count(Math.round(set.max * 3.281))} ft`],
       ['Homes on it', !shape.short && !bad && says.homes > 0 && count(says.homes)],
     ];
     $('.dps-info').innerHTML = `<p class="eyebrow">${second ? 'Second piece' : 'This property'}</p>

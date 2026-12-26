@@ -52,14 +52,16 @@ local function put(L, plan)
         keep[p.key] = p.name
     end
     for key, o in pairs(L.objs) do
-        if keep[key] ~= o.name then
+        if not keep[key] then
             if DoesEntityExist(o.entity) then DeleteEntity(o.entity) end
             L.objs[key] = nil
             gone = gone + 1
         end
     end
     for _, p in ipairs(pieces) do
-        if not L.objs[p.key] then
+        -- a piece that only changes its look stays up until the new one stands
+        local old = L.objs[p.key]
+        if not old or old.name ~= p.name then
             local model = joaat(p.name)
             local ok = pcall(lib.requestModel, model, 10000)
             if live ~= L then return end
@@ -68,7 +70,9 @@ local function put(L, plan)
                 SetModelAsNoLongerNeeded(model)
                 SetEntityHeading(entity, p.h)
                 FreezeEntityPosition(entity, true)
-                L.objs[p.key] = { entity = entity, name = p.name }
+                if L.over and p.l > L.over then SetEntityVisible(entity, false, false) end
+                if old and DoesEntityExist(old.entity) then DeleteEntity(old.entity) end
+                L.objs[p.key] = { entity = entity, name = p.name, l = p.l }
                 made = made + 1
             else
                 failed = failed + 1
@@ -105,9 +109,21 @@ local function show(plan)
     end)
 end
 
+---Looking down from above: the shell itself and every floor over this one are out of sight. nil brings all back.
+local function lookDown(level)
+    local L = live
+    if not L or L.over == level then return end
+    L.over = level
+    if DoesEntityExist(L.shell) then SetEntityVisible(L.shell, level == nil, false) end
+    for _, o in pairs(L.objs) do
+        if DoesEntityExist(o.entity) then SetEntityVisible(o.entity, level == nil or o.l <= level, false) end
+    end
+end
+
 local function close()
     local L = live
     if not L then return end
+    lookDown(nil)
     live = nil
     for _, o in pairs(L.objs) do
         if DoesEntityExist(o.entity) then DeleteEntity(o.entity) end
@@ -123,7 +139,7 @@ local function open(shell, size, home)
     DpsMaterialsClear()
     local at, low, high = GetEntityCoords(shell), GetModelDimensions(GetEntityModel(shell))
     live = {
-        size = size, home = home, objs = {}, slots = { wall = {}, floor = {} },
+        size = size, home = home, shell = shell, objs = {}, slots = { wall = {}, floor = {} },
         origin = vec3(at.x + (low.x + high.x) / 2, at.y + (low.y + high.y) / 2, at.z + low.z + 0.1),
         top = at.z + high.z,
     }
@@ -150,6 +166,8 @@ local function screen(on)
         SetNuiFocus(true, true)
         return
     end
+    lookDown(nil)
+    d.above = nil
     SendNUIMessage({ action = 'dpsPlanClose' })
     SetNuiFocus(false, false)
     RenderScriptCams(false, false, 0, true, true)
@@ -158,21 +176,43 @@ local function screen(on)
     FreezeEntityPosition(ped, false)
 end
 
+local SEES <const> = 2 * math.tan(math.rad(FOV / 2))   -- how much of the ground is seen from 1 m up, top to bottom
+local FREE <const>, ASIDE <const> = 0.6, 0.18          -- the part of the screen beside the plan, and how far its middle is to the right
+local HIGHEST <const> = 22.0                           -- over the floor. A home's shell is 25 m under the street, and its camera must stay under it too
+
+---How high the camera has to be to see the whole floor beside the plan.
+local function wholeFloor(L)
+    local wide, deep = L.size.cols * DpsPlan.CELL * 1.1, L.size.rows * DpsPlan.CELL * 1.1
+    return math.max(deep / SEES, wide / (SEES * GetAspectRatio(false) * FREE)) + 3.6
+end
+
 local function run(d)
     local L, sent = live, 0
     local halfX, halfY = L.size.cols * DpsPlan.CELL / 2, L.size.rows * DpsPlan.CELL / 2
+    local function within(x, y)
+        return math.max(L.origin.x - halfX, math.min(L.origin.x + halfX, x)), math.max(L.origin.y - halfY, math.min(L.origin.y + halfY, y))
+    end
     while draw == d and not d.paused do
-        local step, a = GetFrameTime() * 4.0, math.rad(d.turn)
-        d.x = math.max(L.origin.x - halfX, math.min(L.origin.x + halfX, d.x + (d.go.x * math.cos(a) - d.go.y * math.sin(a)) * step))
-        d.y = math.max(L.origin.y - halfY, math.min(L.origin.y + halfY, d.y + (d.go.x * math.sin(a) + d.go.y * math.cos(a)) * step))
-        d.z = math.max(L.origin.z + 0.4, math.min(L.top - 0.3, d.z))
-        SetCamCoord(d.cam, d.x, d.y, d.z)
-        SetCamRot(d.cam, d.tilt, 0.0, d.turn, 2)
+        local above = d.above
+        if above then
+            local step = GetFrameTime() * above.high * 0.6
+            above.x, above.y = within(above.x + d.go.x * step, above.y + d.go.y * step)
+            local foot = L.origin.z + (L.over - 1) * DpsPlan.LEVEL
+            local high = math.min(above.high, L.origin.z + HIGHEST - foot)
+            SetCamCoord(d.cam, above.x - ASIDE * SEES * GetAspectRatio(false) * high, above.y, foot + high)
+            SetCamRot(d.cam, -90.0, 0.0, 0.0, 2)
+        else
+            local step, a = GetFrameTime() * 4.0, math.rad(d.turn)
+            d.x, d.y = within(d.x + (d.go.x * math.cos(a) - d.go.y * math.sin(a)) * step, d.y + (d.go.x * math.sin(a) + d.go.y * math.cos(a)) * step)
+            d.z = math.max(L.origin.z + 0.4, math.min(L.top - 0.3, d.z))
+            SetCamCoord(d.cam, d.x, d.y, d.z)
+            SetCamRot(d.cam, d.tilt, 0.0, d.turn, 2)
+        end
         HideHudAndRadarThisFrame()
         if GetGameTimer() > sent then
             sent = GetGameTimer() + 60
             SendNUIMessage({ action = 'dpsPlanCam', c = (d.x - L.origin.x + halfX) / DpsPlan.CELL, r = (d.y - L.origin.y + halfY) / DpsPlan.CELL,
-                l = math.max(1, math.floor((d.z - L.origin.z) / DpsPlan.LEVEL) + 1), h = d.turn })
+                l = above and 0 or math.max(1, math.floor((d.z - L.origin.z) / DpsPlan.LEVEL) + 1), h = d.turn })
         end
         Wait(0)
     end
@@ -184,8 +224,15 @@ local function start(d)
     d.go = { x = 0, y = 0 }
     screen(true)
     SendNUIMessage({ action = 'dpsPlan', plan = d.plan, size = live.size, cell = DpsPlan.CELL, most = DpsPlan.MOST, changed = d.changed == true,
-        wall = DpsPlan.WALL, floor = DpsPlan.FLOOR, saves = d.home ~= nil, eyebrow = d.home and 'This home' or 'Practice box' })
+        wall = DpsPlan.WALL, floor = DpsPlan.FLOOR, looks = DpsMaterialList(), saves = d.home ~= nil, eyebrow = d.home and 'This home' or 'Practice box' })
     CreateThread(function() run(d) end)
+    -- got here already, so the first wall does not have to wait for them
+    CreateThread(function()
+        local from = GetGameTimer()
+        local ok = DpsMaterialsReady()
+        log('materials %s after %.1f s', ok and 'ready' or 'did not load', (GetGameTimer() - from) / 1000)
+        if ok and draw == d then SendNUIMessage({ action = 'dpsPlanReady' }) end
+    end)
 end
 
 ---Ends the drawing. In a home, what was not saved goes. In the practice box the player goes back.
@@ -220,21 +267,47 @@ on('planGo', function(data, d)
 end)
 
 on('planTurn', function(data, d)
+    if d.above then return end
     d.turn = (d.turn - (tonumber(data.x) or 0) * 0.15) % 360.0
     d.tilt = math.max(-85.0, math.min(60.0, d.tilt - (tonumber(data.y) or 0) * 0.15))
 end)
 
-on('planRise', function(data, d) d.z = d.z + ((tonumber(data.by) or 0) > 0 and -0.25 or 0.25) end)
+on('planRise', function(data, d)
+    local down = (tonumber(data.by) or 0) > 0
+    if d.above then
+        d.above.high = math.max(6.0, math.min(HIGHEST, d.above.high * (down and 1.1 or 0.9)))
+        return
+    end
+    d.z = d.z + (down and -0.25 or 0.25)
+end)
+
+local function floorOf(data) return math.max(1, math.min(live.size.levels, math.floor(tonumber(data.level) or 1))) end
 
 on('planLevel', function(data, d)
-    local l = math.max(1, math.min(live.size.levels, math.floor(tonumber(data.level) or 1)))
+    local l = floorOf(data)
     d.z = live.origin.z + (l - 1) * DpsPlan.LEVEL + EYE
+    if d.above then lookDown(l) end
+end)
+
+---The view from above, straight down with the same side up as the plan. The player stands in it, for scale.
+on('planAbove', function(data, d)
+    if data.on == true then
+        d.above = { x = live.origin.x, y = live.origin.y, high = wholeFloor(live) }
+        lookDown(floorOf(data))
+        log('looking down on floor %s from %.1f m', live.over, d.above.high)
+    else
+        d.above = nil
+        lookDown(nil)
+    end
 end)
 
 ---The whole plan comes back after every change. It is checked here the way the server will check it.
 on('planChange', function(data, d)
     local plan, why = DpsPlan.read(data.plan, live.size)
-    if not plan then return { why = why } end
+    if not plan then
+        log('change refused: %s', why)
+        return { why = why }
+    end
     d.plan, d.changed = plan, true
     show(plan)
 end)

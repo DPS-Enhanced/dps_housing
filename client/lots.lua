@@ -84,10 +84,16 @@ local function changed()
     end)
 end
 
+---Puts the DPS HUD away while the lines are drawn, and brings it back. The HUD lets go by itself when this resource stops.
+local function hud(away)
+    if GetResourceState('dps_hud') == 'started' then exports.dps_hud:Away('property lines', away) end
+end
+
 local function finish(parts)
     if not draw then return end
     local d = draw
     draw = nil
+    hud(false)
     SendNUIMessage({ action = 'dpsLotClose' })
     SetNuiFocus(false, false)
     RenderScriptCams(false, false, 0, true, true)
@@ -137,6 +143,7 @@ function DpsDrawLot(opts)
     d.cam = CreateCamWithParams('DEFAULT_SCRIPTED_CAMERA', d.at.x, d.at.y, d.at.z, -90.0, 0.0, 0.0, FOV, false, 2)
     SetCamActive(d.cam, true)
     RenderScriptCams(true, false, 0, true, true)
+    hud(true)
     SetNuiFocus(true, true)
     SendNUIMessage({ action = 'dpsLot', eyebrow = opts.eyebrow or 'Make a place', theirs = theirs, tan = TAN,
         max = Config.LotMax, most = DpsLot.MAX_CORNERS })

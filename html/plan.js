@@ -15,6 +15,7 @@
     <div class="side">
       <aside class="dps-info"></aside>
       <div class="dps-note"><span class="dot"></span><p class="head"></p></div>
+      <div class="looks"></div>
     </div>
     <footer class="dps-hints"></footer>
     <div class="ask">
@@ -37,8 +38,14 @@
     { id: 'halfwall', name: 'Half wall', does: 'Click where it goes' },
     { id: 'floor', name: 'Floor', does: 'Click fills the room, drag fills a part' },
     { id: 'stairs', name: 'Stairs', does: 'Click where they start, R turns them' },
+    { id: 'paint', name: 'Looks', does: 'Pick a look, then click the plan' },
     { id: 'erase', name: 'Erase', does: 'Click or drag' },
   ];
+  const TOOL_KEYS = `1 - ${TOOLS.length}`;
+  const KINDS = [['wall', 'Walls'], ['floor', 'Floors']];
+  const SCOPES = [['one', 'One piece'], ['room', 'Room'], ['level', 'Whole floor']];
+  const PICTURES = 'https://nui-img/qs_mlo_textures/qs_';
+  const FEET = 3.281;                 // the game counts in metres. The screen shows feet
   const OPENINGS = { doorway: 1, wallhole: 1, halfwall: 1 };
   const WAY = [[0, -1], [1, 0], [0, 1], [-1, 0]];   // the same as in shared/plan.lua
 
@@ -55,6 +62,12 @@
   let look = null;                    // the pointer while the view is being turned
   let cam = null;
   let sent = 0;
+  let above = false;                  // the view from above is on
+  let kind = 'wall', scope = 'room', group = 0;
+  let mat = {};                       // the look in hand, for walls and for floors. New pieces get it too
+  let colors = {}, names = {};        // look -> its colour, its name
+  let ready = false;                  // the pictures of the looks are loaded in the game
+  let shown = '';                     // what the looks panel shows now
   const held = {};
 
   // ---- the plan
@@ -68,10 +81,10 @@
 
   function setWall(l, a, c, r, s) {
     const w = wallAt(l, a, c, r);
-    if (w) w.s = s; else plan.walls.push({ l, a, c, r, s, m: set.wall });
+    if (w) w.s = s; else plan.walls.push({ l, a, c, r, s, m: mat.wall });
   }
   function setFloor(l, c, r) {
-    if (inside(c, r) && !holeAt(l, c, r) && !floorAt(l, c, r)) plan.floors.push({ l, c, r, m: set.floor });
+    if (inside(c, r) && !holeAt(l, c, r) && !floorAt(l, c, r)) plan.floors.push({ l, c, r, m: mat.floor });
   }
 
   ///Does one change. It is taken back when it does nothing, or makes the home too full.
@@ -87,7 +100,7 @@
     past.push(before);
     if (past.length > 200) past.shift();
     changed = true;
-    tellGame();
+    tellGame(true);
   }
   function undo() {
     if (from) { from = null; return draw(); }
@@ -96,12 +109,15 @@
     changed = true;
     tellGame();
   }
-  async function tellGame() {
+  ///fresh: a new change, which is taken back when the game refuses it.
+  async function tellGame(fresh) {
     why = '';
     words(); draw();
     const turnNow = ++sent;
     const r = await post('planChange', { plan });
-    if (open && turnNow === sent && r && r.why) refuse(r.why);
+    if (!open || turnNow !== sent || !r || !r.why) return;
+    if (fresh && past.length) plan = past.pop();
+    refuse(r.why);
   }
   function refuse(text) {
     why = text;
@@ -170,12 +186,42 @@
     return f ? { floor: f } : null;
   }
 
+  ///The walls or floors that get the look in hand when the plan is clicked here.
+  function toPaint(p, reach) {
+    const s = square(p), how = reach || scope;
+    if (how === 'level') return (kind === 'wall' ? plan.walls : plan.floors).filter((q) => q.l === level);
+    if (how === 'one') {
+      const e = nearEdge(p);
+      return [kind === 'wall' ? wallAt(level, e.a, e.c, e.r) : floorAt(level, s.c, s.r)].filter(Boolean);
+    }
+    if (!inside(s.c, s.r)) return [];
+    const cells = room(s);
+    if (kind === 'floor') return cells.map((q) => floorAt(level, q.c, q.r)).filter(Boolean);
+    const out = new Set();
+    cells.forEach((q) => [[0, q.c, q.r - 1], [0, q.c, q.r], [1, q.c - 1, q.r], [1, q.c, q.r]].forEach((w) => out.add(wallAt(level, w[0], w[1], w[2]))));
+    out.delete(undefined);
+    return [...out];
+  }
+  function paint(quiet) {
+    const pieces = toPaint(at);
+    if (pieces.length) return change(() => pieces.forEach((p) => { p.m = mat[kind]; }));
+    if (!quiet) refuse(kind === 'wall' ? 'There is no wall here' : 'There is no floor here');
+  }
+  function take(id) {
+    if (!names[id]) return;
+    mat[kind] = id;
+    group = Math.max(0, set.looks.findIndex((g) => g.items.some((m) => m.id === id)));
+  }
+  function setKind(k) { kind = k; take(mat[k]); words(); draw(); }
+
   // ---- drawing
+  const feet = (squares) => Math.round(squares * set.cell * FEET);
+  const size = (text, c, r) => `<text class="size" x="${X(c)}" y="${Y(r)}">${text}</text>`;
   const X = (c) => (c * S).toFixed(1), Y = (r) => ((set.size.rows - r) * S).toFixed(1);
   const ends = (w) => (w.a === 0 ? [[w.c - 1, w.r], [w.c, w.r]] : [[w.c, w.r - 1], [w.c, w.r]]);
-  const seg = (cls, a, b) => `<line class="${cls}" x1="${X(a[0])}" y1="${Y(a[1])}" x2="${X(b[0])}" y2="${Y(b[1])}"/>`;
+  const seg = (cls, a, b, color) => `<line class="${cls}"${color ? ` style="stroke:${color}"` : ''} x1="${X(a[0])}" y1="${Y(a[1])}" x2="${X(b[0])}" y2="${Y(b[1])}"/>`;
   const part = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
-  const block = (cls, c, r) => `<rect class="${cls}" x="${X(c - 1)}" y="${Y(r)}" width="${S}" height="${S}"/>`;
+  const block = (cls, c, r, color) => `<rect class="${cls}"${color ? ` style="fill:${color}"` : ''} x="${X(c - 1)}" y="${Y(r)}" width="${S}" height="${S}"/>`;
 
   function wallShape(w) {
     const [a, b] = ends(w);
@@ -186,6 +232,12 @@
     if (w.s === 'wallhole') return posts + seg('thin', l, r);
     const reach = [l[0] + (w.a === 0 ? 0 : 0.5), l[1] + (w.a === 0 ? 0.5 : 0)];
     return `${posts}<path class="swing" d="M${X(l[0])} ${Y(l[1])}L${X(reach[0])} ${Y(reach[1])}"/>`;
+  }
+  ///A line in the wall's own colour, on top of the wall. Only while looks are being picked.
+  function wallColor(w) {
+    const [a, b] = ends(w), color = colors[w.m];
+    if (w.s !== 'doorway' && w.s !== 'wallhole') return seg('tint', a, b, color);
+    return seg('tint', a, part(a, b, 0.24), color) + seg('tint', part(a, b, 0.76), b, color);
   }
   function stairShape(s, cls) {
     const w = WAY[s.d], q = squaresOf(s);
@@ -204,14 +256,24 @@
       const c = corner(at);
       let out = from ? run(from, c).map((w) => { const [a, b] = ends(w); return seg('next', a, b); }).join('') : '';
       if (from) out += `<circle class="dot near" cx="${X(from.c)}" cy="${Y(from.r)}" r="8"/>`;
-      return `${out}<circle class="dot near" cx="${X(c.c)}" cy="${Y(c.r)}" r="8"/>`;
+      out += `<circle class="dot near" cx="${X(c.c)}" cy="${Y(c.r)}" r="8"/>`;
+      const pieces = from ? run(from, c) : [];
+      if (!pieces.length) return out;
+      const across = pieces[0].a === 0;
+      return out + size(`${feet(pieces.length)} ft`, across ? (from.c + c.c) / 2 : from.c + (from.c > set.size.cols / 2 ? -0.5 : 0.5), across ? from.r + (from.r > set.size.rows / 2 ? -0.4 : 0.4) : (from.r + c.r) / 2);
+    }
+    if (tool === 'paint') {
+      return toPaint(at).map((p) => { if (kind === 'floor') return block('next-area', p.c, p.r); const [a, b] = ends(p); return seg('next', a, b); }).join('');
     }
     if (OPENINGS[tool]) { const [a, b] = ends(nearEdge(at)); return seg('next', a, b); }
     const s = square(at);
     if (tool === 'floor') {
       if (!inside(s.c, s.r)) return '';
       const cells = from && from.moved ? area(from, s) : room(s);
-      return cells.map((q) => block('next-area', q.c, q.r)).join('');
+      const out = cells.map((q) => block('next-area', q.c, q.r)).join('');
+      if (!from || !from.moved || !cells.length) return out;
+      const c = cells.map((q) => q.c), r = cells.map((q) => q.r), c0 = Math.min(...c) - 1, c1 = Math.max(...c), r0 = Math.min(...r) - 1, r1 = Math.max(...r);
+      return out + size(`${feet(c1 - c0)} x ${feet(r1 - r0)} ft`, (c0 + c1) / 2, (r0 + r1) / 2);
     }
     if (tool === 'stairs') {
       const h = stairsHere(s);
@@ -227,8 +289,9 @@
   function draw() {
     if (!open || !plan) return;
     const { cols, rows } = set.size;
+    const tint = tool === 'paint';
     let out = '';
-    plan.floors.filter((f) => f.l === level).forEach((f) => { out += block('floor', f.c, f.r); });
+    plan.floors.filter((f) => f.l === level).forEach((f) => { out += block(tint ? 'floor tinted' : 'floor', f.c, f.r, tint && colors[f.m]); });
     for (let c = 1; c <= cols; c++) for (let r = 1; r <= rows; r++) {
       out += block('square', c, r);
       if (holeAt(level, c, r)) out += block('hole', c, r);
@@ -237,7 +300,7 @@
     // the walls of the floor below, faint, so the floors can be lined up
     plan.walls.filter((w) => w.l === level - 1).forEach((w) => { const [a, b] = ends(w); out += seg('under', a, b); });
     plan.stairs.filter((s) => s.l === level).forEach((s) => { out += stairShape(s); });
-    plan.walls.filter((w) => w.l === level).forEach((w) => { out += wallShape(w); });
+    plan.walls.filter((w) => w.l === level).forEach((w) => { out += wallShape(w) + (tint ? wallColor(w) : ''); });
     if (tool === 'wall') for (let c = 0; c <= cols; c++) for (let r = 0; r <= rows; r++) out += `<circle class="dot" cx="${X(c)}" cy="${Y(r)}" r="2.5"/>`;
     out += preview();
     if (cam && cam.l === level) {
@@ -248,8 +311,24 @@
     $('.paper svg').innerHTML = out;
   }
 
+  ///The looks to pick from, under the help line. Made again only when something in it changed.
+  function panel() {
+    const on = tool === 'paint' && !asking, now = on ? [kind, scope, group, mat[kind], ready].join() : '';
+    if (now === shown) return;
+    shown = now;
+    $('.looks').style.display = on ? '' : 'none';
+    if (!on) return;
+    const row = (list_, key, is) => `<div class="tags">${list_.map((v) => `<span class="tag${v[0] === is ? ' on' : ''}" data-${key}="${v[0]}">${v[1]}</span>`).join('')}</div>`;
+    const order = set.looks.map((g, i) => [i, g.name, g.on]).sort((a, b) => (b[2] === kind) - (a[2] === kind));
+    $('.looks').innerHTML = `${row(KINDS, 'kind', kind)}${row(SCOPES, 'scope', scope)}
+      <div class="shelf"><div class="groups">${order.map((g) => `<span class="group${g[0] === group ? ' on' : ''}" data-group="${g[0]}">${g[1]}</span>`).join('')}</div>
+      <div class="swatches">${set.looks[group].items.map((m) => `<span class="swatch${m.id === mat[kind] ? ' on' : ''}" data-look="${m.id}" style="background-color:${m.color}">${ready ? `<i style="background-image:url('${PICTURES}${m.id}')"></i>` : ''}</span>`).join('')}</div>
+      <p class="name">${names[mat[kind]] || ''}</p></div>`;
+  }
+
   function words() {
     if (!set) return;
+    panel();
     root.classList.toggle('asking', asking);
     root.classList.toggle('bad', !!why);
     $('.tools').innerHTML = TOOLS.map((t) => `<span class="tag${t.id === tool ? ' on' : ''}" data-tool="${t.id}">${t.name}</span>`).join('');
@@ -258,21 +337,24 @@
     levels.innerHTML = Array.from({ length: set.size.levels }, (_, i) => `<span class="tag${i + 1 === level ? ' on' : ''}" data-level="${i + 1}">Floor ${i + 1}</span>`).join('');
     const land = plan.floors.length * set.cell * set.cell;
     const facts = [
+      ['Room inside', `${feet(set.size.cols)} x ${feet(set.size.rows)} ft`],
       ['Pieces', `${count()} of ${set.most}`],
-      ['Floor space', land > 0 && `${Math.round(land)} m²`],
+      ['Floor space', land > 0 && `${Math.round(land * FEET * FEET).toLocaleString('en-US')} sq ft`],
       ['Not saved', set.saves && changed && 'Yes'],
     ];
     $('.dps-info').innerHTML = `<p class="eyebrow">Floor ${level} of ${set.size.levels}</p>
       ${facts.filter((f) => f[1]).map((f) => `<div class="fact"><span>${f[0]}</span><b>${f[1]}</b></div>`).join('')}
-      ${set.saves ? '' : '<p class="quiet">Nothing is saved in the practice box.</p>'}`;
+      ${set.saves ? '' : '<p class="quiet">Nothing is saved in the practice box.</p>'}
+      ${ready ? '' : '<p class="quiet">Getting the walls and floors. The first time takes a moment.</p>'}`;
     $('.dps-note .head').textContent = why || (saving ? 'Saving' : TOOLS.find((t) => t.id === tool).does);
     $('.dps-note').classList.toggle('bad', !!why);
     const keys = asking ? [['Enter', 'Leave'], ['Esc', 'Back']] : [
-      ['1 - 7', 'Tools'], tool === 'stairs' && ['R', 'Turn'], ['Backspace', 'Undo'], ['W A S D', 'Look around'],
-      ['Drag', 'Turn the view'], ['Wheel', 'Up, down'], ['Tab', 'Walk round'],
+      [TOOL_KEYS, 'Tools'], tool === 'stairs' && ['R', 'Turn'], tool === 'paint' && ['Right click', 'Copy a look'], ['Backspace', 'Undo'],
+      ['V', above ? 'Look from inside' : 'Look from above'], ['W A S D', above ? 'Move' : 'Look around'],
+      !above && ['Drag', 'Turn the view'], ['Wheel', above ? 'Closer, further' : 'Up, down'], ['Tab', 'Walk round'],
       set.saves && ['Enter', 'Save'], ['Esc', 'Leave'],
     ].filter(Boolean);
-    $('.dps-hints').innerHTML = keys.map((h) => `<div class="dps-hint">${(h[0] === '1 - 7' ? [h[0]] : h[0].split(' ')).map((k) => `<kbd>${k}</kbd>`).join('')}<span>${h[1]}</span></div>`).join('');
+    $('.dps-hints').innerHTML = keys.map((h) => `<div class="dps-hint">${(h[0] === 'W A S D' ? h[0].split(' ') : [h[0]]).map((k) => `<kbd>${k}</kbd>`).join('')}<span>${h[1]}</span></div>`).join('');
   }
 
   function fit() {
@@ -335,7 +417,12 @@
 
   function press(e) {
     at = where(e);
-    if (e.button === 2) { from = null; return draw(); }
+    if (e.button === 2) {
+      from = null;
+      const p = tool === 'paint' && toPaint(at, 'one')[0];
+      if (p) { take(p.m); words(); }
+      return draw();
+    }
     if (e.button !== 0 || saving) return;
     const s = square(at);
     if (tool === 'wall') {
@@ -364,6 +451,9 @@
         const q = sq[0];
         if (w[0]) guard(1, w[0] > 0 ? q[0] - 1 : q[0], q[1]); else guard(0, q[0], w[1] > 0 ? q[1] - 1 : q[1]);
       });
+    } else if (tool === 'paint') {
+      if (scope === 'one') from = { painting: true };
+      paint();
     } else if (tool === 'erase') {
       from = { erasing: true };
       erase();
@@ -386,8 +476,18 @@
   root.addEventListener('contextmenu', (e) => e.preventDefault());
   root.addEventListener('mousedown', (e) => {
     if (asking || !set) return;
-    const t = e.target.closest('.tag');
-    if (t) return t.dataset.tool ? pick(t.dataset.tool) : goLevel(Number(t.dataset.level));
+    const t = e.target.closest('.tag, .group, .swatch'), d = t && t.dataset;
+    if (t) {
+      if (d.tool) return pick(d.tool);
+      if (d.level) return goLevel(Number(d.level));
+      if (d.kind) return setKind(d.kind);
+      if (d.scope) scope = d.scope;
+      if (d.group) group = Number(d.group);
+      if (d.look) mat[kind] = d.look;
+      words();
+      return draw();
+    }
+    if (e.target.closest('.looks')) return;
     if (e.target.closest('.paper')) return press(e);
     look = [e.clientX, e.clientY];
   });
@@ -402,7 +502,11 @@
     if (!over && !from) { if (at) { at = null; draw(); } return; }
     at = where(e);
     if (from && tool === 'floor') { const s = square(at); if (s.c !== from.c || s.r !== from.r) from.moved = true; }
-    if (from && from.erasing) erase(); else draw();
+    if (from && from.erasing) erase(); else if (from && from.painting) paint(true); else draw();
+  });
+  root.addEventListener('mouseover', (e) => {
+    const s = e.target.closest('.swatch'), name = $('.looks .name');
+    if (name) name.textContent = names[s ? s.dataset.look : mat[kind]] || '';
   });
   window.addEventListener('mouseup', () => { look = null; if (open && at) release(); });
   root.addEventListener('wheel', (e) => { if (!asking) post('planRise', { by: e.deltaY }); });
@@ -429,6 +533,7 @@
     const n = Number(k);
     if (n >= 1 && n <= TOOLS.length) pick(TOOLS[n - 1].id);
     else if (k === 'r' && tool === 'stairs') { turn = (turn + 1) % 4; draw(); }
+    else if (k === 'v') { above = !above; look = null; post('planAbove', { on: above, level }); words(); }
     else if (k === 'tab') { still(); post('planWalk'); }
     else if (k === 'enter') save();
     else if (k === 'escape') leave();
@@ -447,7 +552,10 @@
       const again = set && past.length && d.changed;
       set = d;
       plan = { walls: list(d.plan.walls), floors: list(d.plan.floors), stairs: list(d.plan.stairs) };
-      if (!again) { past = []; level = 1; tool = 'wall'; turn = 0; }
+      colors = {}; names = {};
+      set.looks.forEach((g) => g.items.forEach((m) => { colors[m.id] = m.color; names[m.id] = m.name; }));
+      if (!again) { past = []; level = 1; tool = 'wall'; turn = 0; mat = { wall: d.wall, floor: d.floor }; kind = 'wall'; group = 0; }
+      above = false; ready = false; shown = null;
       open = true; asking = false; saving = false; changed = !!d.changed; why = ''; at = null; from = null; look = null; cam = null;
       Object.keys(held).forEach((k) => delete held[k]);
       $('.eyebrow').textContent = d.eyebrow || '';
@@ -456,6 +564,9 @@
     } else if (d.action === 'dpsPlanClose') {
       open = false; asking = false;
       root.classList.remove('open', 'bad', 'asking');
+    } else if (d.action === 'dpsPlanReady') {
+      ready = true;
+      if (open) words();
     } else if (d.action === 'dpsPlanCam') {
       cam = d;
       draw();

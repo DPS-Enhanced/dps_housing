@@ -35,7 +35,8 @@ with credit, never sold.
 - **Property lines.** An agent draws the lines of a property from above before the home is made. The
   front door, garage and yard are inside them, and no property can cross another.
 - **The house builder.** A home in a plain box shell (`k4_box_*`) starts empty. Staff and agents draw its
-  walls, openings, floors and stairs on a floor plan. The server checks every save. What was built is
+  walls, openings, floors and stairs on a floor plan, and pick what they are made of. See "The house
+  builder". The server checks every save. What was built is
   kept apart from the furniture, so an eviction leaves the walls standing. Up to 400 pieces a home.
 - **Gardens.** The land inside the lines is the garden of a shell home. The owner places furniture
   there, outside.
@@ -158,13 +159,13 @@ An agent on duty stands a sale sign anywhere near a home that is on the market.
   the front door on their map.
 - An agent on duty takes a sign down at the sign: **Take the Sign Down**.
 - A sign comes down by itself when the home is sold, rented or taken off the market.
-- The game's own map has 165 for-sale signs at houses. One on a home's property, or within 3 metres
+- The game's own map has 165 for-sale signs at houses. One on a home's property, or within 10 feet
   of its lines, is hidden while that home is off the market. It is back when the home is for sale or
   rent again. If a property has several homes, it stays while any of them is on the market. For a
-  home with no lines, it is the signs within 15 metres of the front door. The list is in
+  home with no lines, it is the signs within 50 feet of the front door. The list is in
   `shared/map_signs.lua`.
-- A home has 3 signs at most, within 150 metres of its front door. Both numbers, and the signs to
-  choose from, are in `Config.SaleSigns`. The signs are the game's own for-sale props.
+- A home has 3 signs at most, within about 490 feet of its front door. Both numbers (the distance in
+  metres, as the game counts), and the signs to choose from, are in `Config.SaleSigns`. The signs are the game's own for-sale props.
 
 ## Papers
 
@@ -233,14 +234,14 @@ The number grows as staff and agents set up shells under Prepare a shell on the 
 | `/realestate`, Market on the map | Anyone | Turns the map markers for homes for sale or rent on or off. Your choice is kept between visits. |
 | `/realestate`, Owned homes on the map | Staff, or real estate on duty | Turns the map markers for homes someone owns or rents on or off. |
 | `/realestate`, All properties | Staff, or real estate on duty | Every home. Open one to put it up for sale or take it off, change its price, description or shell, set its front door, draw or change its property lines, add or remove its garage, or delete it. Only staff change the lines of a home someone lives in. |
-| `/realestate`, Apartments | Staff, or real estate from grade 1 | Pick an apartment building, then a resident standing within 5 metres of you. They get an apartment there. One they have elsewhere moves. |
+| `/realestate`, Apartments | Staff, or real estate from grade 1 | Pick an apartment building, then a resident standing within 16 feet of you. They get an apartment there. One they have elsewhere moves. |
 | `/realestate`, Make a place | Staff, or real estate on duty | Two questions: what is it (a home, a garage or a business; apartment building is not built yet), then the land: draw the property lines, or add to the property you stand on. Then how its inside is made, and only the steps that case needs, numbered at the top. |
 | Make a place, Shell | Staff, or real estate on duty | Pick a shell (a home shows home shells, a business shows the rest, but no garage shells), then the street, deal, prices, description and garage. Then, in the world, set the front door with the entrance box (see below). For the garage, stand where cars come out, face the road and press E. You are then taken inside to set the entrance: you start at the shell's front door, walk to where people should come in, face into the room and press E. Press E at once to keep the shell's own door. |
 | Make a place, Building on the map | Staff, or real estate on duty | For a house on the map with a real inside (an MLO). Fill in the street, deal, prices, description, floors and garage. Then, in the world: look at each closed door and press E, front door first (G adds the other half of a double door). Walk to each corner of the building and press E. Enter ends each step, Backspace undoes one. |
 | `/realestate`, Prepare a shell | Staff, or real estate on duty | Set up a shell before it is first used: you stand inside it, walk to the front door, face into the room and press E, then check its name, type and description. Picking a shell with no door under Make a place asks for this on the spot. |
 | Make a place, Garage | Staff | A garage on its own, kept by JG Advanced Garages. Step 1, once for each garage shell: "Set up an inside" lists the 16 garage shells, Enter takes you into one. There, open the garage admin, Interiors, Create interior: set the entry point, the car spots and the exits. Step 2: stand where the garage goes, "Make the garage" opens the garage admin. Under Garages, make a private garage, pick its inside and put it up for sale. |
 | `/garagepark 1` to `16` | Staff | Takes you into that garage shell of the garage park. `/garagepark` alone takes you back. |
-| `/materials` | Staff | Stands all 102 wall and floor materials up in front of you, as two rows of walls with floors between them. The name of the nearest one shows. Needs flat, open ground about 65 m long. Again takes it away. Only you see it. |
+| `/materials` | Staff | Stands all 102 wall and floor materials up in front of you, as two rows of walls with floors between them. The name of the nearest one shows. Needs flat, open ground about 215 feet long. Again takes it away. Only you see it. |
 | `/build`, or Build on the wheel, inside a home | Staff, or real estate on duty | Opens the floor plan of a home in a plain box shell. The home changes round you as you draw. Enter saves it for good, Tab puts the plan away so you can walk round, `/build` brings it back. |
 | `/build`, `/build 2`, `/build 3` anywhere else | Staff | The same, in an empty practice box with one, two or three floors. Nothing is saved. Esc brings you back. |
 | Buy Property (at the door) | Anyone | Buy alone, for the price + 40%. |
@@ -280,7 +281,7 @@ people point at to view, buy, rent or enter.
 | Enter | Save. Stand where people should come out first |
 | Backspace | Leave it |
 
-The box and the place you stand must be inside the property lines, within 4 metres of each other. A
+The box and the place you stand must be inside the property lines, within 13 feet of each other. A
 red box says why it cannot go there. People come out where you stood, with their back to the door. To
 change it later, open the home on `/realestate` and pick **Set the front door**. The doors of a real
 building are its own, so it has no box.
@@ -319,8 +320,8 @@ place, at noon with a clear sky for you alone.
 
 Properties near you show with their names. The server checks after each corner and says what is
 wrong. Lines may touch a neighbour's but not cross them. A property has 40 corners at most in each
-piece, and is 500 metres across at most, both pieces together (`Config.LotMax` in
-`shared/config.lua`). The front door, every other door and the outline of a real building are
+piece, and is about 1,640 feet across at most, both pieces together (`Config.LotMax` in
+`shared/config.lua`, in metres). The front door, every other door and the outline of a real building are
 inside the first piece. While you mark a door or a garage the lines show as a low wall.
 
 If a listing is not finished, its lines are still there the next time you draw at that place, until
@@ -390,10 +391,40 @@ your inventory's item list and to a shop:
 | `CreateTempShell(shellName, position, rotation, leaveCb)` | Client | Puts the player in a shell that is not a property. Returns the shell. |
 | `DespawnTempShell(shellEntity)` | Client | Removes that shell. |
 
+## The house builder
+
+It builds the inside of a shell home. The shell is a plain empty box (`k4_box_*`), and what is drawn
+is put up inside it as real walls. It does not change a building on the map.
+
+The floor plan is on the left, the real room is behind it. One square is about 7 feet. Lengths show
+in feet while you draw.
+
+| Key | Does |
+|---|---|
+| 1 | Wall: click a corner, then the next, or drag |
+| 2, 3, 4 | Doorway, window, half wall: click where it goes |
+| 5 | Floor: click fills the room, drag fills a part |
+| 6 | Stairs: click where they start. R turns them |
+| 7 | Looks: what walls and floors are made of |
+| 8 | Erase: click or drag |
+| V | Look from above, straight down into the rooms, with the roof off. You stand in it, for scale. V again goes back inside |
+| W A S D, drag, wheel | Move, turn and lift the view. From above the wheel goes closer and further |
+| Backspace | Takes back one change |
+| Tab | Puts the plan away to walk round. `/build` brings it back |
+| Enter | Saves, in a home |
+| Esc | Leaves. It asks first when something is not saved |
+
+**Looks.** Pick Walls or Floors, how much to change (one piece, a room, or the whole floor of the
+home), and one of 102 materials. Any of them can go on a wall or a floor. A right click on the plan
+copies the look that is there. New walls and floors get the look you picked last. A wall is one piece,
+so both of its sides look the same: a wall between two rooms belongs to both.
+
+Staff and real estate agents on duty can build. Owners cannot change looks yet.
+
 ## Still to come
 
-- The house builder: pick what each wall and floor is made of (every wall is white plaster and every
-  floor is oak for now), save it as a design to use again, and build in an empty building on the map.
+- The house builder: save a home as a design to use again, let owners pay to change looks, and build
+  in an empty building on the map.
 - Leases: a year or more, about 25% cheaper than rent. Leaving early pays out what is left.
 - Agency offices, and ads for players selling their homes.
 - On the housing screen: commercial spaces (shop shells).
@@ -402,6 +433,9 @@ your inventory's item list and to a shop:
 
 ## Recent changes
 
+- **25 December 2026, 2.16.0.** The house builder: looks for walls and floors, a view from above, and
+  lengths while drawing. Sizes on every screen are in feet. The DPS HUD goes away while property lines
+  are drawn too. Not seen in game yet.
 - **25 December 2026, 2.15.1.** The DPS HUD goes away while the house builder is open.
 - **25 December 2026, 2.15.0.** `/build`: draw walls, doorways, windows, half walls, floors and stairs on
   a floor plan, in a home or in a practice box. A home keeps what was saved. Not seen in game yet.
