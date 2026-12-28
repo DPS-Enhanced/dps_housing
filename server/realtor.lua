@@ -200,11 +200,12 @@ end
 lib.callback.register('dps_housing:interiors', function(src)
     if not CanMakeProperty(src) then return nil end
     local out = {}
+    DpsPicturesRead()
     for label, s in pairs(Config.Shells) do
         if roomThere(s.interior) then
             local home, r = DpsRoomUser(label), s.interior
             out[#out + 1] = { label = label, type = s.type, description = s.description, furnished = s.furnished, home = home and home.propertyData.street or nil,
-                group = r.group or 'Homes', area = r.area, rooms = r.rooms, drive = r.drive }
+                group = r.group or 'Homes', area = r.area, rooms = r.rooms, drive = r.drive, inside = DpsPicture(DpsRoomPicture(label)) }
         end
     end
     table.sort(out, function(a, b) return a.label < b.label end)
@@ -790,6 +791,8 @@ local function row(id, property, me)
         apartment = pd.apartment ~= nil,
         camera = DpsHasCamera(id),
         door = door and { x = door.x, y = door.y } or nil,
+        outside = door and DpsPicture(DpsFrontPicture(id, door)) or nil,
+        inside = DpsInsidePicture(pd.shell),
     }
 end
 
@@ -797,6 +800,7 @@ lib.callback.register('dps_housing:screen:homes', function(src)
     local me = who(src)
     if not me then return nil end
     local homes = {}
+    DpsPicturesRead()
     for id, property in pairs(PropertiesTable) do
         local pd = property.propertyData
         if me.grade >= 0 or property:CheckForAccess(me.cid) or forSale(pd)

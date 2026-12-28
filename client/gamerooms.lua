@@ -60,7 +60,8 @@ function DpsRoomLoad(room)
         if on.id == 0 then Wait(50) end
     until on.id ~= 0 or GetGameTimer() > giveUp
     if on.id == 0 then
-        return print(('[dps_housing] game room %s is not there (map file %s, on before: %s)'):format(room.label, room.maps[1][2], active))
+        print(('[dps_housing] game room %s is not there (map file %s, on before: %s)'):format(room.label, room.maps[1][2], active))
+        return false
     end
     PinInteriorInMemory(on.id)
     giveUp = GetGameTimer() + 5000

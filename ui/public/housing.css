@@ -76,6 +76,18 @@
 #dps-housing .dps-info dd i { font-style: normal; color: var(--cream-dim); }
 #dps-housing .dps-info .says { margin-top: calc(var(--u) * 12); font: 500 calc(var(--u) * 14) / 1.5 var(--font-body); color: var(--cream-dim); }
 
+/* The pictures of the place in focus, beside the info card. Holding the mouse to look around puts them away. */
+#dps-housing .dps-photos { position: absolute; left: calc(var(--u) * 848); top: calc(var(--u) * 196); width: calc(var(--u) * 560); pointer-events: none; }
+#dps-housing.no-info .dps-photos { left: calc(var(--u) * 492); }
+#dps-housing .dps-look.held ~ .dps-photos { visibility: hidden; }
+#dps-housing .dps-photos figure { position: relative; margin-bottom: calc(var(--u) * 8); border-radius: calc(var(--u) * 11); overflow: hidden; background: rgba(8, 16, 28, 0.74); }
+#dps-housing .dps-photos img { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: cover; }
+#dps-housing .dps-photos figcaption { position: absolute; left: 0; bottom: 0; padding: calc(var(--u) * 4) calc(var(--u) * 12); border-radius: 0 calc(var(--u) * 8) 0 0; background: rgba(8, 16, 28, 0.74); font: italic 600 calc(var(--u) * 17) var(--font-label); letter-spacing: 0.08em; text-transform: uppercase; }
+#dps-housing .dps-photos .small { display: flex; gap: calc(var(--u) * 8); }
+#dps-housing .dps-photos .small figure { flex: 1; max-width: calc(var(--u) * 181); }
+#dps-housing .dps-photos .small figcaption { display: none; }
+#dps-housing .dps-photos .none { display: inline-block; padding: calc(var(--u) * 12) calc(var(--u) * 16); border-radius: calc(var(--u) * 11); background: rgba(8, 16, 28, 0.74); font: 500 calc(var(--u) * 15) var(--font-body); color: var(--cream-dim); }
+
 /* Title */
 #dps-housing .dps-title { display: flex; align-items: center; gap: calc(var(--u) * 14); padding-bottom: calc(var(--u) * 24); }
 #dps-housing .dps-title .mark { flex: none; width: calc(var(--u) * 8); height: calc(var(--u) * 54); border-radius: calc(var(--u) * 3); background: linear-gradient(180deg, var(--fill-from), var(--edge)); }

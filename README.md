@@ -269,6 +269,11 @@ type, style, tier, floor area, size, floors, height, rooms, furniture, front doo
 Rooms is worked out from the type and floor space as "Under 4" or "4 or more". A count typed in
 under Prepare a shell (rooms, bedrooms, bathrooms) replaces the guess.
 
+**The pictures.** Beside the info card, and on the game interiors, the pictures `dps_studio` took: outside
+and inside large, the other rooms and the view from above small. A shell or a game interior has no outside
+of its own, so the outside is the street door of the place made with it. They show in the shell list, the
+interior list, the form of a new place and the list of places. Not yet seen in game.
+
 **The look inside.** While the shell list is open, the game shows the inside of the shell in focus:
 from its front door if the door is set, from inside the room if not. Drag the mouse on the game
 side to look around.
@@ -504,6 +509,7 @@ tenant cannot.
 
 ## Recent changes
 
+- **28 December 2026, 2.25.0.** Pictures of every place, from outside and inside, taken in `dps_studio`.
 - **28 December 2026, 2.24.0.** Game interiors: all 242 closed rooms of the game can be a place, each once, with Go look,
   Free or Taken, more doors, and garages you drive into. Not seen in game yet.
 - **27 December 2026, 2.23.0.** Interior on the map: a home in a real room of a building, with its front door on the
