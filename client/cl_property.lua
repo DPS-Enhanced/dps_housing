@@ -82,6 +82,7 @@ function Property:EntranceInside()
 end
 
 ---arrive: the door they came through when it is not the front door, { door, car }.
+---@return boolean? false when the room or its floor is not there: take them back out
 function Property:CreateShell(arrive)
     local room = self.shellData.interior
     if room then
@@ -96,7 +97,7 @@ function Property:CreateShell(arrive)
             room, at = self:RoomBehind(door)
             inside = door.inside
         end
-        DpsRoomLoad(room)
+        if DpsRoomLoad(room) == false then return false end
         if door and arrive.car then return DpsParkAt(arrive.car, at.x, at.y, at.z, inside.h) end
         return DpsStandAt(at.x, at.y, at.z, inside.h)
     end
@@ -410,6 +411,7 @@ function Property:EnterShell(arrive)
     local isMlo = self.propertyData.shell == 'mlo'
     local isIpl = self.propertyData.apartment and Config.Apartments[self.propertyData.apartment]
     self.shellData = Config.Shells[self.propertyData.shell]
+    local lost
 
     if not isMlo or isIpl then
         DoScreenFadeOut(250)
@@ -427,7 +429,7 @@ function Property:EnterShell(arrive)
             self:RegisterDoorZone(coords)
             SetEntityCoordsNoOffset(cache.ped, coords.x, coords.y, coords.z, false, false, true)
         else
-            self:CreateShell(arrive)
+            lost = self:CreateShell(arrive) == false
             DpsBuildEnter(self)
         end
         self:LoadFurnitures()
@@ -435,6 +437,13 @@ function Property:EnterShell(arrive)
 
     self.inProperty = true
     self:GiveMenus()
+
+    -- no floor, no way in: back to the door they came from, the screen still black
+    if lost then
+        self:LeaveShell(arrive and arrive.door, arrive and arrive.car)
+        FreezeEntityPosition(cache.ped, false)
+        return lib.notify({ type = 'error', description = 'The inside did not load, so you are back outside. It is in the log.' })
+    end
 
     if not isMlo or isIpl then
         DoScreenFadeIn(250)
@@ -459,7 +468,7 @@ function Property:LeaveShell(doorId, car)
         if other and car then
             DpsParkAt(car, coords.x, coords.y, coords.z, coords.h)
         elseif other then
-            DpsStandAt(coords.x, coords.y, coords.z, coords.h)
+            DpsStandAt(coords.x, coords.y, coords.z, coords.h, true)
         else
             SetEntityCoordsNoOffset(cache.ped, coords.x, coords.y, coords.z, false, false, true)
         end

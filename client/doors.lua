@@ -90,8 +90,11 @@ function Property:GoToRoom(door)
     local room, at = self:RoomBehind(door)
     local inside = door and door.inside or self:EntranceInside()
     at = at or room.at + vector3(inside.x, inside.y, inside.z)
-    DpsRoomLoad(room)
-    DpsStandAt(at.x, at.y, at.z, inside.h)
+    if DpsRoomLoad(room) == false or DpsStandAt(at.x, at.y, at.z, inside.h) == false then
+        self:LeaveShell()
+        FreezeEntityPosition(cache.ped, false)
+        return lib.notify({ type = 'error', description = 'That room did not load, so you are back outside. It is in the log.' })
+    end
     DoScreenFadeIn(250)
 end
 

@@ -202,7 +202,7 @@ lib.callback.register('dps_housing:interiors', function(src)
     local out = {}
     DpsPicturesRead()
     for label, s in pairs(Config.Shells) do
-        if roomThere(s.interior) and not s.interior.jobs then
+        if roomThere(s.interior) and DpsRoomOffered(label) then
             local home, r = DpsRoomUser(label), s.interior
             out[#out + 1] = { label = label, type = s.type, description = s.description, furnished = s.furnished, home = home and home.propertyData.street or nil,
                 group = r.group or 'Homes', area = r.area, rooms = r.rooms, drive = r.drive, inside = DpsPicture(DpsRoomPicture(label)) }
@@ -223,7 +223,7 @@ registerListing('dps_housing:makeInterior', function(src, data)
     local label = type(data.shell) == 'string' and data.shell
     local room = label and DpsInteriorOf(label)
     if not roomThere(room) then return false, 'that room is not on the map' end
-    if room.jobs then return false, 'that room is kept for jobs' end
+    if not DpsRoomOffered(label) then return false, 'that room is not offered as a place' end
 
     local l, why = listing(data, Config.Shells[label].description)
     if not l then return false, why end
@@ -852,7 +852,7 @@ local function addDoor(src, property, v)
         label = type(v.room) == 'string' and v.room or nil
         room = label and DpsInteriorOf(label)
         if not roomThere(room) then return false, 'that room is not on the map' end
-        if room.jobs then return false, 'that room is kept for jobs' end
+        if not DpsRoomOffered(label) then return false, 'that room is not offered as a place' end
         local user = DpsRoomUser(label)
         if (user and user ~= property) or makingRoom[label] then return false, 'that room is taken' end
     end

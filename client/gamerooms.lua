@@ -45,6 +45,9 @@ end
 ---The game's number for the room that is on, or 0.
 function DpsRoomId() return on and on.id or 0 end
 
+---The room that is on, or nil.
+function DpsRoomNow() return on and on.room or nil end
+
 ---Puts the map files back as they were. Call it once the player is out of the room.
 function DpsRoomLeave()
     if not on then return end
@@ -137,11 +140,29 @@ local function free(x, y, floor)
     return true
 end
 
----A free spot on the floor of a room that is on, or nil. Moves the player there to look, held still. Behind a dark screen only.
+---The first measured spot (shared/roomfloors.lua) that has its floor under it now, and where to face; or nil.
+local function measured(room, id)
+    for _, s in ipairs(DpsRoomFloors[room.label] or {}) do
+        local x, y, z = room.at.x + s[1], room.at.y + s[2], room.at.z + s[3]
+        SetEntityCoordsNoOffset(cache.ped, x, y, z + 1.0, false, false, true)
+        local giveUp = GetGameTimer() + 5000
+        repeat
+            RequestCollisionAtCoord(x, y, z)
+            Wait(50)
+            local found, floor = GetGroundZFor_3dCoord(x, y, z + 1.0, false)
+            if found and math.abs(floor - z) < 0.4 and GetInteriorAtCoords(x, y, z + 1.0) == id then return vector3(x, y, floor), s[4] + 0.0 end
+        until GetGameTimer() > giveUp
+    end
+end
+
+---A free spot on the floor of a room that is on, and where to face; or nil. Moves the player there to look, held still.
+---Behind a dark screen only.
 function DpsRoomSpot(room)
     local ped, id = cache.ped, on and on.id or 0
     if id == 0 then return nil end
     FreezeEntityPosition(ped, true)
+    local spot, h = measured(room, id)
+    if spot then return spot, h end
     local spots = #room.spots > 0 and room.spots or { { 0.0, 0.0, 0.0, 12.0, 4.0 } }
     for _, s in ipairs(spots) do
         local cx, cy, cz = room.at.x + s[1], room.at.y + s[2], room.at.z + s[3]
@@ -170,6 +191,7 @@ function DpsRoomSpot(room)
 end
 
 ---Puts a car down, with everybody in it. car: { net, driver }. The driver's game moves it, the others wait for it. Behind a dark screen only.
+---@return boolean? false when there is no floor in the room: the car is held still, bring it back out
 function DpsParkAt(car, x, y, z, h)
     local giveUp = GetGameTimer() + 8000
     local veh = NetworkDoesNetworkIdExist(car.net) and NetToVeh(car.net) or 0
@@ -197,6 +219,7 @@ function DpsParkAt(car, x, y, z, h)
         end
     until found or GetGameTimer() > giveUp
     if not found then print(('[dps_housing] no floor for the car at %.2f, %.2f, %.2f (interior %s)'):format(x, y, z, room)) end
+    if not found and room ~= 0 then return false end
     SetEntityCoords(veh, x, y, found and floor or z - 1.0, false, false, false, false)
     SetEntityHeading(veh, h)
     SetVehicleOnGroundProperly(veh)

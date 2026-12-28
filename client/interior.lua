@@ -15,7 +15,10 @@ function DpsInteriorAnchor(at)
 end
 
 ---Puts the player on a floor in the world. They are held still until the room and its floor are there. Call it behind a dark screen.
-function DpsStandAt(x, y, z, h)
+---In a game room nobody is let go without a floor: they go to a measured spot, and when that is not there
+---either they stay held still. street: this spot is out on the street, not in the room.
+---@return boolean? false when there is no floor: take them back out
+function DpsStandAt(x, y, z, h, street)
     local ped = cache.ped
     FreezeEntityPosition(ped, true)
     SetEntityCoordsNoOffset(ped, x, y, z, false, false, true)
@@ -37,8 +40,17 @@ function DpsStandAt(x, y, z, h)
         SetEntityCoordsNoOffset(ped, x, y, floor + 1.0, false, false, true)
     else
         print(('[dps_housing] no floor found at %.2f, %.2f, %.2f (interior %s)'):format(x, y, z, room))
+        local on = not street and DpsRoomNow() or nil
+        if on then
+            local spot, face = DpsRoomSpot(on)
+            if room ~= 0 and room ~= DpsRoomId() then UnpinInterior(room) end
+            if not spot then return false end
+            x, y, z = spot.x, spot.y, spot.z + 1.0
+            SetEntityCoordsNoOffset(ped, x, y, z, false, false, true)
+            SetEntityHeading(ped, face or h)
+        end
     end
-    DpsRoomSettle(x, y, z)
+    if not street then DpsRoomSettle(x, y, z) end
     if room ~= 0 and room ~= DpsRoomId() then UnpinInterior(room) end
     FreezeEntityPosition(ped, false)
 end
