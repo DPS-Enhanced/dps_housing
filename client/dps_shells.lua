@@ -72,14 +72,15 @@ local function markInside(s, start, hint, ask)
         SetModelAsNoLongerNeeded(joaat(model))
     end
     local lost
-    if room then DpsRoomLoad(room) end
-    if room and not start then
+    if room then lost = DpsRoomLoad(room) == false end
+    if lost then
+        -- the game does not have the room: back out below
+    elseif room and not start then
         -- a game room: the first free bit of floor
-        local at = DpsRoomSpot(room)
-        lost = not at
-        if at then DpsStandAt(at.x, at.y, at.z + 1.0, 0.0) end
+        local at, face = DpsRoomSpot(room)
+        lost = not at or DpsStandAt(at.x, at.y, at.z + 1.0, face or 0.0) == false
     elseif room then
-        DpsStandAt(room.at.x + start.x, room.at.y + start.y, room.at.z + start.z, start.h or 0.0)
+        lost = DpsStandAt(room.at.x + start.x, room.at.y + start.y, room.at.z + start.z, start.h or 0.0) == false
     elseif start then
         local at = GetOffsetFromEntityInWorldCoords(shell, start.x, start.y, start.z)
         SetEntityCoordsNoOffset(ped, at.x, at.y, at.z, false, false, true)

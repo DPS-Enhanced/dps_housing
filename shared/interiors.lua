@@ -36,6 +36,12 @@ for _, r in ipairs(DpsGameRooms) do
     }
 end
 
+---True when a room on the map may be offered as a place: not kept for jobs, and a game room has a floor we measured.
+function DpsRoomOffered(label)
+    local r = Config.Shells[label] and Config.Shells[label].interior
+    return r ~= nil and not r.jobs and (r.maps == nil or DpsRoomFloors[label] ~= nil)
+end
+
 ---The room on the map a home is in, or nil when its inside is a shell or a building.
 function DpsInteriorOf(shell)
     local s = shell and Config.Shells[shell]
