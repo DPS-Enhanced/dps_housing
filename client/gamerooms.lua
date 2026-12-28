@@ -118,6 +118,42 @@ function DpsRoomSettle(x, y, z)
     return loaded and true or false
 end
 
+---The key of the part of an interior a spot is in, worked out from the boxes of its parts; or nil.
+function DpsRoomKeyAt(id, x, y, z)
+    local count = GetInteriorRoomCount(id)
+    if count == 2 then return joaat(GetInteriorRoomName(id, 1)) end   -- part 0 is the outside
+    local px, py, pz = GetInteriorPosition(id)
+    if type(px) == 'vector3' then px, py, pz = px.x, px.y, px.z end
+    local qx, qy, qz, qw = GetInteriorRotation(id)
+    local dx, dy, dz = x - px, y - py, z - pz
+    -- map files store some rotations the other way round, so both ways are tried
+    for _, way in ipairs({ -1.0, 1.0 }) do
+        local ax, ay, az = qx * way, qy * way, qz * way
+        local tx, ty, tz = 2.0 * (ay * dz - az * dy), 2.0 * (az * dx - ax * dz), 2.0 * (ax * dy - ay * dx)
+        local lx, ly, lz = dx + qw * tx + ay * tz - az * ty, dy + qw * ty + az * tx - ax * tz, dz + qw * tz + ax * ty - ay * tx
+        local key, size
+        for r = 1, count - 1 do
+            local x1, y1, z1, x2, y2, z2 = GetInteriorRoomExtents(id, r)
+            if lx >= x1 and lx <= x2 and ly >= y1 and ly <= y2 and lz >= z1 - 0.2 and lz <= z2 then
+                local s = (x2 - x1) * (y2 - y1) * (z2 - z1)
+                if not size or s < size then key, size = joaat(GetInteriorRoomName(id, r)), s end
+            end
+        end
+        if key then return key end
+    end
+end
+
+---Tells the game which room the player is in when it has not noticed: nothing of the room is drawn until it knows.
+function DpsRoomNotice(id, x, y, z)
+    local ped, giveUp = cache.ped, GetGameTimer() + 1000
+    while GetInteriorFromEntity(ped) ~= id and GetGameTimer() < giveUp do Wait(50) end
+    if GetInteriorFromEntity(ped) == id then return end
+    local key = DpsRoomKeyAt(id, x, y, z)
+    if key then ForceRoomForEntity(ped, id, key) end
+    Wait(100)
+    note(('game room %s: the game did not notice the player, told it: %s, now in %s'):format(on and on.room.label or '?', key ~= nil, GetInteriorFromEntity(ped)))
+end
+
 -- someone sits down at the wheel of a car that was parked in here
 lib.onCache('seat', function(seat)
     if seat ~= -1 or not on then return end

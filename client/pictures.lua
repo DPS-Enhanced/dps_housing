@@ -11,6 +11,9 @@ end)
 
 exports('RoomId', function() return DpsRoomId() end)
 
+---The key of the part of an interior a spot is in, or nil.
+exports('RoomKeyAt', function(id, x, y, z) return DpsRoomKeyAt(id, x, y, z) end)
+
 exports('RoomOff', function() DpsRoomLeave() end)
 
 ---Waits until the room round this spot is loaded and sharp. False when it did not get there.
