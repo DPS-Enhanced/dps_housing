@@ -237,8 +237,8 @@ DpsRoomParts = {
         off = '',
     },
     ['m25_1_int_tycoon_smoke_heli'] = {
-        on = 'set_heli set_heli_tint',
-        off = 'set_smoke set_smoke_tint',
+        on = 'set_smoke set_smoke_tint',
+        off = 'set_heli set_heli_tint',
     },
     ['m25_2_int_mansion'] = {
         on = 'set_style_cali set_style_cali_tint set_elev_cali set_art_coastal set_trophy_planter set_shelving_planter set_trophy_shelves set_wallpaper_deco set_ai_tablets_03',
