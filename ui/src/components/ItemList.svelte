@@ -81,10 +81,10 @@
 					</p>
 					<div class="flex">
 						<p class="text-[color:var(--color-text)] text-[1.2rem]">
-							Price:
+							Have:
 						</p>
 						<p class="text-[color:var(--color-accent)] ml-2 font-bold text-[1.2rem]">
-							${furniture.price}
+							{furniture.price}
 						</p>
 					</div>
 				</div>

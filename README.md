@@ -363,6 +363,11 @@ comes in only when someone inside lets them in. Nobody home: "No one answers."
 **Slipping in.** When a guest is let in, the door stays open for `Config.DoorHeldOpen` seconds
 (6). Anyone standing at the door in that time gets "Slip In". The people inside are not told.
 
+**Furniture comes in boxes.** What you buy in a store waits in the boxes of the home you picked. Anyone with
+a key can unpack them there. When you have no key to that home any more, your boxes come along to your next
+one. Taking a piece out puts it back in the box of the one who bought it, or of the owner when that person is
+gone. A storage unit and a wardrobe are free in every home.
+
 **Inside a home.** The radial menu has "Furniture Menu" for the owner and key holders, and
 "Manage Property" for the owner, to give and take back keys.
 
@@ -509,6 +514,9 @@ tenant cannot.
 
 ## Recent changes
 
+- **28 December 2026, 2.26.0.** Furniture comes in boxes. The menu in the home no longer sells: it places what
+  you own. A furniture store delivers to the home, the server decides everything, and a piece you take out
+  goes back in its box. Not seen in game yet.
 - **28 December 2026, 2.25.0.** Pictures of every place, from outside and inside, taken in `dps_studio`.
 - **28 December 2026, 2.24.0.** Game interiors: all 242 closed rooms of the game can be a place, each once, with Go look,
   Free or Taken, more doors, and garages you drive into. Not seen in game yet.
@@ -659,7 +667,9 @@ tenant cannot.
 - Shell types and first descriptions: `shared/dps_shell_info.lua`.
 - The game's closed rooms: `shared/gamerooms.lua`, read from the game's own map files. A room's `at` must never change once a place uses it.
 - Rooms on the map a home can be made in: `shared/interiors.lua`. One is only offered when its map is started. The Little Italy Loft needs the Little Italy map, which is not in this repo.
-- Furniture: `Config.Furnitures` in `shared/config.lua`. Four categories (Kawaii Gaming, Killstore, Lunatic Studio, GCOM and MURM; 169 pieces) need their prop pack started: `KawaiixQuasar_props`, `KillstorexQuasar_props`, `lunaticstudio_promo001`, `murm_dec_pack`. Four more (188 pieces) need these: Second Hand `ac_sth_pack`, `quixotic_daybeds` and `quix_coffin_v1`, Boho Bathroom `BohoBathroom`, Wall Art `lumi_art_prop`, Garden and Picnic `4bit_props_picnic`. Without the pack, take that category out.
+- A furniture store: the server exports `FurnitureHomes(src)`, `AddExternalFurnitures(src, propertyId, items)`
+  (`items` = `{ { object, label } }`, all or none) and `CountFurniture(propertyId, object)`. The store takes the money.
+- Furniture: `Config.Furnitures` in `shared/config.lua` (the free pieces, and which models are doors). Four categories (Kawaii Gaming, Killstore, Lunatic Studio, GCOM and MURM; 169 pieces) need their prop pack started: `KawaiixQuasar_props`, `KillstorexQuasar_props`, `lunaticstudio_promo001`, `murm_dec_pack`. Four more (188 pieces) need these: Second Hand `ac_sth_pack`, `quixotic_daybeds` and `quix_coffin_v1`, Boho Bathroom `BohoBathroom`, Wall Art `lumi_art_prop`, Garden and Picnic `4bit_props_picnic`. Without the pack, take that category out.
 - The housing screen: `html/housing.js` and `html/housing.css`, plain files, with the
   lease pictures in `html/lease`. `ui/public` holds the same files. The furniture screen is still
   the Svelte one in `ui`. `npm ci` and `npm run build` in `ui` empty `html` and write it again

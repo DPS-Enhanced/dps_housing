@@ -165,7 +165,8 @@ function Property:UpdateFurnitures(furnitures, isGarden)
             object = furnitures[i].object,
             position = furnitures[i].position,
             rotation = furnitures[i].rotation,
-            type = furnitures[i].type
+            type = furnitures[i].type,
+            by = furnitures[i].by   -- who bought it
         }
     end
 
@@ -862,71 +863,6 @@ RegisterNetEvent('dps_housing:server:slipIn', function(property_id)
     property:PlayerEnter(src)
 end)
 
---@@ NEED TO REDO THIS DOG SHIT
--- I think its not bad anymore but if u got a better idea lmk
-RegisterNetEvent("ps-housing:server:buyFurniture", function(property_id, items, price, isGarden)
-    local src = source
-
-    local citizenid = GetCitizenid(src)
-    local PlayerData = GetPlayerData(src)
-    local Player = GetPlayer(src)
-
-    local property = Property.Get(property_id)
-    if not property then return end
-
-    if not property:CheckForAccess(citizenid) then return end
-
-    price = tonumber(price)
-
-    if price > PlayerData.money.bank and price > PlayerData.money.cash then
-        Framework[Config.Notify].Notify(src, "You do not have enough money!", "error")
-        return
-    end
-
-    if price <= PlayerData.money.cash then
-        Player.Functions.RemoveMoney('cash', price, "Bought furniture")
-    else
-        Player.Functions.RemoveMoney('bank', price, "Bought furniture")
-    end
-
-    local propertyData = property.propertyData
-    local numFurnitures = #propertyData.furnitures
-    local firstStorage = true
-
-    for _,v in ipairs(propertyData.furnitures) do
-        if v.type == 'storage' then
-            firstStorage = false
-            break
-        end
-    end
-
-    for i = 1, #items do
-        local item = items[i]
-        if item.type == 'storage' then
-            local stashName = ("property_%s"):format(propertyData.property_id)
-            local stashConfig = Config.Shells[propertyData.shell].stash
-            if not propertyData.apartment then
-                Framework[Config.Inventory].RegisterInventory(firstStorage and stashName or stashName .. item.id, 'Property: ' .. propertyData.street .. '#' .. propertyData.property_id, stashConfig)
-            else 
-               Framework[Config.Inventory].RegisterInventory(firstStorage and stashName or stashName .. item.id, 'Property: ' .. propertyData.apartment .. '#' .. propertyData.property_id, stashConfig)
-            end
-        end
-        numFurnitures = numFurnitures + 1
-        propertyData.furnitures[numFurnitures] = item
-    end
-
-    property:UpdateFurnitures(propertyData.furnitures, isGarden)
-
-    Framework[Config.Notify].Notify(src, "You bought furniture for $" .. price, "success")
-
-    local bought = {}
-    for i = 1, #items do bought[i] = items[i].object end
-    Framework.ox.SendLog(('bought %d furniture for $%s in property %s'):format(#items, price, property_id),
-        'house.furniture.bought', src, { property_id = property_id, price = price, objects = bought })
-
-    Debug("Player bought furniture for $" .. price, "by: " .. GetPlayerName(src))
-end)
-
 RegisterNetEvent("ps-housing:server:openQBInv", function(data)
     local src = source
     local stashId, stashData, propertyId in data
@@ -938,53 +874,6 @@ RegisterNetEvent("ps-housing:server:openQBInv", function(data)
     if not property:CheckForAccess(citizenid) then return end
 
     exports['qb-inventory']:OpenInventory(src, stashId, stashData)
-end)
-
-RegisterNetEvent("ps-housing:server:removeFurniture", function(property_id, itemid)
-    local src = source
-    
-    local property = Property.Get(property_id)
-    if not property then return end
-    
-    local citizenid = GetCitizenid(src)
-    if not property:CheckForAccess(citizenid) then return end
-
-    local currentFurnitures = property.propertyData.furnitures
-
-    for k, v in ipairs(currentFurnitures) do
-        if v.id == itemid then
-            table.remove(currentFurnitures, k)
-            Framework.ox.SendLog(('removed furniture %s (%s) from property %s'):format(v.label or '?', v.object or '?', property_id),
-                'house.furniture.removed', src, { property_id = property_id, object = v.object })
-            break
-        end
-    end
-
-    property:UpdateFurnitures(currentFurnitures)
-end)
-
--- @@ VERY BAD 
--- I think its not bad anymore but if u got a better idea lmk
-RegisterNetEvent("ps-housing:server:updateFurniture", function(property_id, item)
-    local src = source
-
-    local property = Property.Get(property_id)
-    if not property then return end
-
-    local citizenid = GetCitizenid(src)
-    if not property:CheckForAccess(citizenid) then return end
-
-    local currentFurnitures = property.propertyData.furnitures
-
-    for k, v in ipairs(currentFurnitures) do
-        if v.id == item.id then
-            currentFurnitures[k] = item
-            Debug("Updated furniture", json.encode(item))
-            break
-        end
-    end
-
-    property:UpdateFurnitures(currentFurnitures)
 end)
 
 RegisterNetEvent("ps-housing:server:addAccess", function(property_id, srcToAdd)

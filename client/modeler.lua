@@ -79,6 +79,10 @@ local function getPolygonCentroid(coords)
     return vector3(x_sum / num_points, y_sum / num_points, coords[1].z)
 end
 
+local function hudAway(on)
+    if GetResourceState('dps_hud') == 'started' then exports.dps_hud:Away('furniture', on) end
+end
+
 local function floor(val)
     return math.floor(val * 10000) / 10000
 end
@@ -143,16 +147,16 @@ Modeler = {
         self.property_id = property_id
         self.IsMenuActive = true
 
+        hudAway(true)
+        if self:SendBoxes() == 0 then
+            Framework[Config.Notify].Notify("Your boxes are empty. The furniture store is in Sandy Shores.", "info")
+        end
+        if not self.IsMenuActive then return hudAway(false) end   -- closed while the list was on its way
         self:UpdateFurnitures()
 
         SendNUIMessage({
             action = "setVisible",
             data = true
-        })
-
-        SendNUIMessage({
-            action = "setFurnituresData",
-            data = Config.Furnitures
         })
 
         -- Owned furniture is set by the Property class
@@ -161,8 +165,29 @@ Modeler = {
         self:FreecamMode(false)
     end,
 
+    ---What can be placed: the boxes, and the free pieces every home gets. The screen shows `price` as how
+    ---many there are. Returns how many boxes there are.
+    SendBoxes = function(self)
+        local boxes = lib.callback.await('dps_housing:boxes', false, self.property_id) or {}
+        local mine, free = {}, {}
+        for i, b in ipairs(boxes) do mine[i] = { object = b.object, label = b.label, price = b.count, max = b.count } end
+        for _, group in ipairs(Config.Furnitures) do
+            for _, v in ipairs(group.items) do
+                if v.price == 0 and v.type then
+                    free[#free + 1] = { object = v.object, label = v.label, price = v.max, max = v.max, type = v.type }
+                end
+            end
+        end
+        SendNUIMessage({
+            action = "setFurnituresData",
+            data = { { category = "Your Boxes", items = mine }, { category = "Always Free", items = free } }
+        })
+        return #boxes
+    end,
+
     CloseMenu = function(self)
         self.IsMenuActive = false
+        hudAway(false)
         self:ClearCart()
 
         SendNUIMessage({
@@ -411,7 +436,7 @@ Modeler = {
         local item = {
             label = data.label,
             object = data.object,
-            price = data.price,
+            price = 1,
             entity = self.CurrentObject,
             position = GetEntityCoords(self.CurrentObject),
             rotation = GetEntityRotation(self.CurrentObject),
@@ -465,24 +490,13 @@ Modeler = {
 
     BuyCart = function (self)
         local items = {}
-        local totalPrice = 0
 
 	    -- If the cart is empty, return notify
         if not next(self.Cart) then
-	        Framework[Config.Notify].Notify("Your cart is empty", "error")
+	        Framework[Config.Notify].Notify("Pick something from your boxes first", "error")
             return
         end
 
-        -- seperate loop to get total price so it doesnt have to do all that math for no reason
-        for _, v in pairs(self.Cart) do
-            totalPrice = totalPrice + v.price
-        end
-
-        PlayerData = QBCore.Functions.GetPlayerData()
-        if PlayerData.money.cash < totalPrice and PlayerData.money.bank < totalPrice then
-	        Framework[Config.Notify].Notify("You don't have enough money!", "error")
-            return
-        end
         local property = Property.Get(self.property_id)
 
         for _, v in pairs(self.Cart) do
@@ -497,19 +511,15 @@ Modeler = {
                 z = floor(pos.z - self.shellPos.z),
             }
             
-            local id = tostring(math.random(100000, 999999)..self.property_id)
-
             items[#items + 1] = {
-                id = id,
                 object = v.object,
-                label = v.label,
                 position = offsetPos,
                 rotation = v.rotation,
                 type = v.type,
             }
         end
 
-        TriggerServerEvent("ps-housing:server:buyFurniture", self.property_id, items, totalPrice, property.inGarden)
+        TriggerServerEvent("dps_housing:placeFurniture", self.property_id, items, property.inGarden)
 
         self:ClearCart()
     end,
@@ -699,4 +709,12 @@ end)
 RegisterNUICallback("showNotification", function(data, cb)
     Framework[Config.Notify].Notify(data.message, data.type)
     cb("ok")
+end)
+
+RegisterNetEvent('dps_housing:boxesChanged', function()
+    if Modeler.IsMenuActive then Modeler:SendBoxes() end
+end)
+
+AddEventHandler('onResourceStop', function(name)
+    if name == GetCurrentResourceName() and Modeler.IsMenuActive then hudAway(false) end
 end)

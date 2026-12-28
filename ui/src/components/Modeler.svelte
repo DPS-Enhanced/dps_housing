@@ -283,7 +283,7 @@
 			}}
 		>        
 			<i class="fa-solid fa-shopping-cart text-[white]"></i>
-        	<p class=" font-semibold">Add To Cart</p>
+        	<p class=" font-semibold">Put it here</p>
 		</button>	
 		{/if}
 
