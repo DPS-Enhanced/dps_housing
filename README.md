@@ -514,6 +514,9 @@ tenant cannot.
 
 ## Recent changes
 
+- **28 December 2026, 2.28.3.** The Union Depository vault has its floors and parts from the game's own collision: the
+  boxes of its rooms are about 150 feet too high in the game files. The photo camera gets floor spots all over the
+  Little Italy loft. Not seen in game yet.
 - **28 December 2026, 2.28.2.** When the game does not notice that somebody is in a game room, it is told which room that
   is, so the room is drawn. Three rooms are off the list: Trevor's meth lab (a map replaces that building), and two
   apartments with nothing outside their windows (High-end Underground, Modern Tinsel Towers 1). Not seen in game yet.

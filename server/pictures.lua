@@ -42,7 +42,7 @@ lib.callback.register('dps_housing:photoList', function(src)
         local r = s.interior
         if r and DpsRoomOffered(label) and (r.pack == nil or GetResourceState(r.pack) == 'started') then
             out.rooms[#out.rooms + 1] = { name = DpsRoomPicture(label), label = label, x = r.at.x, y = r.at.y, z = r.at.z, spots = r.spots or {},
-                floors = r.maps and DpsRoomFloors[label] or {} }
+                floors = DpsRoomFloors[label] or {} }
         end
     end
     for id, property in pairs(PropertiesTable) do

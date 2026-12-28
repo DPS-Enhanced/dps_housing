@@ -141,6 +141,14 @@ function DpsRoomKeyAt(id, x, y, z)
         end
         if key then return key end
     end
+    -- some rooms have their boxes in the wrong place: then the part the nearest measured floor belongs to
+    local part, near
+    for _, f in ipairs(on and DpsRoomFloors[on.room.label] or {}) do
+        local up = z - on.room.at.z - f[3]
+        local d = #(vector2(x - on.room.at.x, y - on.room.at.y) - vector2(f[1] + 0.0, f[2] + 0.0))
+        if f[5] and up > -0.5 and up < 8.0 and (not near or d < near) then part, near = f[5], d end
+    end
+    return part and joaat(GetInteriorRoomName(id, part)) or nil
 end
 
 ---Tells the game which room the player is in when it has not noticed: nothing of the room is drawn until it knows.
