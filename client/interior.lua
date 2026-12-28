@@ -44,5 +44,7 @@ end
 
 ---The rooms an agent can pick from.
 RegisterNUICallback('housingInteriors', function(_, cb)
-    cb(lib.callback.await('dps_housing:interiors', false) or false)
+    local list = lib.callback.await('dps_housing:interiors', false)
+    for _, r in ipairs(list or {}) do r.changed = DpsRoomChanged(Config.Shells[r.label].interior) end
+    cb(list or false)
 end)

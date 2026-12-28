@@ -191,11 +191,9 @@ registerListing('dps_housing:makeProperty', function(src, data)
     return true, id
 end)
 
----The home that is in a room on the map, or nil when it is free.
-local function homeInRoom(label)
-    for _, property in pairs(PropertiesTable) do
-        if property.propertyData.shell == label then return property end
-    end
+---A room that can be used: the game has it, or the map it is in is started.
+local function roomThere(room)
+    return room ~= nil and (room.pack == nil or GetResourceState(room.pack) == 'started')
 end
 
 ---The rooms on the map that are on the server, and whether each has a home in it.
@@ -203,9 +201,10 @@ lib.callback.register('dps_housing:interiors', function(src)
     if not CanMakeProperty(src) then return nil end
     local out = {}
     for label, s in pairs(Config.Shells) do
-        if s.interior and GetResourceState(s.interior.pack) == 'started' then
-            local home = homeInRoom(label)
-            out[#out + 1] = { label = label, type = s.type, description = s.description, furnished = s.furnished, home = home and home.propertyData.street or nil }
+        if roomThere(s.interior) then
+            local home, r = DpsRoomUser(label), s.interior
+            out[#out + 1] = { label = label, type = s.type, description = s.description, furnished = s.furnished, home = home and home.propertyData.street or nil,
+                group = r.group or 'Homes', area = r.area, rooms = r.rooms, drive = r.drive }
         end
     end
     table.sort(out, function(a, b) return a.label < b.label end)
@@ -222,7 +221,7 @@ registerListing('dps_housing:makeInterior', function(src, data)
     if type(data) ~= 'table' then return false, 'bad data' end
     local label = type(data.shell) == 'string' and data.shell
     local room = label and DpsInteriorOf(label)
-    if not room or GetResourceState(room.pack) ~= 'started' then return false, 'that room is not on the map' end
+    if not roomThere(room) then return false, 'that room is not on the map' end
 
     local l, why = listing(data, Config.Shells[label].description)
     if not l then return false, why end
@@ -234,8 +233,8 @@ registerListing('dps_housing:makeInterior', function(src, data)
     local b = entrance.box
     if DpsLots.at(door.x, door.y) or DpsLots.at(b.x, b.y) then return false, 'that is on another property' end
     local inside = insideSpot(data.inside)
-    if not inside or #vector3(inside.x, inside.y, inside.z) > 40.0 then return false, 'set the entrance inside' end
-    if homeInRoom(label) or makingRoom[label] then return false, 'there is a home in that room already' end
+    if not inside or #vector3(inside.x, inside.y, inside.z) > (room.reach or 40.0) then return false, 'set the entrance inside' end
+    if DpsRoomUser(label) or makingRoom[label] then return false, 'there is a home in that room already' end
 
     makingRoom[label] = true
     local saved, id = pcall(RegisterProperty, {
@@ -733,6 +732,15 @@ local function hasGarden(pd)
     return type(zone) == 'table' and type(zone.points) == 'table' and #zone.points >= 3
 end
 
+---The other doors of a place, as the screen shows them.
+local function otherDoors(pd)
+    local out = {}
+    for _, d in ipairs(type(pd.door_data) == 'table' and pd.door_data.doors or {}) do
+        out[#out + 1] = { id = d.id, kind = d.kind, room = d.room }
+    end
+    return out
+end
+
 ---Players standing within 5 metres of this one.
 local function standingNear(src)
     local near = {}
@@ -767,6 +775,7 @@ local function row(id, property, me)
         shell = pd.shell,
         building = pd.shell == 'mlo',
         interior = DpsInteriorOf(pd.shell) ~= nil,
+        doors = otherDoors(pd),
         price = price,
         alone = alonePrice(price),
         forSale = forSale(pd),
@@ -823,8 +832,37 @@ lib.callback.register('dps_housing:screen:keys', function(src, id)
     return { holders = holders, near = near }
 end)
 
+---Another door of a place in a game interior, as the agent set it: the spot on the street, the spot
+---inside, and for a garage the interior it leads to when that is another one. Returns true, or false and why not.
+local function addDoor(src, property, v)
+    local own = DpsInteriorOf(property.propertyData.shell)
+    if not own then return false, 'only a place in a game interior has more doors' end
+    if type(v) ~= 'table' or (v.kind ~= 'door' and v.kind ~= 'garage') then return false, 'bad door' end
+    local at, inside = spot(v.at), insideSpot(v.inside)
+    if not at or not inside then return false, 'bad door spot' end
+    if #(GetEntityCoords(GetPlayerPed(src)) - at) > 30.0 then return false, 'stand at the door' end
+    if DpsLots.at(at.x, at.y) then return false, 'that is on another property' end
+    local room, label = own, nil
+    if v.room ~= nil and v.room ~= property.propertyData.shell then
+        label = type(v.room) == 'string' and v.room or nil
+        room = label and DpsInteriorOf(label)
+        if not roomThere(room) then return false, 'that room is not on the map' end
+        local user = DpsRoomUser(label)
+        if (user and user ~= property) or makingRoom[label] then return false, 'that room is taken' end
+    end
+    if v.kind == 'garage' and not room.drive then return false, 'no car fits in that room' end
+    if #vector3(inside.x, inside.y, inside.z) > (room.reach or 40.0) then return false, 'set the spot inside' end
+    local door = { kind = v.kind, x = v.at.x, y = v.at.y, z = v.at.z, h = v.at.h, inside = inside, room = label }
+    if v.kind == 'door' then
+        local entrance, bad = entranceOf(v.at)
+        if not entrance then return false, bad end
+        door.box = entrance.box
+    end
+    return property:AddOtherDoor(door)
+end
+
 local NEEDS = { forsale = 'sale', price = 'manage', description = 'manage', shell = 'manage',
-    door = 'manage', garage = 'manage', lines = 'manage', delete = 'delete' }
+    door = 'manage', adddoor = 'manage', dropdoor = 'manage', garage = 'manage', lines = 'manage', delete = 'delete' }
 
 local RENT_ACTS = { rentpay = true, rentauto = true, rentleave = true, rentend = true }
 
@@ -895,6 +933,12 @@ lib.callback.register('dps_housing:screen:act', function(src, id, what, value)
         data.door = entrance
         data.street, data.region = pd.street, pd.region
         property:UpdateDoor(data)
+    elseif what == 'adddoor' then
+        local ok, why = addDoor(src, property, value)
+        if not ok then return false, why end
+    elseif what == 'dropdoor' then
+        local ok, why = property:DropOtherDoor(value)
+        if not ok then return false, why end
     elseif what == 'garage' then
         if value == false then
             property:UpdateGarage(data)

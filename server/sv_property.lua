@@ -31,7 +31,8 @@ function Property:new(propertyData)
     return self
 end
 
-function Property:PlayerEnter(src)
+---arrive: the door they came through when it is not the front door, { door, car }.
+function Property:PlayerEnter(src, arrive)
     local _src = tostring(src)
     local isMlo = self.propertyData.shell == 'mlo'
     local isIpl = self.propertyData.apartment and Config.Apartments[self.propertyData.apartment].interior
@@ -44,7 +45,7 @@ function Property:PlayerEnter(src)
         TriggerClientEvent('qb-weathersync:client:DisableSync', src)
     end
     print(src, self.property_id)
-    TriggerClientEvent('ps-housing:client:enterProperty', src, self.property_id, isMlo, self.propertyData)
+    TriggerClientEvent('ps-housing:client:enterProperty', src, self.property_id, isMlo, self.propertyData, arrive)
 
     if next(self.playersDoorbell) then
         TriggerClientEvent("ps-housing:client:updateDoorbellPool", src, self.property_id, self.playersDoorbell)
@@ -443,6 +444,7 @@ function Property:UpdateDoor(data)
         box = door.box,   -- DPS: where people point to use the door
         -- DPS: the entrance inside stays where it was set when the door outside moves
         inside = type(self.propertyData.door_data) == 'table' and self.propertyData.door_data.inside or nil,
+        doors = type(self.propertyData.door_data) == 'table' and self.propertyData.door_data.doors or nil,
     }
 
     self.propertyData.door_data = newDoor
@@ -600,7 +602,7 @@ RegisterNetEvent('ps-housing:server:enterGarden', function (property_id)
     property.playersInGarden[tostring(src)] = true
 end)
 
-RegisterNetEvent('ps-housing:server:enterProperty', function (property_id, spawn,isanmlo)
+RegisterNetEvent('ps-housing:server:enterProperty', function (property_id, spawn, isanmlo, doorId)
     local src = source
     Debug("Player is trying to enter property", property_id)
 
@@ -611,13 +613,14 @@ RegisterNetEvent('ps-housing:server:enterProperty', function (property_id, spawn
     end
 
     local citizenid = GetCitizenid(src)
+    local arrive = doorId and property:DoorOf(doorId) and { door = doorId } or nil
 
     if property:CheckForAccess(citizenid) and not isanmlo then
         Debug("Player has access to property")
         if spawn == 'spawn' then
             TriggerClientEvent("ps-housing:client:enterProperty", src, property_id, spawn)
         else
-            property:PlayerEnter(src)
+            property:PlayerEnter(src, arrive)
         end
         Debug("Player entered property")
         return
@@ -632,7 +635,7 @@ RegisterNetEvent('ps-housing:server:enterProperty', function (property_id, spawn
     local forSale = property.propertyData.for_sale
     if not property.propertyData.owner and (forSale == true or forSale == 1) then
         print(('[dps_housing] property %s: %s walks in to view it (for sale)'):format(tostring(property_id), tostring(citizenid)))
-        property:PlayerEnter(src)
+        property:PlayerEnter(src, arrive)
         return
     end
 

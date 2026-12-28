@@ -176,3 +176,4 @@
 #dps-housing .dps-hint kbd { display: flex; align-items: center; justify-content: center; min-width: calc(var(--u) * 34); height: calc(var(--u) * 34); padding: 0 calc(var(--u) * 9); background: var(--fill); color: var(--navy); font: 700 calc(var(--u) * 15) var(--font-body); }
 #dps-housing .dps-hint kbd + kbd { margin-left: calc(var(--u) * 2); }
 #dps-housing .dps-hint span { margin-left: calc(var(--u) * 12); }
+#dps-housing.long-names .dps-card .label { white-space: normal; font-size: calc(var(--u) * 19); line-height: 1.15; }

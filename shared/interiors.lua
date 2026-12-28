@@ -26,6 +26,16 @@ for label, i in pairs(interiors) do
     }
 end
 
+-- The game's own closed rooms (shared/gamerooms.lua). They have no way in of their own: the agent sets it.
+for _, r in ipairs(DpsGameRooms) do
+    Config.Shells[r.label] = {
+        label = r.label, type = r.type, description = '', furnished = true,
+        interior = r,
+        stash = { maxweight = 200000, slots = 25 },
+        imgs = {},
+    }
+end
+
 ---The room on the map a home is in, or nil when its inside is a shell or a building.
 function DpsInteriorOf(shell)
     local s = shell and Config.Shells[shell]
