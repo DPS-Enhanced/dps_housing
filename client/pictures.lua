@@ -9,4 +9,9 @@ exports('RoomOn', function(label)
     return DpsRoomLoad(s.interior) ~= false
 end)
 
+exports('RoomId', function() return DpsRoomId() end)
+
 exports('RoomOff', function() DpsRoomLeave() end)
+
+---Waits until the room round this spot is loaded and sharp. False when it did not get there.
+exports('RoomSettle', function(x, y, z) return DpsRoomSettle(x, y, z) end)

@@ -514,6 +514,10 @@ tenant cannot.
 
 ## Recent changes
 
+- **28 December 2026, 2.27.0.** Game interiors are complete. The game keeps the walls, floors and furniture of
+  many rooms switched off until asked; every room that has a choice now gets its fully upgraded version
+  (`client/roomparts.lua`), the same for everybody. The screen stays dark until the room is loaded and sharp.
+  Not seen in game yet.
 - **28 December 2026, 2.26.0.** Furniture comes in boxes. The menu in the home no longer sells: it places what
   you own. A furniture store delivers to the home, the server decides everything, and a piece you take out
   goes back in its box. Not seen in game yet.
@@ -665,6 +669,7 @@ tenant cannot.
 - Rent: `Config.Rent` in `shared/config.lua` (the clock, the notices, the days things are kept, the agent's cut).
 - Who may change a home: `Config.RealtorGrades` in `shared/config.lua`.
 - Shell types and first descriptions: `shared/dps_shell_info.lua`.
+- The parts of those rooms that are on, off and coloured: `client/roomparts.lua`, by room model, or by map file for one place.
 - The game's closed rooms: `shared/gamerooms.lua`, read from the game's own map files. A room's `at` must never change once a place uses it.
 - Rooms on the map a home can be made in: `shared/interiors.lua`. One is only offered when its map is started. The Little Italy Loft needs the Little Italy map, which is not in this repo.
 - A furniture store: the server exports `FurnitureHomes(src)`, `AddExternalFurnitures(src, propertyId, items)`

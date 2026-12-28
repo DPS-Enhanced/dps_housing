@@ -3,13 +3,34 @@
 
 local on   -- the room this player is in: { room, id, asked = map files switched on for it, away = put away for it }
 
----The room as the game knows it, or 0 when it is not there.
+---A line in the game log and the server log.
+local function note(text)
+    if GetResourceState('dps_core') == 'started' then exports.dps_core:Log(text, 'warn') else print('[dps_housing] ' .. text) end
+end
+
+---The room as the game knows it, or 0 when it is not there, and its { model, map file }.
 local function find(room)
     for _, m in ipairs(room.maps) do
         local id = GetInteriorAtCoordsWithType(room.at.x, room.at.y, room.at.z, m[1])
-        if id ~= 0 then return id end
+        if id ~= 0 then return id, m end
     end
     return 0
+end
+
+---Puts the walls, floors and furniture of client/roomparts.lua in the room, and takes the rest out.
+local function dress(room, id, map)
+    local parts = DpsRoomParts[room.maps[1][2]] or DpsRoomParts[map[1]]
+    if not parts then return end
+    for name in parts.off:gmatch('%S+') do
+        if IsInteriorEntitySetActive(id, name) then DeactivateInteriorEntitySet(id, name) end
+    end
+    local missing = {}
+    for name in parts.on:gmatch('%S+') do
+        ActivateInteriorEntitySet(id, name)
+        if not IsInteriorEntitySetActive(id, name) then missing[#missing + 1] = name end
+    end
+    for name, colour in pairs(parts.tint or {}) do SetInteriorEntitySetColor(id, name, colour) end
+    if #missing > 0 then note(('game room %s: parts that did not go on: %s'):format(room.label, table.concat(missing, ', '))) end
 end
 
 ---True when a room's map file is on but the room is not where the game puts it: one of our maps changed it.
@@ -20,6 +41,9 @@ function DpsRoomChanged(room)
     end
     return false
 end
+
+---The game's number for the room that is on, or 0.
+function DpsRoomId() return on and on.id or 0 end
 
 ---Puts the map files back as they were. Call it once the player is out of the room.
 function DpsRoomLeave()
@@ -54,9 +78,10 @@ function DpsRoomLoad(room)
         RequestIpl(room.maps[1][2])
         on.asked[1] = room.maps[1][2]
     end
+    local map
     local giveUp = GetGameTimer() + 5000
     repeat
-        on.id = find(room)
+        on.id, map = find(room)
         if on.id == 0 then Wait(50) end
     until on.id ~= 0 or GetGameTimer() > giveUp
     if on.id == 0 then
@@ -66,7 +91,28 @@ function DpsRoomLoad(room)
     PinInteriorInMemory(on.id)
     giveUp = GetGameTimer() + 5000
     while not IsInteriorReady(on.id) and GetGameTimer() < giveUp do Wait(50) end
+    dress(room, on.id, map)
     RefreshInterior(on.id)
+    Wait(100)
+    giveUp = GetGameTimer() + 5000
+    while not IsInteriorReady(on.id) and GetGameTimer() < giveUp do Wait(50) end
+end
+
+---Waits until everything round a spot in the room that is on is loaded and sharp. Behind a dark screen only.
+---@return boolean loaded
+function DpsRoomSettle(x, y, z)
+    if not on or on.id == 0 then return true end
+    local room, id = on.room, on.id
+    local started = GetGameTimer()
+    NewLoadSceneStartSphere(x, y, z, 60.0, 0)
+    local loaded
+    repeat
+        Wait(50)
+        loaded = IsInteriorReady(id) and IsNewLoadSceneLoaded()
+    until loaded or GetGameTimer() - started > 8000
+    NewLoadSceneStop()
+    if not loaded then note(('game room %s: not fully loaded after 8 seconds'):format(room.label)) end
+    return loaded and true or false
 end
 
 -- someone sits down at the wheel of a car that was parked in here
@@ -133,6 +179,7 @@ function DpsParkAt(car, x, y, z, h)
             RequestCollisionAtCoord(x, y, z)
             Wait(50)
         until #(GetEntityCoords(cache.ped) - vector3(x, y, z)) < 8.0 or GetGameTimer() > giveUp
+        DpsRoomSettle(x, y, z)
         return
     end
     FreezeEntityPosition(veh, true)
@@ -153,6 +200,7 @@ function DpsParkAt(car, x, y, z, h)
     SetEntityCoords(veh, x, y, found and floor or z - 1.0, false, false, false, false)
     SetEntityHeading(veh, h)
     SetVehicleOnGroundProperly(veh)
+    DpsRoomSettle(x, y, z)
     Wait(100)
     FreezeEntityPosition(veh, false)
 end
