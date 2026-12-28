@@ -372,6 +372,35 @@ RegisterNUICallback('housingMake', function(data, cb)
     end)
 end)
 
+---A new home in a room on the map: the front door is set on the street, then where people come in.
+RegisterNUICallback('housingMakeInterior', function(data, cb)
+    cb('ok')
+    local shell = Config.Shells[data.model]
+    close()
+    if not shell or not shell.interior then return end
+    CreateThread(function()
+        lib.notify({ type = 'info', description = 'Step 3 of 4: set the front door' })
+        local door = DpsMarkEntrance()
+        if not door then return lib.notify({ type = 'error', description = 'Not listed: no front door set' }) end
+        local region = here().region
+        lib.notify({ type = 'info', description = 'Step 4 of 4: set the entrance inside' })
+        local inside = DpsShellEntrance({ model = data.model, label = data.model, interior = shell.interior })
+        if not inside then return lib.notify({ type = 'error', description = 'Not listed: no entrance set' }) end
+        local ok, res = lib.callback.await('dps_housing:makeInterior', false, {
+            shell = data.model,
+            door = { x = door.x, y = door.y, z = door.z, h = door.h, box = door.box },
+            inside = inside,
+            street = data.street,
+            region = region,
+            deal = data.deal,
+            price = data.price,
+            rent = data.rent,
+            description = data.description,
+        })
+        lib.notify({ type = ok and 'success' or 'error', description = ok and ('Listed: %s'):format(data.street) or ('Not listed: %s'):format(res) })
+    end)
+end)
+
 ---A new home in a real building. The screen closes, then the agent marks the doors, walks the
 ---outline and, if the home has one, marks the garage spot.
 RegisterNUICallback('housingMakeBuilding', function(data, cb)

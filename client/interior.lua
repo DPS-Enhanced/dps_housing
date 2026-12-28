@@ -1,0 +1,48 @@
+-- Rooms on the map (shared/interiors.lua): the way in, and marking where people come in.
+
+local ANCHOR <const> = `prop_golf_ball`
+
+---A hidden thing at the fixed spot of a room. The home measures its door and furniture from it, as it does from a shell.
+function DpsInteriorAnchor(at)
+    lib.requestModel(ANCHOR)
+    local entity = CreateObjectNoOffset(ANCHOR, at.x, at.y, at.z, false, false, false)
+    SetModelAsNoLongerNeeded(ANCHOR)
+    FreezeEntityPosition(entity, true)
+    SetEntityCollision(entity, false, false)
+    SetEntityVisible(entity, false, false)
+    SetEntityRotation(entity, 0.0, 0.0, 0.0, 2, true)
+    return entity
+end
+
+---Puts the player on a floor in the world. They are held still until the room and its floor are there. Call it behind a dark screen.
+function DpsStandAt(x, y, z, h)
+    local ped = cache.ped
+    FreezeEntityPosition(ped, true)
+    SetEntityCoordsNoOffset(ped, x, y, z, false, false, true)
+    SetEntityHeading(ped, h)
+    SetGameplayCamRelativeHeading(0.0)
+    local room = GetInteriorAtCoords(x, y, z)
+    if room ~= 0 then PinInteriorInMemory(room) end
+    local giveUp = GetGameTimer() + 6000
+    local found, floor
+    repeat
+        RequestCollisionAtCoord(x, y, z)
+        Wait(50)
+        if room == 0 or IsInteriorReady(room) then
+            found, floor = GetGroundZFor_3dCoord(x, y, z + 0.8, false)
+            found = found and math.abs(z - floor) < 2.0
+        end
+    until found or GetGameTimer() > giveUp
+    if found then
+        SetEntityCoordsNoOffset(ped, x, y, floor + 1.0, false, false, true)
+    else
+        print(('[dps_housing] no floor found at %.2f, %.2f, %.2f (interior %s)'):format(x, y, z, room))
+    end
+    if room ~= 0 then UnpinInterior(room) end
+    FreezeEntityPosition(ped, false)
+end
+
+---The rooms an agent can pick from.
+RegisterNUICallback('housingInteriors', function(_, cb)
+    cb(lib.callback.await('dps_housing:interiors', false) or false)
+end)

@@ -238,6 +238,7 @@ The number grows as staff and agents set up shells under Prepare a shell on the 
 | `/realestate`, Apartments | Staff, or real estate from grade 1 | Pick an apartment building, then a resident standing within 16 feet of you. They get an apartment there. One they have elsewhere moves. |
 | `/realestate`, Make a place | Staff, or real estate on duty | Two questions: what is it (a home, a garage or a business; apartment building is not built yet), then the land: draw the property lines, or add to the property you stand on. Then how its inside is made, and only the steps that case needs, numbered at the top. |
 | Make a place, Shell | Staff, or real estate on duty | Pick a shell (a home shows home shells, a business shows the rest, but no garage shells), then the street, deal, prices, description and garage. Then, in the world, set the front door with the entrance box (see below). For the garage, stand where cars come out, face the road and press E. You are then taken inside to set the entrance: you start at the shell's front door, walk to where people should come in, face into the room and press E. Press E at once to keep the shell's own door. |
+| Make a place, Interior on the map | Staff, or real estate on duty | For a real room in a building that has no door of its own, such as the Little Italy Loft. No property lines, yard or garage. Pick the room, fill in the street, deal, prices and description, set the front door on the street, then the entrance inside. People at the front door are taken to the room. There is one of each room, so one home can be made in it. The street, the weather and the people outside its windows stay real. |
 | Make a place, Building on the map | Staff, or real estate on duty | For a house on the map with a real inside (an MLO). Fill in the street, deal, prices, description, floors and garage. Then, in the world: look at each closed door and press E, front door first (G adds the other half of a double door). Walk to each corner of the building and press E. Enter ends each step, Backspace undoes one. |
 | `/realestate`, Prepare a shell | Staff, or real estate on duty | Set up a shell before it is first used: you stand inside it, walk to the front door, face into the room and press E, then check its name, type and description. Picking a shell with no door under Make a place asks for this on the spot. |
 | Make a place, Garage | Staff | A garage on its own, kept by JG Advanced Garages. Step 1, once for each garage shell: "Set up an inside" lists the 16 garage shells, Enter takes you into one. There, open the garage admin, Interiors, Create interior: set the entry point, the car spots and the exits. Step 2: stand where the garage goes, "Make the garage" opens the garage admin. Under Garages, make a private garage, pick its inside and put it up for sale. |
@@ -502,6 +503,8 @@ tenant cannot.
 
 ## Recent changes
 
+- **27 December 2026, 2.23.0.** Interior on the map: a home in a real room of a building, with its front door on the
+  street. First one: the Little Italy Loft. Not seen in game yet.
 - **26 December 2026, 2.22.0.** The practice box remembers: every house saves itself, and `/build` opens on the
   houses you made. After Draw my house you stand in the room, ready to click. Two buttons are always on
   screen: Change the look, and Move walls. Not seen in game yet.
@@ -645,6 +648,7 @@ tenant cannot.
 - Rent: `Config.Rent` in `shared/config.lua` (the clock, the notices, the days things are kept, the agent's cut).
 - Who may change a home: `Config.RealtorGrades` in `shared/config.lua`.
 - Shell types and first descriptions: `shared/dps_shell_info.lua`.
+- Rooms on the map a home can be made in: `shared/interiors.lua`. One is only offered when its map is started. The Little Italy Loft needs the Little Italy map, which is not in this repo.
 - Furniture: `Config.Furnitures` in `shared/config.lua`. Four categories (Kawaii Gaming, Killstore, Lunatic Studio, GCOM and MURM; 169 pieces) need their prop pack started: `KawaiixQuasar_props`, `KillstorexQuasar_props`, `lunaticstudio_promo001`, `murm_dec_pack`. Four more (188 pieces) need these: Second Hand `ac_sth_pack`, `quixotic_daybeds` and `quix_coffin_v1`, Boho Bathroom `BohoBathroom`, Wall Art `lumi_art_prop`, Garden and Picnic `4bit_props_picnic`. Without the pack, take that category out.
 - The housing screen: `html/housing.js` and `html/housing.css`, plain files, with the
   lease pictures in `html/lease`. `ui/public` holds the same files. The furniture screen is still
