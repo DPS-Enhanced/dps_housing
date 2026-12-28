@@ -38,7 +38,9 @@ function Property:PlayerEnter(src)
 
     self.playersInside[_src] = true
 
-    if not isMlo then
+    -- a room on the map is part of the street: its own weather, and the same people outside its windows
+    local room = DpsInteriorOf(self.propertyData.shell)
+    if not isMlo and not room then
         TriggerClientEvent('qb-weathersync:client:DisableSync', src)
     end
     print(src, self.property_id)
@@ -61,7 +63,7 @@ function Property:PlayerEnter(src)
         Player.Functions.SetMetaData("inside", insideMeta)
     end
 
-    if not isMlo or isIpl then
+    if (not isMlo or isIpl) and not room then
         local bucket = tonumber(self.property_id) -- because the property_id is a string
         QBCore.Functions.SetPlayerBucket(src, bucket)
     end
@@ -71,7 +73,7 @@ function Property:PlayerLeave(src)
     local _src = tostring(src)
     self.playersInside[_src] = nil
 
-    TriggerClientEvent('qb-weathersync:client:EnableSync', src)
+    if not DpsInteriorOf(self.propertyData.shell) then TriggerClientEvent('qb-weathersync:client:EnableSync', src) end
 
     local citizenid = GetCitizenid(src)
 

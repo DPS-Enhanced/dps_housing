@@ -129,6 +129,9 @@ Modeler = {
 
             if not property.shellData then return end
 
+            local room = property.shellData.interior
+            if room then return GetInteriorAtCoords(coords.x, coords.y, coords.z) == GetInteriorAtCoords(room.at.x, room.at.y, room.at.z) end
+
             local min, max = GetModelDimensions(property.shellData.hash)
             local extent = getMinMax(self.shellPos, min, max)
             local isX = coords.x >= extent.min.x and coords.x <= extent.max.x

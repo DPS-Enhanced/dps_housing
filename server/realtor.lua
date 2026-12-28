@@ -149,7 +149,7 @@ registerListing('dps_housing:makeProperty', function(src, data)
     if type(data) ~= 'table' then return false, 'bad data' end
 
     local shell = type(data.shell) == 'string' and Config.Shells[data.shell]
-    if not shell then return false, 'that shell has no front door yet' end
+    if not shell or shell.interior then return false, 'that shell has no front door yet' end
 
     local l, why = listing(data, shell.description)
     if not l then return false, why end
@@ -187,6 +187,69 @@ registerListing('dps_housing:makeProperty', function(src, data)
     end
     DpsLots.save(lot, src, id)
 
+    listed(src, id, l, agency)
+    return true, id
+end)
+
+---The home that is in a room on the map, or nil when it is free.
+local function homeInRoom(label)
+    for _, property in pairs(PropertiesTable) do
+        if property.propertyData.shell == label then return property end
+    end
+end
+
+---The rooms on the map that are on the server, and whether each has a home in it.
+lib.callback.register('dps_housing:interiors', function(src)
+    if not CanMakeProperty(src) then return nil end
+    local out = {}
+    for label, s in pairs(Config.Shells) do
+        if s.interior and GetResourceState(s.interior.pack) == 'started' then
+            local home = homeInRoom(label)
+            out[#out + 1] = { label = label, type = s.type, description = s.description, furnished = s.furnished, home = home and home.propertyData.street or nil }
+        end
+    end
+    table.sort(out, function(a, b) return a.label < b.label end)
+    return out
+end)
+
+local makingRoom = {}   -- a room whose home is being saved now
+
+-- A home in a room on the map: a front door on the street, and the way in to the room. It has no
+-- lines, no yard and no garage.
+registerListing('dps_housing:makeInterior', function(src, data)
+    local ok, agency = CanMakeProperty(src)
+    if not ok then return false, 'real estate on duty, or staff, only' end
+    if type(data) ~= 'table' then return false, 'bad data' end
+    local label = type(data.shell) == 'string' and data.shell
+    local room = label and DpsInteriorOf(label)
+    if not room or GetResourceState(room.pack) ~= 'started' then return false, 'that room is not on the map' end
+
+    local l, why = listing(data, Config.Shells[label].description)
+    if not l then return false, why end
+    local door = spot(data.door)
+    if not door then return false, 'bad door spot' end
+    if #(GetEntityCoords(GetPlayerPed(src)) - door) > 30.0 then return false, 'stand at the front door' end
+    local entrance, bad = entranceOf(data.door)
+    if not entrance then return false, bad end
+    local b = entrance.box
+    if DpsLots.at(door.x, door.y) or DpsLots.at(b.x, b.y) then return false, 'that is on another property' end
+    local inside = insideSpot(data.inside)
+    if not inside or #vector3(inside.x, inside.y, inside.z) > 40.0 then return false, 'set the entrance inside' end
+    if homeInRoom(label) or makingRoom[label] then return false, 'there is a home in that room already' end
+
+    makingRoom[label] = true
+    local saved, id = pcall(RegisterProperty, {
+        street = l.street,
+        region = l.region,
+        description = l.description,
+        for_sale = l.deal ~= 'rent' and 1 or 0,
+        price = l.price or 0,
+        shell = label,
+        door_data = { x = door.x, y = door.y, z = door.z, h = data.door.h, length = 2.0, width = 1.0, box = b, inside = inside },
+    }, true, src)
+    makingRoom[label] = nil
+    if not saved then print(('[dps_housing] home in %s not saved: %s'):format(label, id)) end
+    if not saved or not id then return false, 'not saved' end
     listed(src, id, l, agency)
     return true, id
 end)
@@ -703,6 +766,7 @@ local function row(id, property, me)
         description = pd.description or '',
         shell = pd.shell,
         building = pd.shell == 'mlo',
+        interior = DpsInteriorOf(pd.shell) ~= nil,
         price = price,
         alone = alonePrice(price),
         forSale = forSale(pd),
@@ -812,7 +876,8 @@ lib.callback.register('dps_housing:screen:act', function(src, id, what, value)
         if not data.description then return false, 'write a description, 300 letters at most' end
         property:UpdateDescription(data)
     elseif what == 'shell' then
-        if type(value) ~= 'string' or not Config.Shells[value] then return false, 'that shell has no front door yet' end
+        if type(value) ~= 'string' or not Config.Shells[value] or DpsInteriorOf(value) then return false, 'that shell has no front door yet' end
+        if DpsInteriorOf(pd.shell) then return false, 'this home is a room on the map, not a shell' end
         if pd.shell == 'mlo' then return false, 'this home is a building, not a shell' end
         if next(property.playersInside) then return false, 'someone is inside' end
         data.shell = value
@@ -844,6 +909,7 @@ lib.callback.register('dps_housing:screen:act', function(src, id, what, value)
         end
     elseif what == 'lines' then
         if pd.apartment then return false, 'an apartment has no lines' end
+        if DpsInteriorOf(pd.shell) then return false, 'a room on the map has no lines' end
         local _, _, lotId = DpsLots.of(id)
         local lot, bad = DpsLots.check({ id = lotId, parts = value }, 0, me.staff)
         if not lot then return false, bad end

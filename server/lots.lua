@@ -193,7 +193,8 @@ local function settle(lotId, src)
     for _, id in ipairs(homes) do
         local property = Property.Get(id)
         local pd = property.propertyData
-        if pd.shell ~= 'mlo' then
+        -- a room over the street would be in its own garden
+        if pd.shell ~= 'mlo' and not DpsInteriorOf(pd.shell) then
             local want = #homes == 1 and DpsLots.yard(Lots[lotId].parts) or nil
             local has = zoneOf(pd)
             local same = (want == nil) == (has == nil)

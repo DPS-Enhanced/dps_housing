@@ -108,7 +108,7 @@
       ['Notices', h.missed > 0 && `${num(h.missed)} of ${num(h.notices)}`],
       ['Things kept for', h.held && h.holdDays != null && `${num(h.holdDays)} more ${h.holdDays === 1 ? 'day' : 'days'}`],
       ['Owner', homeOwner(h)],
-      [h.building ? 'Kind' : 'Shell', h.building ? 'Real building' : esc(bare(h.shell))],
+      [h.building ? 'Kind' : h.interior ? 'Interior' : 'Shell', h.building ? 'Real building' : esc(bare(h.shell))],
       ['Garage', h.garage ? 'Yes' : 'No'],
       ['Land', h.land ? `${num(Math.round(h.land * 10.764).toLocaleString('en-US'))} sq ft` : h.apartment ? null : 'No lines yet'],
       ['Yard', h.together > 1 ? `Shared by ${num(h.together)} homes` : h.garden ? 'Its own' : null],
@@ -171,10 +171,10 @@
     if (me.can.manage) {
       a.push({ label: 'Change price', line: money(h.price), run: () => go('edit', { id: h.id, what: 'price' }) });
       a.push({ label: 'Change description', line: h.description || 'None', run: () => go('edit', { id: h.id, what: 'description' }) });
-      if (!h.building) a.push({ label: 'Change shell', line: bare(h.shell), run: () => openShells('change', h.id) });
+      if (!h.building && !h.interior) a.push({ label: 'Change shell', line: bare(h.shell), run: () => openShells('change', h.id) });
       if (!h.building && !h.apartment) a.push({ label: 'Set the front door', line: 'Put a box on the door. People point at it to come in', run: () => { post('housingDoor', { id: h.id }); close(); } });
-      if (!h.apartment) a.push({ label: h.land ? 'Change the property lines' : 'Draw the property lines', line: h.land ? 'From above. Drag a corner to move it' : 'From above. Stand near the home first', run: () => { post('housingLines', { id: h.id, street: h.street }); close(); } });
-      a.push(h.land
+      if (!h.apartment && !h.interior) a.push({ label: h.land ? 'Change the property lines' : 'Draw the property lines', line: h.land ? 'From above. Drag a corner to move it' : 'From above. Stand near the home first', run: () => { post('housingLines', { id: h.id, street: h.street }); close(); } });
+      if (!h.interior) a.push(h.land
         ? { label: h.garage ? 'Move garage' : 'Add garage', line: 'Stand where cars come out, inside the lines', run: () => { post('housingGarage', { id: h.id }); close(); } }
         : { label: h.garage ? 'Move garage' : 'Add garage', line: 'Draw the property lines first', off: true, run: () => {} });
       if (h.garage) a.push({ label: 'Remove garage', line: 'The home has no garage', run: () =>
@@ -262,10 +262,15 @@
     const x = v.values || {};
     const list = v.building
       ? [['Lines'], ['Details'], ['Doors'], ['Outline'], ['Garage', x.garage !== 'yes']]
+      : v.interior ? [['Interior'], ['Details'], ['Front door'], ['Entrance']]
       : [['Lines'], ['Shell'], ['Details'], ['Front door'], ['Garage', x.garage === 'no'], ['Entrance']];
     return list.map((s, i) => ({ name: s[0], skip: !!s[1], now: i === now }));
   };
 
+  async function openInteriors(what) {
+    const list = await post('housingInteriors');
+    if (list) go('interiors', { what, list });
+  }
   async function openShells(mode, id, what) {
     const list = await post('housingShells');
     if (!list) return;
@@ -319,6 +324,7 @@
       eyebrow: (v) => WHAT[v.what].label, title: () => 'The land',
       rows: (v) => [
         { label: 'Draw the property lines', line: 'From above. Stand where the property is', run: () => { post('housingDraw', { what: v.what }); close(); } },
+        { label: 'Interior on the map', line: 'A real room in a building, with no door of its own. No lines needed', run: () => openInteriors(v.what) },
         here.lot && { label: 'Add to this property', line: `${here.lot.name}. ${here.lot.homes} ${here.lot.homes === 1 ? 'home' : 'homes'} on it. The yard is shared`, run: () => useLot(v.what) },
       ].filter(Boolean),
       card: (r) => r, enter: (r) => r.run(),
@@ -343,6 +349,15 @@
       enter: (s) => { if (s.there) { post('housingPark', { i: s.i }); close(); } },
       hints: () => [MOVE, ['Enter', 'Go inside'], BACK],
       none: 'Nothing matches',
+    },
+    interiors: {
+      eyebrow: (v) => WHAT[v.what].label, title: () => 'Pick the interior',
+      rows: (v) => v.list.map((s) => ({ label: s.label, line: s.home ? `Taken: ${s.home}` : [s.type, s.furnished && 'Furnished'].filter(Boolean).join(' · '),
+        tag: [s.home ? 'Taken' : 'Free', !s.home], off: !!s.home, run: () =>
+          go('form', { what: v.what, interior: true, model: s.label, at: 0, values: { street: here.street || '', deal: 'sale', price: '', rent: '', description: s.description || '', garage: 'no' } }) })),
+      card: (r) => r, enter: (r) => { if (!r.off) r.run(); },
+      hints: () => [MOVE, ['Enter', 'Choose'], BACK],
+      none: 'No interiors on the map yet',
     },
     how: {
       eyebrow: (v) => WHAT[v.what].label, title: () => 'How is the inside made',
@@ -430,9 +445,9 @@
       leave: lookEnd,
     },
     form: {
-      eyebrow: (v) => (v.building ? 'Building on the map' : shellOf(v.model).label || ''),
+      eyebrow: (v) => (v.building ? 'Building on the map' : v.interior ? v.model : shellOf(v.model).label || ''),
       title: (v) => `${(WHAT[v.what] || WHAT.home).label}: details`,
-      steps: (v) => stepsOf(v, v.building ? 1 : 2),
+      steps: (v) => stepsOf(v, v.building || v.interior ? 1 : 2),
       fields: (v) => [
         { key: 'street', name: 'Street and number', max: 100 },
         { key: 'deal', name: 'Deal', choices: [['sale', 'For sale'], ['rent', 'For rent'], ['both', 'For sale or rent']] },
@@ -440,7 +455,7 @@
         v.values.deal !== 'sale' && { key: 'rent', name: 'Rent each month (10 hours online)', digits: true, max: 9 },
         { key: 'description', name: 'Description', max: 300 },
         v.building && { key: 'floors', name: 'Floors', choices: [['1', '1 floor'], ['2', '2 floors'], ['3', '3 floors'], ['4', '4 floors']] },
-        { key: 'garage', name: 'Garage', choices: [['no', 'No garage'], ['yes', 'Mark the spot next']] },
+        !v.interior && { key: 'garage', name: 'Garage', choices: [['no', 'No garage'], ['yes', 'Mark the spot next']] },
       ].filter(Boolean),
       submit: (v) => {
         const x = v.values;
@@ -449,7 +464,7 @@
         if (x.deal !== 'sale' && !(Number(x.rent) >= 1)) return focusField(v, 'rent');
         if (x.deal !== 'rent' && Number(x.price) > 100000000) return focusField(v, 'price', '$100,000,000 at most');
         if (x.deal !== 'sale' && Number(x.rent) > 10000000) return focusField(v, 'rent', '$10,000,000 at most');
-        post(v.building ? 'housingMakeBuilding' : 'housingMake', { model: v.model, street: x.street.trim(), deal: x.deal, price: Number(x.price) || 0,
+        post(v.building ? 'housingMakeBuilding' : v.interior ? 'housingMakeInterior' : 'housingMake', { model: v.model, street: x.street.trim(), deal: x.deal, price: Number(x.price) || 0,
           rent: Number(x.rent) || 0, description: x.description.trim(), garage: x.garage === 'yes', floors: Number(x.floors) || 1 });
         close();
       },

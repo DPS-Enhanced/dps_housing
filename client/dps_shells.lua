@@ -42,8 +42,8 @@ end
 ---Returns the door, from the shell's centre, or nil if cancelled.
 local function markInside(s, start, hint, ask)
     if busy then return end
-    local model = s.model
-    if not IsModelInCdimage(joaat(model)) then
+    local model, room = s.model, s.interior
+    if not room and not IsModelInCdimage(joaat(model)) then
         lib.notify({ type = 'error', description = ('%s is not streamed'):format(model) })
         return
     end
@@ -55,20 +55,28 @@ local function markInside(s, start, hint, ask)
 
     DoScreenFadeOut(250)
     while not IsScreenFadedOut() do Wait(0) end
-    lib.requestModel(joaat(model))
-    print(('[dps_housing] building shell %s (set-up)'):format(model))
-    local shell = CreateObjectNoOffset(joaat(model), origin.x, origin.y, origin.z, false, false, false)
-    FreezeEntityPosition(shell, true)
-    SetEntityRotation(shell, 0.0, 0.0, 0.0, 2, true)
-    SetModelAsNoLongerNeeded(joaat(model))
-    if start then
+    local shell
+    if room then
+        shell = DpsInteriorAnchor(room.at)
+    else
+        lib.requestModel(joaat(model))
+        print(('[dps_housing] building shell %s (set-up)'):format(model))
+        shell = CreateObjectNoOffset(joaat(model), origin.x, origin.y, origin.z, false, false, false)
+        FreezeEntityPosition(shell, true)
+        SetEntityRotation(shell, 0.0, 0.0, 0.0, 2, true)
+        SetModelAsNoLongerNeeded(joaat(model))
+    end
+    if room then
+        DpsStandAt(room.at.x + start.x, room.at.y + start.y, room.at.z + start.z, start.h or 0.0)
+    elseif start then
         local at = GetOffsetFromEntityInWorldCoords(shell, start.x, start.y, start.z)
         SetEntityCoordsNoOffset(ped, at.x, at.y, at.z, false, false, true)
         SetEntityHeading(ped, start.h or 0.0)
     else
         SetEntityCoordsNoOffset(ped, origin.x, origin.y, origin.z + 1.0, false, false, true)
     end
-    TriggerEvent('qb-weathersync:client:DisableSync')   -- a shell is a prop: no rain inside (dps_core)
+    -- a shell is a prop: no rain inside (dps_core). A room on the map keeps the rain out itself
+    if not room then TriggerEvent('qb-weathersync:client:DisableSync') end
     Wait(500)
     DoScreenFadeIn(250)
 
@@ -90,7 +98,7 @@ local function markInside(s, start, hint, ask)
     DoScreenFadeOut(250)
     while not IsScreenFadedOut() do Wait(0) end
     DeleteEntity(shell)
-    TriggerEvent('qb-weathersync:client:EnableSync')
+    if not room then TriggerEvent('qb-weathersync:client:EnableSync') end
     SetEntityCoordsNoOffset(ped, back.x, back.y, back.z, false, false, true)
     SetEntityHeading(ped, backH)
     Wait(250)

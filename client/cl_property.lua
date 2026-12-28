@@ -82,6 +82,16 @@ function Property:EntranceInside()
 end
 
 function Property:CreateShell()
+    local room = self.shellData.interior
+    if room then
+        self.shell = setmetatable({ entity = DpsInteriorAnchor(room.at) }, Shell)
+        self.shellObj = self.shell.entity
+        local inside = self:EntranceInside()
+        local at = room.at + vector3(inside.x, inside.y, inside.z)
+        self:RegisterDoorZone(at)
+        return DpsStandAt(at.x, at.y, at.z, inside.h)
+    end
+
     local coords = self:GetDoorCoords()
 
     -- 25 metres under the front door, or lower when the garden goes down a hill: the inside must
