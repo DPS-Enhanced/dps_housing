@@ -365,6 +365,12 @@ function DpsRentMine(id, cid)
     return t ~= nil and t.tenant == cid
 end
 
+---The owner of a home that is let to a tenant, nil for every other home.
+function DpsLandlordOf(id)
+    local t = Rent[tostring(id)]
+    return t and t.landlord or nil
+end
+
 ---Is this citizen the owner of a home that is let to a tenant?
 function DpsRentLandlord(id, cid)
     local t = Rent[tostring(id)]

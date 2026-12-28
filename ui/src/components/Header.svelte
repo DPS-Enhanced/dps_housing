@@ -109,7 +109,7 @@
 				
 			}}
 			>
-			<p class="w-fit whitespace-nowrap">Owned Furniture</p>
+			<p class="w-fit whitespace-nowrap">In This Home</p>
 			<span class="h-fit px-[1rem] bg-[color:var(--color-tertiary)]"
 				>{$OWNEDITEMS.length}</span
 			>
