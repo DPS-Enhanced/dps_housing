@@ -38,7 +38,8 @@ function DpsStandAt(x, y, z, h)
     else
         print(('[dps_housing] no floor found at %.2f, %.2f, %.2f (interior %s)'):format(x, y, z, room))
     end
-    if room ~= 0 then UnpinInterior(room) end
+    DpsRoomSettle(x, y, z)
+    if room ~= 0 and room ~= DpsRoomId() then UnpinInterior(room) end
     FreezeEntityPosition(ped, false)
 end
 

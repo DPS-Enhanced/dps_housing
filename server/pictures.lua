@@ -40,7 +40,7 @@ lib.callback.register('dps_housing:photoList', function(src)
     local out = { rooms = {}, fronts = {} }
     for label, s in pairs(Config.Shells) do
         local r = s.interior
-        if r and (r.pack == nil or GetResourceState(r.pack) == 'started') then
+        if r and not r.jobs and (r.pack == nil or GetResourceState(r.pack) == 'started') then
             out.rooms[#out.rooms + 1] = { name = DpsRoomPicture(label), label = label, x = r.at.x, y = r.at.y, z = r.at.z, spots = r.spots or {} }
         end
     end

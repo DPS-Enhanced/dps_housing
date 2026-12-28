@@ -238,7 +238,7 @@ The number grows as staff and agents set up shells under Prepare a shell on the 
 | `/realestate`, Apartments | Staff, or real estate from grade 1 | Pick an apartment building, then a resident standing within 16 feet of you. They get an apartment there. One they have elsewhere moves. |
 | `/realestate`, Make a place | Staff, or real estate on duty | Two questions: what is it (a home, a garage or a business; apartment building is not built yet), then the land: draw the property lines, or add to the property you stand on. Then how its inside is made, and only the steps that case needs, numbered at the top. |
 | Make a place, Shell | Staff, or real estate on duty | Pick a shell (a home shows home shells, a business shows the rest, but no garage shells), then the street, deal, prices, description and garage. Then, in the world, set the front door with the entrance box (see below). For the garage, stand where cars come out, face the road and press E. You are then taken inside to set the entrance: you start at the shell's front door, walk to where people should come in, face into the room and press E. Press E at once to keep the shell's own door. |
-| Make a place, Game interior | Staff, or real estate on duty | 242 closed rooms of the game itself, and rooms in our maps such as the Little Italy Loft. Each is used once: the list says Free or Taken. Left and right change the kind, typing searches. Go look walks you round inside and brings you back. Then fill in the street, deal, prices and description, set the front door on the street, and the entrance inside. No property lines or yard. |
+| Make a place, Game interior | Staff, or real estate on duty | 223 closed rooms of the game itself, and rooms in our maps such as the Little Italy Loft. Each is used once: the list says Free or Taken. Left and right change the kind, typing searches. Go look walks you round inside and brings you back. Then fill in the street, deal, prices and description, set the front door on the street, and the entrance inside. No property lines or yard. |
 | Other doors | Staff, or real estate on duty | On a place in a game interior: up to 6 more doors. A door has its own spot on the street and inside. A garage is driven into, with everybody in the car, and can lead to another interior (a nightclub and its garage), which is then Taken too. From that garage you can go inside on foot, and back from the front door inside. |
 | Make a place, Building on the map | Staff, or real estate on duty | For a house on the map with a real inside (an MLO). Fill in the street, deal, prices, description, floors and garage. Then, in the world: look at each closed door and press E, front door first (G adds the other half of a double door). Walk to each corner of the building and press E. Enter ends each step, Backspace undoes one. |
 | `/realestate`, Prepare a shell | Staff, or real estate on duty | Set up a shell before it is first used: you stand inside it, walk to the front door, face into the room and press E, then check its name, type and description. Picking a shell with no door under Make a place asks for this on the spot. |
@@ -514,6 +514,11 @@ tenant cannot.
 
 ## Recent changes
 
+- **28 December 2026, 2.27.0.** Game interiors are complete. The game keeps the walls, floors and furniture of
+  many rooms switched off until asked; every room that has a choice now gets its fully upgraded version
+  (`client/roomparts.lua`), the same for everybody. The screen stays dark until the room is loaded and sharp.
+  Nineteen tunnels, shafts, corridors and bare rooms are off the list, kept for jobs and heists (`jobs = true` in
+  `shared/gamerooms.lua`). Not seen in game yet.
 - **28 December 2026, 2.26.0.** Furniture comes in boxes. The menu in the home no longer sells: it places what
   you own. A furniture store delivers to the home, the server decides everything, and a piece you take out
   goes back in its box. Not seen in game yet.
@@ -665,6 +670,7 @@ tenant cannot.
 - Rent: `Config.Rent` in `shared/config.lua` (the clock, the notices, the days things are kept, the agent's cut).
 - Who may change a home: `Config.RealtorGrades` in `shared/config.lua`.
 - Shell types and first descriptions: `shared/dps_shell_info.lua`.
+- The parts of those rooms that are on, off and coloured: `client/roomparts.lua`, by room model, or by map file for one place.
 - The game's closed rooms: `shared/gamerooms.lua`, read from the game's own map files. A room's `at` must never change once a place uses it.
 - Rooms on the map a home can be made in: `shared/interiors.lua`. One is only offered when its map is started. The Little Italy Loft needs the Little Italy map, which is not in this repo.
 - A furniture store: the server exports `FurnitureHomes(src)`, `AddExternalFurnitures(src, propertyId, items)`
