@@ -514,6 +514,7 @@ tenant cannot.
 
 ## Recent changes
 
+- **28 December 2026, 2.28.1.** The photo camera of `dps_studio` gets the measured floors too.
 - **28 December 2026, 2.28.0.** Nobody is dropped into the air. The floor of every game interior was measured in the
   game's own collision files (`shared/roomfloors.lua`), and people are put on a measured spot. When the room or its
   floor does not load, they go back to the door they came from with a message, never into the void. Five rooms with no
