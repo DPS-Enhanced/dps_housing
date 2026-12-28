@@ -16,6 +16,7 @@
     </div>
     <div class="dps-look"></div>
     <section class="dps-box dps-info"></section>
+    <section class="dps-photos"></section>
     <section class="dps-box dps-confirm"></section>`;
   document.addEventListener('DOMContentLoaded', () => document.body.appendChild(root));
 
@@ -69,10 +70,10 @@
       facts: [
         ['Style', s.style && esc(s.style)],
         ['Tier', tier(s) && esc(tier(s))],
-        ['Floor area', d && `${num(Math.round(d.w * d.d))} m²`],
-        ['Size', d && `${num(Math.round(d.w))} x ${num(Math.round(d.d))} m`],
+        ['Floor area', d && `${num(Math.round(d.w * d.d * 10.764).toLocaleString('en-US'))} sq ft`],
+        ['Size', d && `${num(Math.round(d.w * 3.281))} x ${num(Math.round(d.d * 3.281))} ft`],
         ['Floors', fl && num(fl)],
-        ['Height', d && `${num(Math.round(d.h))} m`],
+        ['Height', d && `${num(Math.round(d.h * 3.281))} ft`],
         ['Rooms', rooms(s)],
         ['Bedrooms', known(s.bedrooms)],
         ['Bathrooms', known(s.bathrooms)],
@@ -109,14 +110,33 @@
       ['Things kept for', h.held && h.holdDays != null && `${num(h.holdDays)} more ${h.holdDays === 1 ? 'day' : 'days'}`],
       ['Owner', homeOwner(h)],
       [h.building ? 'Kind' : h.interior ? 'Interior' : 'Shell', h.building ? 'Real building' : esc(bare(h.shell))],
-      ['Garage', h.garage ? 'Yes' : 'No'],
-      ['Land', h.land ? `${num(h.land.toLocaleString('en-US'))} m²` : h.apartment ? null : 'No lines yet'],
+      ['Garage', h.garage || (h.doors || []).some((d) => d.kind === 'garage') ? 'Yes' : 'No'],
+      ['Land', h.land ? `${num(Math.round(h.land * 10.764).toLocaleString('en-US'))} sq ft` : h.apartment ? null : 'No lines yet'],
       ['Yard', h.together > 1 ? `Shared by ${num(h.together)} homes` : h.garden ? 'Its own' : null],
       ['Door camera', h.camera ? 'Fitted' : null],
       ['Number', num(h.id)],
     ],
     says: h.description,
   });
+
+  // The pictures of a place: outside and inside large, the rest small. A shell or a room has no
+  // outside of its own: that comes with the street door.
+  let picturesOf = null;
+  function drawPhotos(p) {
+    const box = $('.dps-photos');
+    const list = (set, word) => (set ? Array.from({ length: set.n }, (_, i) => ({ src: `${set.at}${i + 1}.webp?v=${set.v}`, word })) : []);
+    const outside = list(p && p.outside, 'Outside'), inside = list(p && p.inside, 'Inside');
+    const top = p && p.inside && p.inside.top ? [{ src: `${p.inside.at}top.webp?v=${p.inside.v}`, word: 'From above' }] : [];
+    const big = [outside.shift(), inside.shift()].filter(Boolean), small = [...outside, ...inside, ...top].slice(0, 5);
+    const now = [...big, ...small].map((x) => x.src).join();
+    box.style.display = p ? '' : 'none';
+    if (now === picturesOf) return;
+    picturesOf = now;
+    const pic = (x) => `<figure><img src="${esc(x.src)}" alt="" /><figcaption>${x.word}</figcaption></figure>`;
+    box.innerHTML = big.length ? big.map(pic).join('') + (small.length ? `<div class="small">${small.map(pic).join('')}</div>` : '')
+      : '<p class="none">No pictures yet</p>';
+    box.querySelectorAll('img').forEach((img) => { img.onerror = () => img.parentNode.remove(); });
+  }
 
   // The game shows the inside of the shell in focus. Told once the list has stopped moving.
   let shown = null, showTimer = null;
@@ -174,6 +194,7 @@
       if (!h.building && !h.interior) a.push({ label: 'Change shell', line: bare(h.shell), run: () => openShells('change', h.id) });
       if (!h.building && !h.apartment) a.push({ label: 'Set the front door', line: 'Put a box on the door. People point at it to come in', run: () => { post('housingDoor', { id: h.id }); close(); } });
       if (!h.apartment && !h.interior) a.push({ label: h.land ? 'Change the property lines' : 'Draw the property lines', line: h.land ? 'From above. Drag a corner to move it' : 'From above. Stand near the home first', run: () => { post('housingLines', { id: h.id, street: h.street }); close(); } });
+      if (h.interior) a.push({ label: 'Other doors', line: 'A back door, or a garage to drive into', tag: [String(h.doors.length), h.doors.length > 0], run: () => go('doors', { id: h.id }) });
       if (!h.interior) a.push(h.land
         ? { label: h.garage ? 'Move garage' : 'Add garage', line: 'Stand where cars come out, inside the lines', run: () => { post('housingGarage', { id: h.id }); close(); } }
         : { label: h.garage ? 'Move garage' : 'Add garage', line: 'Draw the property lines first', off: true, run: () => {} });
@@ -267,9 +288,26 @@
     return list.map((s, i) => ({ name: s[0], skip: !!s[1], now: i === now }));
   };
 
-  async function openInteriors(what) {
+  // The game interiors: for a new place, or (garage: the place's id) for the garage of one that is there.
+  // at: the room to stand at in the list, use: go straight on with it.
+  async function openInteriors(what, garage, at, use) {
     const list = await post('housingInteriors');
-    if (list) go('interiors', { what, list });
+    if (!list) return;
+    go('interiors', { what, garage, list, type: 0 });
+    if (!at) return;
+    const i = rowsOf(top()).findIndex((r) => r.label === at);
+    if (i < 0) return;
+    top().focus = i;
+    draw();
+    if (use) useRoom(top(), rowsOf(top())[i]); else go('room', { from: top(), room: rowsOf(top())[i] });
+  }
+  const roomGroups = (v) => [...new Set(v.list.map((r) => r.group))].sort();
+  const roomLine = (r) => [r.type, r.area && r.area > 100 && `${r.area.toLocaleString('en-US')} sq ft`, r.rooms > 1 && `${r.rooms} rooms`, r.drive && 'A car fits'].filter(Boolean).join(' · ');
+  const roomFree = (v, r) => !r.home || (v.garage && r.label === homeOf(v.garage).shell);
+  function useRoom(v, r) {
+    if (!roomFree(v, r)) return;
+    if (v.garage) { post('housingAddDoor', { id: v.garage, kind: 'garage', room: r.label }); return close(); }
+    go('form', { what: v.what, interior: true, model: r.label, photos: r, at: 0, values: { street: here.street || '', deal: 'sale', price: '', rent: '', description: r.description || '', garage: 'no' } });
   }
   async function openShells(mode, id, what) {
     const list = await post('housingShells');
@@ -324,7 +362,7 @@
       eyebrow: (v) => WHAT[v.what].label, title: () => 'The land',
       rows: (v) => [
         { label: 'Draw the property lines', line: 'From above. Stand where the property is', run: () => { post('housingDraw', { what: v.what }); close(); } },
-        { label: 'Interior on the map', line: 'A real room in a building, with no door of its own. No lines needed', run: () => openInteriors(v.what) },
+        { label: 'Game interior', line: 'A closed room of the game, with a door on the street. Each one is used once. No lines needed', run: () => openInteriors(v.what) },
         here.lot && { label: 'Add to this property', line: `${here.lot.name}. ${here.lot.homes} ${here.lot.homes === 1 ? 'home' : 'homes'} on it. The yard is shared`, run: () => useLot(v.what) },
       ].filter(Boolean),
       card: (r) => r, enter: (r) => r.run(),
@@ -351,13 +389,39 @@
       none: 'Nothing matches',
     },
     interiors: {
-      eyebrow: (v) => WHAT[v.what].label, title: () => 'Pick the interior',
-      rows: (v) => v.list.map((s) => ({ label: s.label, line: s.home ? `Taken: ${s.home}` : [s.type, s.furnished && 'Furnished'].filter(Boolean).join(' · '),
-        tag: [s.home ? 'Taken' : 'Free', !s.home], off: !!s.home, run: () =>
-          go('form', { what: v.what, interior: true, model: s.label, at: 0, values: { street: here.street || '', deal: 'sale', price: '', rent: '', description: s.description || '', garage: 'no' } }) })),
+      search: 'Nightclub, garage, Eclipse',
+      eyebrow: (v) => (v.type === 0 ? 'All kinds' : roomGroups(v)[v.type - 1]),
+      title: (v) => (v.garage ? 'Pick the garage' : 'Pick the interior'),
+      all: (v) => v.list.filter((r) => (v.type === 0 || r.group === roomGroups(v)[v.type - 1]) && (!v.garage || r.drive)),
+      hay: (r) => `${r.label} ${r.group} ${roomLine(r)}`,
+      card: (r) => ({ label: r.label, line: r.home ? `Taken: ${r.home}` : roomLine(r), tag: [r.home ? 'Taken' : 'Free', !r.home] }),
+      photos: (r) => r,
+      enter: (r, v) => go('room', { from: v, room: r }),
+      side: (v, by) => { const n = roomGroups(v).length + 1; v.type = (v.type + by + n) % n; v.focus = 0; draw(); },
+      hints: () => [MOVE, ['← →', 'Kind'], ['Enter', 'Open'], BACK],
+      none: 'Nothing matches',
+    },
+    room: {
+      eyebrow: (v) => v.room.group, title: (v) => v.room.label,
+      photos: (_, v) => v.room,
+      rows: (v) => [
+        { label: 'Go look', line: v.room.changed ? 'One of our maps may have changed this one' : 'Walk round in it, then come back here', run: () => { post('housingLook', { room: v.room.label, what: v.from.what, garage: v.from.garage }); close(); } },
+        roomFree(v.from, v.room)
+          ? { label: 'Use this one', line: v.from.garage ? 'Mark the garage on the street next' : 'Fill in the details next', run: () => useRoom(v.from, v.room) }
+          : { label: 'Use this one', line: `Taken: ${v.room.home}`, tag: ['Taken', false], off: true, run: () => {} },
+      ],
       card: (r) => r, enter: (r) => { if (!r.off) r.run(); },
       hints: () => [MOVE, ['Enter', 'Choose'], BACK],
-      none: 'No interiors on the map yet',
+    },
+    doors: {
+      eyebrow: (v) => homeOf(v.id).street, title: () => 'Other doors',
+      rows: (v) => (homeOf(v.id).doors || []).map((d) => ({ label: d.kind === 'garage' ? 'Garage' : 'Door', line: d.room ? `Into ${d.room}` : 'Into the same interior', tag: ['Remove', false], run: () =>
+        ask(`Remove this ${d.kind} of ${homeOf(v.id).street}?`, 'Remove it', () => act(v.id, 'dropdoor', d.id)) })).concat([
+        { label: 'Add a door', line: 'Stand at the door on the street first', run: () => { post('housingAddDoor', { id: v.id, kind: 'door' }); close(); } },
+        { label: 'Add a garage', line: 'Pick the room, then stand where cars come out', run: () => openInteriors(null, v.id) },
+      ]),
+      card: (r) => r, enter: (r) => r.run(),
+      hints: () => [MOVE, ['Enter', 'Choose'], BACK],
     },
     how: {
       eyebrow: (v) => WHAT[v.what].label, title: () => 'How is the inside made',
@@ -365,7 +429,6 @@
         { label: 'Shell', line: 'A room that appears when you walk in', run: () => openShells('make', null, v.what) },
         { label: 'Building on the map', line: 'An MLO. A real inside with real doors. You mark its doors and outline', run: () =>
           go('form', { what: v.what, building: true, at: 0, values: { street: here.street || '', deal: 'sale', price: '', rent: '', description: '', floors: '1', garage: 'no' } }) },
-        { label: 'Game interior', line: 'An IPL. A ready interior you are taken into', tag: ['Not built yet', false], off: true, run: () => {} },
       ],
       card: (r) => r, enter: (r) => r.run(),
       hints: () => [MOVE, ['Enter', 'Choose'], BACK],
@@ -378,6 +441,7 @@
       hay: (h) => `${h.street} ${h.region} ${h.shell}`,
       card: (h) => ({ label: h.street, line: [h.region, h.forSale || !(h.rent > 0) || h.deal === 'sale' ? money(h.price) : `${money(h.rent)} rent`].filter(Boolean).join(' · '), tag: homeTag(h) }),
       info: homeInfo,
+      photos: (h) => h,
       enter: (h) => go('home', { id: h.id }),
       hints: () => [MOVE, ['Enter', 'Open'], BACK],
       none: 'Nothing here yet',
@@ -421,6 +485,7 @@
       rows: (v) => homeActions(homeOf(v.id)),
       card: (r) => r, enter: (r) => r.run(),
       info: (_, v) => homeInfo(homeOf(v.id)),
+      photos: (_, v) => homeOf(v.id),
       hints: () => [MOVE, ['Enter', 'Choose'], BACK],
       none: 'Nothing to do here yet',
     },
@@ -434,8 +499,9 @@
       hay: (s) => `${s.label} ${s.model} ${shellLine(s)} ${s.pack || ''}`,
       card: (s) => ({ label: s.label, line: shellLine(s) || 'Measuring', tag: [s.ready ? 'Ready' : 'No door', s.ready] }),
       info: shellInfo,
+      photos: (s) => s,
       enter: (s, v) => {
-        if (v.mode === 'make') return go('form', { what: v.what, model: s.model, at: 0, values: { street: here.street || '', deal: 'sale', price: '', rent: '', description: s.description || '', garage: 'no' } });
+        if (v.mode === 'make') return go('form', { what: v.what, model: s.model, photos: s, at: 0, values: { street: here.street || '', deal: 'sale', price: '', rent: '', description: s.description || '', garage: 'no' } });
         if (v.mode === 'setup') { post('housingSetup', { model: s.model }); return close(); }
         act(v.id, 'shell', s.label);
       },
@@ -590,6 +656,7 @@
     $('h2').textContent = V.title(v);
     root.classList.toggle('has-search', !!V.search);
     root.classList.toggle('has-form', !!V.fields);
+    root.classList.toggle('long-names', v.name === 'interiors');
     root.classList.toggle('asking', !!asking);
     // the steps of what is being made: numbered, the one in hand marked, the ones not needed crossed out
     const steps = V.steps && V.steps(v);
@@ -599,10 +666,12 @@
       : `<li${s.now ? ' class="now"' : ''}><b>${++n}</b>${esc(s.name)}</li>`)).join('');
     $('.dps-hints').innerHTML = (asking ? [['Enter', 'Yes'], BACK] : V.hints(v))
       .map((h) => `<div class="dps-hint">${h[0].split(' ').map((k) => `<kbd>${esc(k)}</kbd>`).join('')}<span>${esc(h[1])}</span></div>`).join('');
-    if (V.fields) { drawForm(v, V); return drawInfo(null); }
+    if (V.fields) { drawForm(v, V); drawPhotos(v.photos); return drawInfo(null); }
     const row = drawCards(v, V);
     if (v.name === 'shells') look(row);
     drawInfo(V.info && (row || v.name === 'home') ? V.info(row, v) : null);
+    root.classList.toggle('no-info', !V.info);
+    drawPhotos(V.photos && row && !asking ? V.photos(row, v) : null);
     const input = $('.dps-search input');
     if (V.search) { input.placeholder = V.search; if (!asking) input.focus(); }
     else if (document.activeElement) document.activeElement.blur();
@@ -651,7 +720,12 @@
       if (d.resume && WHAT[d.resume.what]) {
         go('what');
         go('lot', { what: d.resume.what });
-        if (d.resume.land) go('how', { what: d.resume.what });
+        if (d.resume.room) openInteriors(d.resume.what, null, d.resume.room, d.resume.use);
+        else if (d.resume.land) go('how', { what: d.resume.what });
+      } else if (d.resume && d.resume.garage) {
+        go('home', { id: d.resume.garage });
+        go('doors', { id: d.resume.garage });
+        openInteriors(null, d.resume.garage, d.resume.room, d.resume.use);
       }
     } else if (d.action === 'dpsHousingClose') {
       if (root.classList.contains('open')) close(false);

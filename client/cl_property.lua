@@ -81,7 +81,8 @@ function Property:EntranceInside()
     return type(door) == 'table' and door.inside or self.shellData.doorOffset
 end
 
-function Property:CreateShell()
+---arrive: the door they came through when it is not the front door, { door, car }.
+function Property:CreateShell(arrive)
     local room = self.shellData.interior
     if room then
         self.shell = setmetatable({ entity = DpsInteriorAnchor(room.at) }, Shell)
@@ -89,6 +90,14 @@ function Property:CreateShell()
         local inside = self:EntranceInside()
         local at = room.at + vector3(inside.x, inside.y, inside.z)
         self:RegisterDoorZone(at)
+        self:RegisterWaysOut()
+        local door = arrive and self:DoorOf(arrive.door)
+        if door then
+            room, at = self:RoomBehind(door)
+            inside = door.inside
+        end
+        DpsRoomLoad(room)
+        if door and arrive.car then return DpsParkAt(arrive.car, at.x, at.y, at.z, inside.h) end
         return DpsStandAt(at.x, at.y, at.z, inside.h)
     end
 
@@ -277,6 +286,7 @@ function Property:RegisterPropertyEntrance()
     end
 
     ::skip::
+    self:RegisterOtherDoors()
     local door = isMlo and self:RegisterMlo() or self.propertyData.door_data
     if not door or not door.length then return end
 
@@ -300,6 +310,7 @@ function Property:RegisterPropertyEntrance()
 end
 
 function Property:UnregisterPropertyEntrance()
+    self:UnregisterOtherDoors()
     if not self.entranceTarget then return end
 
     Framework[Config.Target].RemoveTargetZone(self.entranceTarget)
@@ -394,7 +405,7 @@ function Property:UnregisterGarageZone()
 end
 
 
-function Property:EnterShell()
+function Property:EnterShell(arrive)
     self = self
     local isMlo = self.propertyData.shell == 'mlo'
     local isIpl = self.propertyData.apartment and Config.Apartments[self.propertyData.apartment]
@@ -416,7 +427,7 @@ function Property:EnterShell()
             self:RegisterDoorZone(coords)
             SetEntityCoordsNoOffset(cache.ped, coords.x, coords.y, coords.z, false, false, true)
         else
-            self:CreateShell()
+            self:CreateShell(arrive)
             DpsBuildEnter(self)
         end
         self:LoadFurnitures()
@@ -431,7 +442,8 @@ function Property:EnterShell()
 end
 
 
-function Property:LeaveShell()
+---doorId: the door they leave by when it is not the front door. car: the car they leave in.
+function Property:LeaveShell(doorId, car)
     if not self.inProperty then return end
 
     local isMlo = self.propertyData.shell == 'mlo'
@@ -442,8 +454,15 @@ function Property:LeaveShell()
         TriggerServerEvent("InteractSound_SV:PlayOnSource", "houses_door_open", 0.25)
         Wait(250)
 
-        local coords = self:GetDoorCoords()
-        SetEntityCoordsNoOffset(cache.ped, coords.x, coords.y, coords.z, false, false, true)
+        local other = doorId and self:DoorOf(doorId)
+        local coords = other or self:GetDoorCoords()
+        if other and car then
+            DpsParkAt(car, coords.x, coords.y, coords.z, coords.h)
+        elseif other then
+            DpsStandAt(coords.x, coords.y, coords.z, coords.h)
+        else
+            SetEntityCoordsNoOffset(cache.ped, coords.x, coords.y, coords.z, false, false, true)
+        end
         -- with an entrance box they come out with their back to the door
         if coords.box then
             SetEntityHeading(cache.ped, (coords.box.h + 180.0) % 360.0)
@@ -456,6 +475,8 @@ function Property:LeaveShell()
             DpsBuildLeave()
             self.shell:DespawnShell()
             self.shell = nil
+            self:UnregisterWaysOut()
+            DpsRoomLeave()
         else
             local mloData = self.mloData
             if mloData and mloData.poly then
@@ -829,6 +850,7 @@ function Property:RemoveBlip()
 end
 
 function Property:RemoveProperty(doors)
+    self:UnregisterOtherDoors()
     if Config.Target == "ox" then
         Framework[Config.Target].RemoveTargetZone(self.entranceTarget)
     else
@@ -1086,7 +1108,7 @@ function Property.Get(property_id)
     return PropertiesTable[tostring(property_id)]
 end
 
-RegisterNetEvent("ps-housing:client:enterProperty", function(property_id, spawn)
+RegisterNetEvent("ps-housing:client:enterProperty", function(property_id, spawn, _, arrive)
     local property = Property.Get(property_id)
     if spawn == 'spawn' then
         local data = lib.callback.await("ps-housing:cb:getMainMloDoor", false, property_id, 1)
@@ -1094,7 +1116,7 @@ RegisterNetEvent("ps-housing:client:enterProperty", function(property_id, spawn)
         SetEntityCoords(PlayerPedId(), data.objCoords.x, data.objCoords.y, data.objCoords.z)
         return
     else
-        property:EnterShell()
+        property:EnterShell(arrive)
     end
 end)
 

@@ -117,6 +117,7 @@ lib.callback.register('dps_housing:shellList', function(src)
     if not CanMakeProperty(src) then return nil end
     local models = GetResourceState('dps_studio') == 'started' and exports.dps_studio:ShellList() or {}
     local out = {}
+    DpsPicturesRead()
     for _, m in ipairs(models) do
         local _, s = byModel(m)
         local first = defaults(m)
@@ -129,7 +130,7 @@ lib.callback.register('dps_housing:shellList', function(src)
         if furnished == nil and s then furnished = first.furnished end
         local f = facts[m] or {}
         out[#out + 1] = { model = m, ready = s ~= nil, label = d.label, type = d.type, description = d.description,
-            furnished = furnished, pack = packOf(m), dims = dims[m],
+            furnished = furnished, pack = packOf(m), dims = dims[m], inside = DpsPicture(m),
             use = ShellUse(d.type), style = ShellStyle(m),
             rooms = f.rooms, bedrooms = f.bedrooms, bathrooms = f.bathrooms }
     end

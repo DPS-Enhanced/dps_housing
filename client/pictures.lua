@@ -1,0 +1,12 @@
+-- For the place booth in dps_studio: what to photograph, and a room of the game switched on while it does.
+
+exports('PhotoList', function() return lib.callback.await('dps_housing:photoList', false) end)
+
+---Switches a room on for this player. False when the game does not have it.
+exports('RoomOn', function(label)
+    local s = Config.Shells[label]
+    if not s or not s.interior then return false end
+    return DpsRoomLoad(s.interior) ~= false
+end)
+
+exports('RoomOff', function() DpsRoomLeave() end)

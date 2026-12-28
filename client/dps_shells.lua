@@ -36,6 +36,10 @@ local function askInfo(s)
         bedrooms = r[5], bathrooms = r[6], rooms = r[7] }
 end
 
+local function hudAway(on)
+    if GetResourceState('dps_hud') == 'started' then exports.dps_hud:Away('look inside', on) end
+end
+
 ---Takes the player into a shell to mark its front door, then back to where they stood.
 ---start: where to stand first, from the shell's centre (the door it has), or nil for the middle.
 ---ask: run while still inside once the door is marked; its answer comes back second.
@@ -48,6 +52,7 @@ local function markInside(s, start, hint, ask)
         return
     end
     busy = true
+    hudAway(true)
     local ped = cache.ped
     local back = GetEntityCoords(ped)
     local backH = GetEntityHeading(ped)
@@ -66,7 +71,14 @@ local function markInside(s, start, hint, ask)
         SetEntityRotation(shell, 0.0, 0.0, 0.0, 2, true)
         SetModelAsNoLongerNeeded(joaat(model))
     end
-    if room then
+    local lost
+    if room then DpsRoomLoad(room) end
+    if room and not start then
+        -- a game room: the first free bit of floor
+        local at = DpsRoomSpot(room)
+        lost = not at
+        if at then DpsStandAt(at.x, at.y, at.z + 1.0, 0.0) end
+    elseif room then
         DpsStandAt(room.at.x + start.x, room.at.y + start.y, room.at.z + start.z, start.h or 0.0)
     elseif start then
         local at = GetOffsetFromEntityInWorldCoords(shell, start.x, start.y, start.z)
@@ -78,11 +90,11 @@ local function markInside(s, start, hint, ask)
     -- a shell is a prop: no rain inside (dps_core). A room on the map keeps the rain out itself
     if not room then TriggerEvent('qb-weathersync:client:DisableSync') end
     Wait(500)
-    DoScreenFadeIn(250)
+    if not lost then DoScreenFadeIn(250) end
 
-    lib.showTextUI(('%s  |  %s'):format(s.label, hint))
+    if not lost then lib.showTextUI(('%s  |  %s'):format(s.label, hint)) end
     local saved
-    while true do
+    while not lost do
         Wait(0)
         if IsControlJustReleased(0, 38) then saved = true break end
         if IsControlJustReleased(0, 177) then saved = false break end
@@ -101,9 +113,13 @@ local function markInside(s, start, hint, ask)
     if not room then TriggerEvent('qb-weathersync:client:EnableSync') end
     SetEntityCoordsNoOffset(ped, back.x, back.y, back.z, false, false, true)
     SetEntityHeading(ped, backH)
+    FreezeEntityPosition(ped, false)
+    if room then DpsRoomLeave() end
     Wait(250)
     DoScreenFadeIn(250)
     busy = false
+    hudAway(false)
+    if lost then lib.notify({ type = 'error', description = ('%s did not load. It is in the game log'):format(s.label) }) end
     return saved and door or nil, answer
 end
 
@@ -285,4 +301,16 @@ function DpsShellOf(model)
     for _, s in ipairs(pickerList or {}) do
         if s.model == model then return s end
     end
+end
+
+---A walk round a game interior before it is used. True when E was pressed: use this one.
+function DpsRoomLook(label)
+    return markInside({ label = label, interior = Config.Shells[label].interior }, Config.Shells[label].doorOffset, 'look round  |  [E] use this one  [Backspace] back') ~= nil
+end
+
+---The inside of another door. start: where the place's front door is inside, or nil in another room.
+function DpsDoorInside(label, start, garage)
+    return (markInside({ label = label, interior = Config.Shells[label].interior }, start, garage
+        and 'stand where the car stops, face the way it drives in  |  [E] set it  [Backspace] cancel'
+        or 'stand where people come in, face into the room  |  [E] set it  [Backspace] cancel'))
 end

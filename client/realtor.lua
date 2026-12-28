@@ -11,15 +11,15 @@ end
 local draft   -- the property being made: { parts } when its lines were just drawn, { id, parts } for one that is there
 
 ---Where cars come out: the player (or their car) stands there, faces the road and presses E. The
----property lines show meanwhile, and a spot outside them cannot be marked.
+---property lines show meanwhile, and a spot outside them cannot be marked. parts: nil when there are no lines.
 local function markGarage(parts)
     local spot, shown
-    DpsLotShow('marking', parts)
+    if parts then DpsLotShow('marking', parts) end
     while true do
         Wait(0)
         local ent = cache.vehicle or cache.ped
         local c = GetEntityCoords(ent)
-        local inside = DpsLot.hasAny(parts, c.x, c.y, 0.5)
+        local inside = not parts or DpsLot.hasAny(parts, c.x, c.y, 0.5)
         local text = inside and 'Garage: stand where cars come out, face the road  |  [E] mark  [Backspace] leave it'
             or 'You are outside the property lines  |  [Backspace] leave it'
         if text ~= shown then
@@ -398,6 +398,40 @@ RegisterNUICallback('housingMakeInterior', function(data, cb)
             description = data.description,
         })
         lib.notify({ type = ok and 'success' or 'error', description = ok and ('Listed: %s'):format(data.street) or ('Not listed: %s'):format(res) })
+    end)
+end)
+
+---A walk round a game interior. The screen comes back at that room, or straight at using it.
+RegisterNUICallback('housingLook', function(data, cb)
+    cb('ok')
+    close()
+    local shell = Config.Shells[data.room]
+    if not shell or not shell.interior then return end
+    CreateThread(function()
+        data.use = DpsRoomLook(data.room)
+        openScreen(data)
+    end)
+end)
+
+---Another door of a place in a game interior: first on the street, then inside.
+RegisterNUICallback('housingAddDoor', function(data, cb)
+    cb('ok')
+    close()
+    local property = Property.Get(data.id)
+    local label = property and (data.room or property.propertyData.shell)
+    if not label or not DpsInteriorOf(label) then return end
+    CreateThread(function()
+        local garage = data.kind == 'garage'
+        lib.notify({ type = 'info', description = garage and 'Step 1 of 2: the garage on the street' or 'Step 1 of 2: the door on the street' })
+        local at
+        if garage then at = markGarage() else at = DpsMarkEntrance() end
+        if not at then return lib.notify({ type = 'error', description = 'No door added' }) end
+        lib.notify({ type = 'info', description = 'Step 2 of 2: the spot inside' })
+        local start = label == property.propertyData.shell and property:EntranceInside() or nil
+        local inside = DpsDoorInside(label, start, garage)
+        if not inside then return lib.notify({ type = 'error', description = 'No door added' }) end
+        local ok, msg = lib.callback.await('dps_housing:screen:act', false, data.id, 'adddoor', { kind = data.kind, at = at, inside = inside, room = data.room })
+        lib.notify({ type = ok and 'success' or 'error', description = ok and (garage and 'Garage added' or 'Door added') or msg })
     end)
 end)
 
