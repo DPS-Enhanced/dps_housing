@@ -51,6 +51,7 @@ function DpsStandAt(x, y, z, h, street)
         end
     end
     if not street then DpsRoomSettle(x, y, z) end
+    if not street and DpsRoomId() ~= 0 then DpsRoomNotice(DpsRoomId(), x, y, z) end
     if room ~= 0 and room ~= DpsRoomId() then UnpinInterior(room) end
     FreezeEntityPosition(ped, false)
 end

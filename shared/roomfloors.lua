@@ -1,7 +1,10 @@
 -- Solid floor in each of the game's own rooms, measured in the game's own collision files, best spot first:
--- { x, y, floor, heading }, x y and floor from the room's `at` (shared/gamerooms.lua). There is head room and
+-- { x, y, floor, heading, part }, x y and floor from the room's `at` (shared/gamerooms.lua, or shared/interiors.lua
+-- for a room of our own maps, only for the photo camera). `part` is the number of the part of the interior the floor
+-- belongs to, only for a room whose own boxes are in the wrong place. There is head room and
 -- air all round. A game room that is not here has no floor we trust: it is not offered as a place.
 DpsRoomFloors = {
+    ['Little Italy Loft'] = { { -2.26, -6.26, -0.71, 90 }, { -4.16, -11.66, -0.71, 0 }, { 1.34, -11.66, -0.71, 0 }, { -4.16, -3.16, -0.71, 180 } },
     ['Agency office, Hawick'] = { { -0.17, 1.43, 3.8, 70 }, { -3.8, -4.16, 0, 265 }, { -14.22, 2.28, 2.5, 25 } },
     ['Agency office, Little Seoul'] = { { 0.64, -1.29, 3.8, 270 }, { 2.16, 5.2, 0, 105 }, { 14.16, 2.67, 2.5, 225 } },
     ['Agency office, Rockford Hills'] = { { -1.16, 0.85, 3.8, 117 }, { 0.46, -5.62, 0, 312 }, { -11.36, -8.85, 2.5, 72 } },
@@ -111,7 +114,7 @@ DpsRoomFloors = {
     ['Humane Labs'] = { { 2.04, -8.51, -1.16, 350 }, { 2.38, 10.72, -32.44, 20 }, { -0.08, 2.52, -12.17, 80 } },
     ['IAA offices'] = { { 2.48, -4.08, 0, 145 } },
     ['Mugshot room'] = { { 0.28, -5.74, 0, 345 }, { 7.28, -4.24, 0, 315 } },
-    ['Union Depository vault'] = { { -15.55, 6.46, -29.83, 150 }, { -10.55, 28.96, -12.51, 225 }, { -11.55, 27.96, -25.15, 0 } },
+    ['Union Depository vault'] = { { -13.05, 16.96, -29.83, 345, 4 }, { -20.55, -4.54, -29.83, 345, 3 }, { -9.55, -14.54, -29.83, 60, 5 }, { -7.55, 27.46, -12.51, 195, 7 } },
     ['Zancudo control tower'] = { { -3.51, 1.41, 0, 255 } },
     ['Eclipse penthouse 1'] = { { 0.13, -1.4, 0.2, 195 } },
     ['Eclipse penthouse 2'] = { { -0.13, 1.4, 0.2, 15 } },
