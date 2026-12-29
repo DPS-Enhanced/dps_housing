@@ -86,6 +86,7 @@ local function setHolder(id, cid, onSale, from)
     pd.for_sale = onSale == true
     MySQL.update.await('UPDATE properties SET owner_citizenid = ?, for_sale = ? WHERE property_id = ?',
         { cid, onSale and 1 or 0, tonumber(id) })
+    DpsGarageClear(id, cid)
     if cid then
         R.buildingSold(property, cid, from)
     else

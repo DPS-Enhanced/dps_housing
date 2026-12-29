@@ -121,6 +121,12 @@ function Property:CreateShell(arrive)
     local doorOffset = self:EntranceInside()
     local offset = GetOffsetFromEntityInWorldCoords(self.shellObj, doorOffset.x, doorOffset.y, doorOffset.z)
     self:RegisterDoorZone(offset)
+    if DpsGarageHasInside(self) then
+        self.garageWay = exports.ox_target:addBoxZone({
+            coords = vec3(offset.x, offset.y, offset.z), size = vec3(1.5, 1.0, 3.0), rotation = doorOffset.h or 0.0, debug = Config.DebugMode,
+            options = { { label = 'Go to the garage', icon = 'fas fa-warehouse', onSelect = function() CreateThread(function() DpsGarageFromHouse(self) end) end } },
+        })
+    end
     SetEntityCoordsNoOffset(cache.ped, offset.x, offset.y, offset.z, false, false, true)
     SetEntityHeading(cache.ped, doorOffset.h)
 end
@@ -320,6 +326,11 @@ end
 
 function Property:RegisterGarageZone()
     if not next(self.propertyData.garage_data) then return end
+    -- a garage with an inside: client/garage.lua. The door asks who may go in at the moment itself
+    if DpsGarageHasInside(self) then
+        self.garageZone = DpsGarageDoor(self)
+        return
+    end
 
     if not (self.has_access or self.owner) or not self.owner then
         return
@@ -401,6 +412,7 @@ function Property:UnregisterGarageZone()
 
     TriggerEvent("qb-garages:client:removeHouseGarage", self.property_id)
 
+    if self.garageZone.onExit then self.garageZone:onExit() end
     self.garageZone:remove()
     self.garageZone = nil
 end
@@ -452,7 +464,8 @@ end
 
 
 ---doorId: the door they leave by when it is not the front door. car: the car they leave in.
-function Property:LeaveShell(doorId, car)
+---dark: the screen stays dark, they go on to the garage.
+function Property:LeaveShell(doorId, car, dark)
     if not self.inProperty then return end
 
     local isMlo = self.propertyData.shell == 'mlo'
@@ -501,12 +514,16 @@ function Property:LeaveShell(doorId, car)
         Framework[Config.Target].RemoveTargetZone(self.exitTarget)
         self.exitTarget = nil
     end
+    if self.garageWay then
+        exports.ox_target:removeZone(self.garageWay)
+        self.garageWay = nil
+    end
 
     self:RemoveMenus()
     self.doorbellPool = {}
     self.inProperty = false
 
-    if not isMlo or isIpl then
+    if (not isMlo or isIpl) and not dark then
         Wait(250)
         DoScreenFadeIn(250)
     end

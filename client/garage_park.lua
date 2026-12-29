@@ -44,6 +44,9 @@ for i, spot in ipairs(GaragePark) do
     })
 end
 
+---Whether a shell of the park stands there now.
+function DpsParkDrawn(i) return drawn[i] ~= nil and DoesEntityExist(drawn[i]) end
+
 ---The shells of the park, for the real estate screen: number and model, and whether it is streamed.
 function DpsGaragePark()
     local list = {}
