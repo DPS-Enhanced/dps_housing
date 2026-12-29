@@ -11,6 +11,23 @@ end)
 
 exports('RoomId', function() return DpsRoomId() end)
 
+---The measured floor spots of the rooms on the map within 200 m of a spot: a list of { x, y, z = the floor, h, away = how far
+---that room's own middle is from the spot }.
+exports('RoomFloors', function(x, y, z)
+    local out, from = {}, vector3(x, y, z)
+    for label, floors in pairs(DpsRoomFloors) do
+        local s = Config.Shells[label]
+        local at = s and s.interior and s.interior.at
+        local away = at and #(vector3(at.x, at.y, at.z) - from) or 200.0
+        if away < 200.0 then
+            for _, f in ipairs(floors) do
+                out[#out + 1] = { x = at.x + f[1], y = at.y + f[2], z = at.z + f[3], h = f[4] + 0.0, away = away }
+            end
+        end
+    end
+    return out
+end)
+
 ---The key of the part of an interior a spot is in, or nil.
 exports('RoomKeyAt', function(id, x, y, z) return DpsRoomKeyAt(id, x, y, z) end)
 

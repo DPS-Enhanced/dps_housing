@@ -514,6 +514,10 @@ tenant cannot.
 
 ## Recent changes
 
+- **28 December 2026, 2.30.0.** Game interiors are sorted by what they are for (Entertainment, Homes, Offices, Garages
+  and workshops, Crime, Heist places and so on) and each says what is in it. Typing "arcade", "bar" or "lab" finds it.
+  The words come from `dps_studio` 1.19.0. Not seen in game yet.
+- **28 December 2026, 2.29.1.** Client export `RoomFloors(x, y, z)`: the measured floors of the rooms near a spot, for `dps_studio`.
 - **28 December 2026, 2.29.0.** Homes in real buildings (MLOs) have pictures of the inside. When an admin makes one, the
   camera of `dps_studio` takes them right away, and the front door too. `/realestate` has "Take the pictures" and "Take
   my own pictures" for admins, on a building and on a game interior. Needs `dps_studio` 1.18.0. Not seen in game yet.
