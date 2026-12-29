@@ -59,6 +59,12 @@ end
 ---The rooms an agent can pick from.
 RegisterNUICallback('housingInteriors', function(_, cb)
     local list = lib.callback.await('dps_housing:interiors', false)
-    for _, r in ipairs(list or {}) do r.changed = DpsRoomChanged(Config.Shells[r.label].interior) end
+    local ok, plain = pcall(function() return exports.dps_studio:PlaceWords() end)   -- plain words, when Studio is there
+    if not ok or type(plain) ~= 'table' then plain = {} end
+    for _, r in ipairs(list or {}) do
+        r.changed = DpsRoomChanged(Config.Shells[r.label].interior)
+        local w = plain[DpsRoomPicture(r.label)]
+        if w then r.about, r.words, r.group = w.about, ('%s %s'):format(w.name, w.words or ''), w.group end
+    end
     cb(list or false)
 end)
