@@ -37,7 +37,7 @@ end
 ---What there is to photograph, for the place booth in dps_studio.
 lib.callback.register('dps_housing:photoList', function(src)
     if not IsPlayerAceAllowed(src, 'dps.entityselector') then return nil end
-    local out = { rooms = {}, fronts = {} }
+    local out = { rooms = {}, fronts = {}, homes = {} }
     for label, s in pairs(Config.Shells) do
         local r = s.interior
         if r and DpsRoomOffered(label) and (r.pack == nil or GetResourceState(r.pack) == 'started') then
@@ -49,12 +49,22 @@ lib.callback.register('dps_housing:photoList', function(src)
         local pd = property.propertyData
         local d = DpsRealtor.doorOf(pd)
         if d then
-            out.fronts[#out.fronts + 1] = { name = DpsFrontPicture(id, d), label = pd.street or pd.apartment or '', x = d.x, y = d.y, z = d.z,
+            out.fronts[#out.fronts + 1] = { id = tostring(id), name = DpsFrontPicture(id, d), label = pd.street or pd.apartment or '', x = d.x, y = d.y, z = d.z,
                 h = type(pd.door_data) == 'table' and tonumber(pd.door_data.h) or 0.0 }
+        end
+        local zone = d and pd.shell == 'mlo' and pd.zone_data
+        if type(zone) == 'string' then zone = json.decode(zone) end
+        if type(zone) == 'table' and type(zone.points) == 'table' and #zone.points >= 3 then
+            -- MakeBuilding (server/realtor.lua) made the zone from the walked corners: here is their height again
+            local tall = ((tonumber(zone.thickness) or 15.0) + 3.0) / 2
+            local walked = zone.points[1].z + 2.0 - tall / 2
+            out.homes[#out.homes + 1] = { id = tostring(id), name = DpsHomePicture(id, d), label = pd.street or 'Home ' .. id, x = d.x, y = d.y, z = d.z,
+                points = zone.points, low = walked - 2.5, high = walked - 1.0 + tall }
         end
     end
     local function byName(a, b) return a.name < b.name end
     table.sort(out.rooms, byName)
     table.sort(out.fronts, byName)
+    table.sort(out.homes, byName)
     return out
 end)
