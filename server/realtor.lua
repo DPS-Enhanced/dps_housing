@@ -868,7 +868,7 @@ local function addDoor(src, property, v)
     return property:AddOtherDoor(door)
 end
 
-local NEEDS = { forsale = 'sale', price = 'manage', description = 'manage', shell = 'manage',
+local NEEDS = { forsale = 'sale', street = 'manage', price = 'manage', description = 'manage', shell = 'manage',
     door = 'manage', adddoor = 'manage', dropdoor = 'manage', garage = 'manage', lines = 'manage', delete = 'delete' }
 
 local RENT_ACTS = { rentpay = true, rentauto = true, rentleave = true, rentend = true }
@@ -916,6 +916,11 @@ lib.callback.register('dps_housing:screen:act', function(src, id, what, value)
         data.price = money(value)
         if not data.price then return false, 'set a price' end
         property:UpdatePrice(data)
+    elseif what == 'street' then
+        if pd.apartment then return false, 'an apartment is named by its building' end
+        data.street = clean(value, 100)
+        if not data.street then return false, 'write a name, 100 letters at most' end
+        property:UpdateStreet(data)
     elseif what == 'description' then
         data.description = clean(value, 300)
         if not data.description then return false, 'write a description, 300 letters at most' end

@@ -514,6 +514,11 @@ tenant cannot.
 
 ## Recent changes
 
+- **28 December 2026, 2.31.0.** One step back, everywhere in Make a place. Backspace in the world goes to the step before,
+  and from the first one to the details on the screen. The name, prices, shell, lines, door and garage stay as they were. A new
+  last step, Check, shows everything before the place is made: Enter on a line changes just that. A place that is not finished
+  is offered again as "Go on with your place", until the game is closed. A finished place can get another name ("Change name").
+  Not seen in game yet.
 - **28 December 2026, 2.30.1.** The DPS HUD is away for the whole of `/realestate`: the screen, choosing a shell, and every step in
   the world until the home is listed. In the house builder it now stays away on a walk round too. Not seen in game yet.
 - **28 December 2026, 2.30.0.** Game interiors are sorted by what they are for (Entertainment, Homes, Offices, Garages

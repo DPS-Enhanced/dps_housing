@@ -128,7 +128,7 @@ end
 ---shell has no front door yet. Returns the shell's name and its front door once saved.
 function DpsShellSetUp(s)
     -- the name and description are asked while still inside, so they can say what is really there
-    local door, info = markInside(s, nil, 'walk to the front door, face into the room  |  [E] save  [Backspace] cancel', askInfo)
+    local door, info = markInside(s, nil, 'walk to the front door, face into the room  |  [E] save  [Backspace] back', askInfo)
     if not door or not info then return end
     local ok, res = lib.callback.await('dps_housing:saveShellDoor', false, s.model, door, info)
     lib.notify({ type = ok and 'success' or 'error', description = ok and ('Saved: %s is ready to sell'):format(res) or ('Not saved: %s'):format(res) })
@@ -139,7 +139,7 @@ end
 ---another spot. E sets the entrance of this one home. Returns it, or nil if cancelled.
 function DpsShellEntrance(s)
     local known = Config.Shells[s.label]
-    return (markInside(s, known and known.doorOffset, 'stand where people come in, face into the room  |  [E] set the entrance  [Backspace] cancel'))
+    return (markInside(s, known and known.doorOffset, 'stand where people come in, face into the room  |  [E] set the entrance  [Backspace] back'))
 end
 
 local pickerList

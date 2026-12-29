@@ -20,9 +20,10 @@ end
 
 ---The agent looks at each door and presses E. G adds the other half of a double door to the
 ---door marked last. Returns the list of doors, the front door first, or nil when left.
-function DpsMarkDoors()
-    local doors = {}
-    lib.showTextUI('Doors: look at a closed door, front door first  |  [E] mark  [G] other half of a double door  [Backspace] undo  [Enter] done')
+---was: the doors marked before, to go on with.
+function DpsMarkDoors(was)
+    local doors = { table.unpack(was or {}) }
+    lib.showTextUI('Doors: look at a closed door, front door first  |  [E] mark  [G] other half of a double door  [Backspace] undo, then back  [Enter] done')
     local left = false
     while true do
         Wait(0)
@@ -77,15 +78,16 @@ end
 
 ---The agent walks round the building and presses E at each corner. Returns the corners, or nil.
 ---@param parts table the property lines. A corner outside them cannot be marked.
-function DpsMarkOutline(parts)
-    local corners = {}
+---was: the corners marked before, to go on with.
+function DpsMarkOutline(parts, was)
+    local corners = { table.unpack(was or {}) }
     local left, shown = false, nil
     while true do
         Wait(0)
         local at = GetEntityCoords(cache.ped)
         local outside = not DpsLot.has(parts[1], at.x, at.y, 0.5)
-        local text = outside and 'Outline: you are outside the property lines  |  [Backspace] undo  [Enter] done'
-            or 'Outline: walk to each corner of the building, in order  |  [E] corner  [Backspace] undo  [Enter] done'
+        local text = outside and 'Outline: you are outside the property lines  |  [Backspace] undo, then back  [Enter] done'
+            or 'Outline: walk to each corner of the building, in order  |  [E] corner  [Backspace] undo, then back  [Enter] done'
         if text ~= shown then
             shown = text
             lib.showTextUI(text)

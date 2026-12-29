@@ -103,12 +103,12 @@ function DpsMarkEntrance(parts, was)
 
         local text
         if not held then
-            text = 'Front door: look at the door  |  [E] hold the box there  [Backspace] leave'
-            if not box then text = 'Front door: walk up and look at the door  |  [Backspace] leave' end
+            text = 'Front door: look at the door  |  [E] hold the box there  [Backspace] back'
+            if not box then text = 'Front door: walk up and look at the door  |  [Backspace] back' end
         else
-            text = '[Wheel] wider  [Shift + Wheel] taller  [Q] [C] turn  [E] move it  |  Stand where people come out, then [Enter] save'
+            text = '[Wheel] wider  [Shift + Wheel] taller  [Q] [C] turn  [E] move it  |  Stand where people come out, then [Enter] save  [Backspace] let go'
         end
-        if why then text = ('Not here: %s  |  %s'):format(why, held and '[E] move the box  [Backspace] leave' or '[Backspace] leave') end
+        if why then text = ('Not here: %s  |  %s'):format(why, held and '[Backspace] let go of the box' or '[Backspace] back') end
         if text ~= shown then
             shown = text
             lib.showTextUI(text)
@@ -123,7 +123,8 @@ function DpsMarkEntrance(parts, was)
                 box = { x = box.x, y = box.y, z = box.z, h = box.h, w = box.w, t = box.t } }
             break
         elseif IsControlJustReleased(0, LEAVE) then
-            break
+            if not held then break end
+            held = false
         end
     end
     lib.hideTextUI()

@@ -189,6 +189,15 @@ function Property:UpdateFurnitures(furnitures, isGarden)
     end
 end
 
+---DPS: the street and number, which is the name of the place.
+function Property:UpdateStreet(data)
+    if self.propertyData.street == data.street then return end
+    self.propertyData.street = data.street
+    MySQL.update('UPDATE properties SET street = ? WHERE property_id = ?', { data.street, self.property_id })
+    TriggerClientEvent('ps-housing:client:updateProperty', -1, 'UpdateStreet', self.property_id, data.street)
+    Framework[Config.Logs].SendLog(('**Changed Name** of property with id: %s by: %s'):format(self.property_id, GetPlayerName(data.realtorSrc)))
+end
+
 function Property:UpdateDescription(data)
     local description = data.description
     local realtorSrc = data.realtorSrc
