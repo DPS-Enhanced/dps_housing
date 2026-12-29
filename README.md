@@ -514,6 +514,9 @@ tenant cannot.
 
 ## Recent changes
 
+- **28 December 2026, 2.29.0.** Homes in real buildings (MLOs) have pictures of the inside. When an admin makes one, the
+  camera of `dps_studio` takes them right away, and the front door too. `/realestate` has "Take the pictures" and "Take
+  my own pictures" for admins, on a building and on a game interior. Needs `dps_studio` 1.18.0. Not seen in game yet.
 - **28 December 2026, 2.28.3.** The Union Depository vault has its floors and parts from the game's own collision: the
   boxes of its rooms are about 150 feet too high in the game files. The photo camera gets floor spots all over the
   Little Italy loft. Not seen in game yet.

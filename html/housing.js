@@ -198,6 +198,9 @@
       if (!h.interior) a.push(h.land
         ? { label: h.garage ? 'Move garage' : 'Add garage', line: 'Stand where cars come out, inside the lines', run: () => { post('housingGarage', { id: h.id }); close(); } }
         : { label: h.garage ? 'Move garage' : 'Add garage', line: 'Draw the property lines first', off: true, run: () => {} });
+      if (h.building && me.can.photos) a.push(
+        { label: 'Take the pictures', line: 'The camera goes through the rooms and to the front door by itself', run: () => { post('housingPhotos', { id: h.id }); close(); } },
+        { label: 'Take my own pictures', line: 'Walk round inside and take up to four yourself', run: () => { post('housingPhotos', { id: h.id, own: true }); close(); } });
       if (h.garage) a.push({ label: 'Remove garage', line: 'The home has no garage', run: () =>
         ask(`Remove the garage of ${h.street}?`, 'Remove it', () => act(h.id, 'garage', false)) });
     }
@@ -409,7 +412,10 @@
         roomFree(v.from, v.room)
           ? { label: 'Use this one', line: v.from.garage ? 'Mark the garage on the street next' : 'Fill in the details next', run: () => useRoom(v.from, v.room) }
           : { label: 'Use this one', line: `Taken: ${v.room.home}`, tag: ['Taken', false], off: true, run: () => {} },
-      ],
+      ].concat(me.can.photos ? [
+        { label: 'Take the pictures', line: 'The camera does it by itself', run: () => { post('housingPhotos', { room: v.room.label }); close(); } },
+        { label: 'Take my own pictures', line: 'Walk round inside and take up to four yourself', run: () => { post('housingPhotos', { room: v.room.label, own: true }); close(); } },
+      ] : []),
       card: (r) => r, enter: (r) => { if (!r.off) r.run(); },
       hints: () => [MOVE, ['Enter', 'Choose'], BACK],
     },

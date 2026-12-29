@@ -722,7 +722,8 @@ local function who(src)
         staff = staff,
         agent = ok and not staff,
         grade = grade,
-        can = { list = may('list'), sale = may('sale'), manage = may('manage'), delete = may('delete') },
+        can = { list = may('list'), sale = may('sale'), manage = may('manage'), delete = may('delete'),
+            photos = IsPlayerAceAllowed(src, 'dps.entityselector') and GetResourceState('dps_studio') == 'started' },
     }
 end
 
@@ -793,7 +794,7 @@ local function row(id, property, me)
         camera = DpsHasCamera(id),
         door = door and { x = door.x, y = door.y } or nil,
         outside = door and DpsPicture(DpsFrontPicture(id, door)) or nil,
-        inside = DpsInsidePicture(pd.shell),
+        inside = pd.shell == 'mlo' and door and DpsPicture(DpsHomePicture(id, door)) or DpsInsidePicture(pd.shell),
     }
 end
 

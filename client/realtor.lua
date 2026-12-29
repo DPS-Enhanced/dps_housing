@@ -413,6 +413,14 @@ RegisterNUICallback('housingLook', function(data, cb)
     end)
 end)
 
+---The pictures of a home in a building or of a game interior, by the camera of dps_studio or by hand. Admins only.
+RegisterNUICallback('housingPhotos', function(data, cb)
+    cb('ok')
+    close()
+    if GetResourceState('dps_studio') ~= 'started' then return end
+    exports.dps_studio:PlacePhotos({ home = data.id, room = data.room }, data.own == true)
+end)
+
 ---Another door of a place in a game interior: first on the street, then inside.
 RegisterNUICallback('housingAddDoor', function(data, cb)
     cb('ok')
@@ -474,6 +482,11 @@ RegisterNUICallback('housingMakeBuilding', function(data, cb)
         })
         if ok then draft = nil end
         lib.notify({ type = ok and 'success' or 'error', description = ok and ('Listed: %s'):format(data.street) or ('Not listed: %s'):format(res) })
+        -- an admin gets the pictures of it taken right away; for anybody else Studio still asks for them
+        if ok and res and GetResourceState('dps_studio') == 'started' then
+            Wait(1500)
+            exports.dps_studio:PlacePhotos({ home = res })
+        end
     end)
 end)
 
