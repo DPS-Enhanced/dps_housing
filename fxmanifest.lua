@@ -5,7 +5,7 @@ game "gta5"
 name 'dps_housing'
 author 'DPS Enhanced'
 license 'CC-BY-NC-SA-4.0'
-version '2.32.1'
+version '2.33.0'
 
 repository 'Project-Sloth/ps-housing'
 
@@ -30,6 +30,7 @@ shared_script {
   "shared/interiors.lua",
   "shared/pictures.lua",
   "shared/garage_park.lua",
+  "shared/garage_insides.lua",
   "shared/lots.lua",
   "shared/map_signs.lua",
   "shared/materials.lua",
@@ -46,6 +47,7 @@ client_script {
   'client/apartment.lua',
   'client/cl_property.lua',
   'client/doors.lua',
+  'client/garage.lua',
   'client/client.lua',
   'client/modeler.lua',
   'client/migrate.lua',
@@ -65,8 +67,10 @@ client_script {
 
 server_script {
   '@oxmysql/lib/MySQL.lua',
+  '@qbx_core/modules/lib.lua',
   "server/sv_property.lua",
   "server/doors.lua",
+  "server/garage.lua",
   "server/server.lua",
   "server/migrate.lua",
   "server/pictures.lua",

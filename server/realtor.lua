@@ -576,6 +576,7 @@ local function sell(id, buyerSrc, agentSrc)
     -- the keys the seller gave out do not open the buyer's home
     if sellerCid then property:UpdateHas_access({}) end
     MySQL.update.await('UPDATE properties SET owner_citizenid = ?, for_sale = 0 WHERE property_id = ?', { cid, tonumber(id) })
+    DpsGarageClear(id, cid)
     if Deals[key] then
         Deals[key].deal = 'none'
         Deals[key].lessor = nil
@@ -791,6 +792,7 @@ local function row(id, property, me)
         deal = d.deal,
         rent = d.rent,
         garage = type(pd.garage_data) == 'table' and pd.garage_data.x ~= nil,
+        garageIn = type(pd.garage_data) == 'table' and pd.garage_data.inside or nil,
         garden = hasGarden(pd),
         apartment = pd.apartment ~= nil,
         camera = DpsHasCamera(id),
@@ -871,7 +873,7 @@ local function addDoor(src, property, v)
 end
 
 local NEEDS = { forsale = 'sale', street = 'manage', price = 'manage', description = 'manage', shell = 'manage',
-    door = 'manage', adddoor = 'manage', dropdoor = 'manage', garage = 'manage', lines = 'manage', delete = 'delete' }
+    door = 'manage', adddoor = 'manage', dropdoor = 'manage', garage = 'manage', garageinside = 'manage', lines = 'manage', delete = 'delete' }
 
 local RENT_ACTS = { rentpay = true, rentauto = true, rentleave = true, rentend = true }
 
@@ -954,7 +956,10 @@ lib.callback.register('dps_housing:screen:act', function(src, id, what, value)
         local ok, why = property:DropOtherDoor(value)
         if not ok then return false, why end
     elseif what == 'garage' then
+        local cars, people = DpsGarageBusy(id)
+        if people then return false, 'someone is in the garage' end
         if value == false then
+            if cars > 0 then return false, 'cars are parked in it, take them out first' end
             property:UpdateGarage(data)
         else
             local garage = spot(value)
@@ -962,9 +967,19 @@ lib.callback.register('dps_housing:screen:act', function(src, id, what, value)
             if not garage then return false, 'bad garage spot' end
             if not parts then return false, 'draw the property lines first' end
             if not DpsLot.hasAny(parts, garage.x, garage.y, 0.5) then return false, 'the garage is outside the lines' end
-            data.garage = { x = value.x, y = value.y, z = value.z, h = value.h }
+            data.garage = { x = value.x, y = value.y, z = value.z, h = value.h, inside = pd.garage_data.inside }
             property:UpdateGarage(data)
         end
+    elseif what == 'garageinside' then
+        local g = pd.garage_data
+        if type(g) ~= 'table' or not g.x then return false, 'mark the garage on the street first' end
+        if pd.apartment then return false, 'an apartment has no garage of its own' end
+        if value ~= false and (type(value) ~= 'string' or not GarageInsides[value]) then return false, 'that is not a garage' end
+        local cars, people = DpsGarageBusy(id)
+        if people then return false, 'someone is in the garage' end
+        if cars > 0 then return false, 'cars are parked in it, take them out first' end
+        data.garage = { x = g.x, y = g.y, z = g.z, h = g.h, length = g.length, width = g.width, inside = value or nil }
+        property:UpdateGarage(data)
     elseif what == 'lines' then
         if pd.apartment then return false, 'an apartment has no lines' end
         if DpsInteriorOf(pd.shell) then return false, 'a room on the map has no lines' end
@@ -976,6 +991,7 @@ lib.callback.register('dps_housing:screen:act', function(src, id, what, value)
         if not DpsLots.save(lot, src) then return false, 'not saved' end
     elseif what == 'delete' then
         if next(property.playersInside) then return false, 'someone is inside' end
+        if select(2, DpsGarageBusy(id)) then return false, 'someone is in the garage' end
         if DpsRentBusy and DpsRentBusy(id) and not me.staff then return false, 'this home has a tenant: staff only' end
         property:DeleteProperty(data)
         Deals[tostring(id)] = nil

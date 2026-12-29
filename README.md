@@ -317,6 +317,10 @@ garage of its own there, named `House <id>`. At the garage spot the owner presse
 E on foot to open it, or E in a car to park it. No staff step. The spot is anywhere inside the
 property lines, or on the second piece of land.
 
+**The inside of a garage.** `/realestate`, the home, "Garage inside". In a car E parks it on a spot inside, on foot E walks in.
+E at your own car drives it out. The spots of each garage are in `shared/garage_insides.lua`, and the test is
+`lua5.4 tests/garages.lua`. JG Advanced Garages still saves the cars; `dps_housing_garage_cars` only holds which spot each has.
+
 **The property lines.** They are drawn first, before the home. The camera goes straight up over the
 place, at noon with a clear sky for you alone.
 
@@ -518,6 +522,13 @@ tenant cannot.
 
 ## Recent changes
 
+- **28 December 2026, 2.33.0.** Garages you drive into. A home that has a garage on the street can get an inside: `/realestate`,
+  the home, "Garage inside". Three to choose from now: two small ones for 2 cars and the hall with the blue floor for 10. The
+  owner drives up and presses E; the car is saved by JG Advanced Garages and stands on its own spot inside. Everybody inside
+  sees the same cars on the same spots. E at your own car drives it out. A door leads into the house. Full is full: the car
+  stays outside. A long truck takes two spots. When a home is sold, rented out or deleted, cars that are not the new holder's
+  go to the Legion Square garage. People with a key can walk in; parking for friends and shared apartment garages come later.
+  Dents are not kept, engine and body damage are. Not seen in game yet.
 - **28 December 2026, 2.32.1.** The shell ads have an attitude now. The facts in them stay true. Not yet seen in game.
 - **28 December 2026, 2.32.0.** Every shell has an ad: a plain name, bedrooms, bathrooms, square feet, floors, furnished or
   not, and a short text. Pack names are gone from what people read. The size is now the floor people can walk on; before it was

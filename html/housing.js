@@ -197,6 +197,8 @@
       if (!h.interior) a.push(h.land
         ? { label: h.garage ? 'Move garage' : 'Add garage', line: 'Stand where cars come out, inside the lines', run: () => { post('housingGarage', { id: h.id }); close(); } }
         : { label: h.garage ? 'Move garage' : 'Add garage', line: 'Draw the property lines first', off: true, run: () => {} });
+      if (h.garage && !h.interior && !h.apartment) a.push({ label: 'Garage inside', line: h.garageIn ? 'You can drive in. Change it, or take it away' : 'None. Pick one to drive into', tag: [h.garageIn ? 'Yes' : 'No', !!h.garageIn],
+        run: async () => { const list = await post('housingInsides'); if (list) go('insides', { id: h.id, list }); } });
       if (h.building && me.can.photos) a.push(
         { label: 'Take the pictures', line: 'The camera goes through the rooms and to the front door by itself', run: () => { post('housingPhotos', { id: h.id }); close(); } },
         { label: 'Take my own pictures', line: 'Walk round inside and take up to four yourself', run: () => { post('housingPhotos', { id: h.id, own: true }); close(); } });
@@ -448,6 +450,14 @@
       enter: (s) => { if (s.there) { post('housingPark', { i: s.i }); close(); } },
       hints: () => [MOVE, ['Enter', 'Go inside'], BACK],
       none: 'Nothing matches',
+    },
+    insides: {
+      eyebrow: (v) => homeOf(v.id).street, title: () => 'Garage inside',
+      rows: (v) => v.list.map((g) => ({ label: g.title, line: `Room for ${g.spots} cars${g.sqft ? ` · ${g.sqft.toLocaleString('en-US')} sq ft` : ''}`,
+        tag: homeOf(v.id).garageIn === g.model ? ['This one', true] : null, run: () => { back(); act(v.id, 'garageinside', g.model); } })).concat(
+        homeOf(v.id).garageIn ? [{ label: 'No inside', line: 'Cars are kept by the garage list, nobody walks in', run: () => { back(); act(v.id, 'garageinside', false); } }] : []),
+      card: (r) => r, enter: (r) => r.run(),
+      hints: () => [MOVE, ['Enter', 'Choose'], BACK],
     },
     interiors: {
       search: 'Arcade, bar, office, garage',

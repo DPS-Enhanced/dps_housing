@@ -408,6 +408,7 @@ function Property:UpdateOwner(data)
     })
 
     self.propertyData.furnitures = {} -- to be fetched on enter
+    DpsGarageClear(self.property_id, citizenid)
 
     TriggerClientEvent("ps-housing:client:updateProperty", -1, "UpdateOwner", self.property_id, citizenid)
     TriggerClientEvent("ps-housing:client:updateProperty", -1, "UpdateForSale", self.property_id, 0)
@@ -506,6 +507,7 @@ function Property:UpdateGarage(data)
             h = math.floor(garage.h * 10000) / 10000,
             length = garage.length or 3.0,
             width = garage.width or 5.0,
+            inside = garage.inside,
         }
     end
 
@@ -588,6 +590,7 @@ function Property:DeleteProperty(data)
 
     Framework[Config.Logs].SendLog("**Property Deleted** with id: " .. propertyid .. " by: " .. realtorName)
 
+    DpsGarageClear(propertyid)
     PropertiesTable[propertyid] = nil
     DpsLots.leave(propertyid, realtorSrc)
     DpsPlanGone(propertyid)
