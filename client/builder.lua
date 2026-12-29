@@ -197,8 +197,6 @@ local function empty() return { set = DpsPlan.SET, walls = {}, floors = {}, stai
 
 local function screen(on)
     local d, ped = draw, PlayerPedId()
-    -- the DPS HUD goes away while the plan is open, and comes back for a walk
-    if GetResourceState('dps_hud') == 'started' then exports.dps_hud:Away('house builder', on) end
     if on then
         FreezeEntityPosition(ped, true)
         d.cam = CreateCamWithParams('DEFAULT_SCRIPTED_CAMERA', d.x, d.y, d.z, d.tilt, 0.0, d.turn, FOV, false, 2)
@@ -336,6 +334,7 @@ end
 local function start(d)
     draw = d
     d.paused = false
+    if not d.hud then d.hud = true DpsHud(true) end   -- away until the drawing ends, on a walk round it too
     d.go = { x = 0, y = 0 }
     screen(true)
     SendNUIMessage({ action = 'dpsPlan', plan = d.plan, sets = setsNow(), first = DpsPlan.SET, shells = not d.home and DpsPlan.SIZES or nil, shell = d.box, most = DpsPlan.MOST, changed = d.changed == true,
@@ -357,6 +356,7 @@ local function finish(keep)
     if not d then return end
     if not d.paused then screen(false) end
     draw = nil
+    DpsHud(false)
     if d.home then
         TriggerServerEvent('dps_housing:planEnd', d.home)
         if not keep then show(d.before) end
