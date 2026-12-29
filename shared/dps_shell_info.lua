@@ -40,7 +40,25 @@ function ShellInfo(model, pack)
     if furnished == true then bits[#bits + 1] = 'furnished' elseif furnished == false then bits[#bits + 1] = 'empty, ready to furnish' end
     local text = table.concat(bits, ', ')
     if pack then text = text .. '. ' .. pack .. '.' end
+    local ad = ShellAds[model]
+    if ad then return ad.k or kind, ad.d, ad.f end
     return kind, text, furnished
+end
+
+---The facts of an ad on one line: 2 bedrooms, 1 bathroom, 920 sq ft, 2 floors, unfurnished.
+---f: { bedrooms, bathrooms, sqft, floors, furnished }, each left out when it is not known.
+function ShellFactsLine(f)
+    local bits = {}
+    local function count(n, one, many) if n then bits[#bits + 1] = ('%d %s'):format(n, n == 1 and one or many) end end
+    if f.bedrooms == 0 then bits[1] = 'Studio' else count(f.bedrooms, 'bedroom', 'bedrooms') end
+    count(f.bathrooms, 'bathroom', 'bathrooms')
+    if f.sqft then
+        local n = tostring(math.floor(f.sqft)):reverse():gsub('(%d%d%d)', '%1,'):reverse():gsub('^,', '')
+        bits[#bits + 1] = n .. ' sq ft'
+    end
+    count(f.floors, 'floor', 'floors')
+    if f.furnished ~= nil then bits[#bits + 1] = f.furnished and 'furnished' or 'unfurnished' end
+    return table.concat(bits, ', ')
 end
 
 -- The four levels a shell is filed under: use, type, style, tier.

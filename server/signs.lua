@@ -143,6 +143,7 @@ lib.callback.register('dps_housing:signInfo', function(_, signId)
     return {
         street = pd.street,
         description = pd.description,
+        shell = DpsShellFacts(pd.shell),
         price = fs and price or nil,
         alone = fs and R.alonePrice(price) or nil,
         rent = DpsForRent(s.property) and d.rent or nil,

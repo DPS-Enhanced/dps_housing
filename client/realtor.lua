@@ -511,6 +511,19 @@ RegisterNUICallback('housingAddDoor', function(data, cb)
     end)
 end)
 
+---What the ad of a place says, for the door and the sign: what it is, its facts, then the words.
+function DpsAdLines(info)
+    local out, f = {}, info.shell
+    if f then
+        out[1] = ('**%s**'):format(f.title)
+        out[2] = ShellFactsLine(f)
+    elseif info.type then
+        out[1] = info.type
+    end
+    if info.description and info.description ~= '' then out[#out + 1] = info.description end
+    return out
+end
+
 ---The Buy option at the door.
 function DpsBuyProperty(id)
     local info = lib.callback.await('dps_housing:dealInfo', false, id)
@@ -519,8 +532,7 @@ function DpsBuyProperty(id)
     end
     local lines = { ('%s, from your bank.'):format(money(info.price)),
         ('Through a real estate agent: %s.'):format(money(info.agentPrice)) }
-    if info.type then lines[#lines + 1] = info.type end
-    if info.description and info.description ~= '' then lines[#lines + 1] = info.description end
+    for _, line in ipairs(DpsAdLines(info)) do lines[#lines + 1] = line end
     local answer = lib.alertDialog({
         header = ('Buy %s'):format(info.street),
         content = table.concat(lines, '  \n'),
@@ -558,8 +570,7 @@ function DpsRentProperty(id)
         ('Then %s every %d hours you are in the city.'):format(money(info.rent), info.hours),
         ('Miss it and you get a notice. After %d notices you are evicted.'):format(info.notices),
     }
-    if info.type then lines[#lines + 1] = info.type end
-    if info.description and info.description ~= '' then lines[#lines + 1] = info.description end
+    for _, line in ipairs(DpsAdLines(info)) do lines[#lines + 1] = line end
     local answer = lib.alertDialog({
         header = ('Rent %s'):format(info.street),
         content = table.concat(lines, '  \n'),

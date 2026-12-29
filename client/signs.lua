@@ -25,7 +25,7 @@ local function read(signId)
     if info.rent then
         lines[#lines + 1] = ('For rent: %s every %d hours you are in the city.'):format(money(info.rent), info.hours)
     end
-    if info.description and info.description ~= '' then lines[#lines + 1] = info.description end
+    for _, line in ipairs(DpsAdLines(info)) do lines[#lines + 1] = line end
     local answer = lib.alertDialog({
         header = info.street,
         content = table.concat(lines, '  \n'),
