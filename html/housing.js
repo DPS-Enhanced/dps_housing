@@ -40,47 +40,43 @@
   const homeOf = (id) => homes.find((h) => h.id === id) || {};
 
   // ---- shells: what the list and the info card say about one
-  const size = (d) => !d ? null : (d.w * d.d < 150 ? 'Small' : d.w * d.d < 400 ? 'Medium' : 'Large');
-  const floors = (d) => !d ? null : Math.max(1, Math.floor(d.h / 3.5 + 0.3));
+  // The floor space people can walk on is measured. A shell not measured yet has only its outer box.
+  const feet = (s) => s.sqft || (s.dims ? Math.round(s.dims.w * s.dims.d * 10.764) : null);
+  const size = (s) => { const a = feet(s); return !a ? null : a < 1500 ? 'Small' : a < 4000 ? 'Medium' : 'Large'; };
+  const floors = (s) => s.sqft ? s.floors : !s.dims ? null : Math.max(1, Math.floor(s.dims.h / 3.5 + 0.3));
+  const some = (n, one, many) => (n === undefined || n === null ? null : `${n} ${n === 1 ? one : many}`);
+  const beds = (s) => (s.bedrooms === 0 ? 'Studio' : some(s.bedrooms, 'bed', 'beds'));
   const shellLine = (s) => {
-    const fl = floors(s.dims);
-    return [s.type, size(s.dims), fl && `${fl} ${fl === 1 ? 'floor' : 'floors'}`,
+    const a = feet(s);
+    return [s.type, beds(s), some(s.bathrooms, 'bath', 'baths'), a && `${a.toLocaleString('en-US')} sq ft`,
+      floors(s) > 1 && `${floors(s)} floors`,
       s.furnished === true ? 'Furnished' : s.furnished === false ? 'Empty' : null].filter(Boolean).join(' · ');
   };
   const tier = (s) => {
-    if (!s.dims || (s.use && s.use !== 'Home')) return null;
-    const a = s.dims.w * s.dims.d;
-    return a < 100 ? 'Starter' : a < 250 ? 'Mid' : a < 500 ? 'High' : 'Luxury';
+    const a = feet(s);
+    if (!a || (s.use && s.use !== 'Home')) return null;
+    return a < 1000 ? 'Starter' : a < 2500 ? 'Mid' : a < 5000 ? 'High' : 'Luxury';
   };
   const known = (n) => (n === undefined || n === null ? null : num(n));
-  // Rooms: the count a person typed in, else a guess from type and floor space.
-  const FEW = ['Trailer', 'Cabin', 'Motel', 'Garage', 'Warehouse', 'Store'];
-  const rooms = (s) => {
-    if (known(s.rooms)) return known(s.rooms);
-    if (s.type === 'Mansion') return '4 or more';
-    if (FEW.includes(s.type)) return 'Under 4';
-    if (!s.dims) return null;
-    const space = s.dims.w * s.dims.d * (floors(s.dims) || 1);
-    return space >= (s.type === 'Loft' ? 300 : 150) ? '4 or more' : 'Under 4';
-  };
+  // what an ad lists first: beds, baths, floor space, floors, furniture
+  const adFacts = (s) => [
+    ['Bedrooms', s.bedrooms === 0 ? 'Studio' : known(s.bedrooms)],
+    ['Bathrooms', known(s.bathrooms)],
+    ['Rooms', known(s.rooms)],
+    ['Floor space', feet(s) && `${num(feet(s).toLocaleString('en-US'))} sq ft`],
+    ['Floors', floors(s) && num(floors(s))],
+    ['Furniture', s.furnished === true ? 'Furnished' : s.furnished === false ? 'Empty' : null],
+  ];
+  const nameOf = (s) => s.title || bare(s.label);
   const shellInfo = (s) => {
-    const d = s.dims, fl = floors(d);
     return {
       eyebrow: [s.use, s.type].filter(Boolean).join(' · '),
-      title: bare(s.label),
+      title: nameOf(s),
       facts: [
+        ...adFacts(s),
         ['Style', s.style && esc(s.style)],
         ['Tier', tier(s) && esc(tier(s))],
-        ['Floor area', d && `${num(Math.round(d.w * d.d * 10.764).toLocaleString('en-US'))} sq ft`],
-        ['Size', d && `${num(Math.round(d.w * 3.281))} x ${num(Math.round(d.d * 3.281))} ft`],
-        ['Floors', fl && num(fl)],
-        ['Height', d && `${num(Math.round(d.h * 3.281))} ft`],
-        ['Rooms', rooms(s)],
-        ['Bedrooms', known(s.bedrooms)],
-        ['Bathrooms', known(s.bathrooms)],
-        ['Furniture', s.furnished === true ? 'Furnished' : s.furnished === false ? 'Empty' : null],
         ['Front door', s.ready ? 'Set' : 'Not set'],
-        ['Pack', s.pack && esc(s.pack)],
         ['Model', esc(s.model)],
       ],
       says: s.description,
@@ -110,7 +106,8 @@
       ['Notices', h.missed > 0 && `${num(h.missed)} of ${num(h.notices)}`],
       ['Things kept for', h.held && h.holdDays != null && `${num(h.holdDays)} more ${h.holdDays === 1 ? 'day' : 'days'}`],
       ['Owner', homeOwner(h)],
-      [h.building ? 'Kind' : h.interior ? 'Interior' : 'Shell', h.building ? 'Real building' : esc(bare(h.shell))],
+      [h.building ? 'Kind' : h.interior ? 'Interior' : 'Shell', h.building ? 'Real building' : esc(h.inner ? h.inner.title : bare(h.shell))],
+      ...(h.inner ? adFacts(h.inner) : []),
       ['Garage', h.garage || (h.doors || []).some((d) => d.kind === 'garage') ? 'Yes' : 'No'],
       ['Land', h.land ? `${num(Math.round(h.land * 10.764).toLocaleString('en-US'))} sq ft` : h.apartment ? null : 'No lines yet'],
       ['Yard', h.together > 1 ? `Shared by ${num(h.together)} homes` : h.garden ? 'Its own' : null],
@@ -193,7 +190,7 @@
       if (!h.apartment) a.push({ label: 'Change name', line: h.street, run: () => go('edit', { id: h.id, what: 'street' }) });
       a.push({ label: 'Change price', line: money(h.price), run: () => go('edit', { id: h.id, what: 'price' }) });
       a.push({ label: 'Change description', line: h.description || 'None', run: () => go('edit', { id: h.id, what: 'description' }) });
-      if (!h.building && !h.interior) a.push({ label: 'Change shell', line: bare(h.shell), run: () => openShells('change', h.id) });
+      if (!h.building && !h.interior) a.push({ label: 'Change shell', line: h.inner ? h.inner.title : bare(h.shell), run: () => openShells('change', h.id) });
       if (!h.building && !h.apartment) a.push({ label: 'Set the front door', line: 'Put a box on the door. People point at it to come in', run: () => { post('housingDoor', { id: h.id }); close(); } });
       if (!h.apartment && !h.interior) a.push({ label: h.land ? 'Change the property lines' : 'Draw the property lines', line: h.land ? 'From above. Drag a corner to move it' : 'From above. Stand near the home first', run: () => { post('housingLines', { id: h.id, street: h.street }); close(); } });
       if (h.interior) a.push({ label: 'Other doors', line: 'A back door, or a garage to drive into', tag: [String(h.doors.length), h.doors.length > 0], run: () => go('doors', { id: h.id }) });
@@ -366,7 +363,7 @@
     const list = await post('housingShells');
     if (!list) return false;
     shells = list;
-    shells.sort((a, b) => (a.ready === b.ready ? a.label.localeCompare(b.label) : a.ready ? first : -first));
+    shells.sort((a, b) => (a.ready === b.ready ? nameOf(a).localeCompare(nameOf(b)) : a.ready ? first : -first));
     return true;
   }
   async function openShells(mode, id, what, again) {
@@ -557,14 +554,14 @@
       none: 'Nothing to do here yet',
     },
     shells: {
-      search: 'Trailer, small, 2 floors, furnished',
+      search: 'Brick loft, 2 beds, small, furnished',
       eyebrow: (v) => (v.type === 0 ? 'All types' : typesOf(v)[v.type - 1]),
       title: (v) => ({ make: 'Pick the shell', setup: 'Prepare a shell', change: 'Change shell' }[v.mode]),
       steps: (v) => (v.mode === 'make' ? stepsOf(v, 1) : null),
       // a home can only change to a shell that has its front door
       all: (v) => shells.filter((s) => fits(v, s) && (v.type === 0 || s.type === typesOf(v)[v.type - 1]) && (v.mode !== 'change' || s.ready)),
-      hay: (s) => `${s.label} ${s.model} ${shellLine(s)} ${s.pack || ''}`,
-      card: (s) => ({ label: s.label, line: shellLine(s) || 'Measuring', tag: [s.ready ? 'Ready' : 'No door', s.ready] }),
+      hay: (s) => `${s.title || ''} ${s.label} ${s.model} ${shellLine(s)} ${size(s) || ''} ${some(floors(s), 'floor', 'floors') || ''} ${s.description || ''} ${s.pack || ''}`,
+      card: (s) => ({ label: nameOf(s), line: shellLine(s) || 'Measuring', tag: [s.ready ? 'Ready' : 'No door', s.ready] }),
       info: shellInfo,
       photos: (s) => s,
       enter: (s, v) => {
@@ -578,7 +575,7 @@
       leave: lookEnd,
     },
     form: {
-      eyebrow: (v) => (v.building ? 'Building on the map' : v.interior ? v.model : shellOf(v.model).label || ''),
+      eyebrow: (v) => (v.building ? 'Building on the map' : v.interior ? v.model : shellOf(v.model).title || shellOf(v.model).label || ''),
       title: (v) => `${(WHAT[v.what] || WHAT.home).label}: details`,
       steps: (v) => stepsOf(v, v.building || v.interior ? 1 : 2),
       fields: (v) => [
@@ -620,7 +617,7 @@
           { label: 'Description', line: x.description || 'None', run: field('description') },
           !v.interior && { label: 'Property lines', line: s.shared ? 'On a property that was there' : `${Math.round((s.lines || 0) * 10.764).toLocaleString('en-US')} sq ft`, run: () => go('lot', { what: v.what, again: true }) },
           v.interior && { label: 'Interior', line: v.model, run: () => openInteriors(v.what, null, null, null, true) },
-          !v.interior && !v.building && { label: 'Shell', line: shellOf(v.model).label || v.model, run: () => openShells('make', null, v.what, true) },
+          !v.interior && !v.building && { label: 'Shell', line: shellOf(v.model).title || shellOf(v.model).label || v.model, run: () => openShells('make', null, v.what, true) },
           v.building && { label: 'Doors', line: `${s.doors} marked`, run: again('doors') },
           v.building && { label: 'Outline', line: `${s.outline} corners`, run: again('outline') },
           v.building && { label: 'Floors', line: x.floors, run: field('floors') },

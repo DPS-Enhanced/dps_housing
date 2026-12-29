@@ -21,8 +21,11 @@ with credit, never sold.
 - **Every shell the server streams, in one list.** The shell list comes from
   [dps_studio](https://github.com/DPS-Enhanced/dps_studio). Each shell has a name, a type
   (Trailer, Cabin, Small house, Family house, Mansion, Apartment, Loft, Motel, Garage, Warehouse,
-  Office, Store, Illegal), a description, furnished or empty, and its size and floors, measured
-  from the model.
+  Office, Store, Illegal), furnished or empty, and its floor space and floors.
+- **An ad for every shell, like on a real estate site.** 286 shells have a plain name, bedrooms,
+  bathrooms, square feet, floors, furnished or not, and a few selling lines, with nothing about where
+  the place is. The ad shows in the shell list, on the info card, at the door before buying or renting,
+  and on the sale sign. It is filled in as the description of a new place, and the agent may change it.
 - **Make a property at its front door.** Staff, or a real estate agent on duty, stand at the door
   and pick the shell, the deal (for sale, for rent, or both), the prices, and a garage spot.
 - **Make a home in a real building.** For a house on the map with a real inside (an MLO), they
@@ -265,9 +268,10 @@ In the shell list, left and right change the type.
 may do all of it. A home someone owns can be deleted by staff only.
 
 **The info card.** Beside the list, a card shows what is known about the shell in focus: use,
-type, style, tier, floor area, size, floors, height, rooms, furniture, front door, pack and model.
-Rooms is worked out from the type and floor space as "Under 4" or "4 or more". A count typed in
-under Prepare a shell (rooms, bedrooms, bathrooms) replaces the guess.
+type, bedrooms, bathrooms, floor space, floors, furniture, style, tier, front door and model, then the ad.
+Floor space is the floor people can walk on, all floors together, worked out from the walk check in
+`dps_studio`. What is typed in under Prepare a shell (name, description, rooms, bedrooms, bathrooms)
+comes before the ad.
 
 **The pictures.** Beside the info card, and on the game interiors, the pictures `dps_studio` took: outside
 and inside large, the other rooms and the view from above small. A shell or a game interior has no outside
@@ -514,6 +518,11 @@ tenant cannot.
 
 ## Recent changes
 
+- **28 December 2026, 2.32.1.** The shell ads have an attitude now. The facts in them stay true. Not yet seen in game.
+- **28 December 2026, 2.32.0.** Every shell has an ad: a plain name, bedrooms, bathrooms, square feet, floors, furnished or
+  not, and a short text. Pack names are gone from what people read. The size is now the floor people can walk on; before it was
+  the outer box, which was far too big. Typing searches the ads too. The name of a shell can be changed at any time, also when
+  places use it. Not yet seen in game.
 - **28 December 2026, 2.31.0.** One step back, everywhere in Make a place. Backspace in the world goes to the step before,
   and from the first one to the details on the screen. The name, prices, shell, lines, door and garage stay as they were. A new
   last step, Check, shows everything before the place is made: Enter on a line changes just that. A place that is not finished
@@ -694,7 +703,7 @@ tenant cannot.
 - The agency's share of an owner's rent: `Config.Rent.agencyShare` in `shared/config.lua`.
 - Rent: `Config.Rent` in `shared/config.lua` (the clock, the notices, the days things are kept, the agent's cut).
 - Who may change a home: `Config.RealtorGrades` in `shared/config.lua`.
-- Shell types and first descriptions: `shared/dps_shell_info.lua`.
+- The ads of the shells: `shared/shell_ads.lua`. A new shell without one gets a first type and text from `shared/dps_shell_info.lua`.
 - The parts of those rooms that are on, off and coloured: `client/roomparts.lua`, by room model, or by map file for one place.
 - The game's closed rooms: `shared/gamerooms.lua`, read from the game's own map files. A room's `at` must never change once a place uses it.
 - Rooms on the map a home can be made in: `shared/interiors.lua`. One is only offered when its map is started. The Little Italy Loft needs the Little Italy map, which is not in this repo.

@@ -490,6 +490,7 @@ lib.callback.register('dps_housing:rentInfo', function(_, id)
         street = pd.street,
         description = pd.description,
         type = shell and shell.type,
+        shell = DpsShellFacts(pd.shell),
         rent = R.deals[id].rent,
         hours = math.floor(CFG.period / 60),
         notices = CFG.notices,

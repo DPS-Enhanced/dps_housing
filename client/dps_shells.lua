@@ -10,8 +10,7 @@ CreateThread(function()
     end
 end)
 
-RegisterNetEvent('dps_housing:shellAdded', function(shell, oldLabel)
-    if oldLabel and oldLabel ~= shell.label then Config.Shells[oldLabel] = nil end
+RegisterNetEvent('dps_housing:shellAdded', function(shell)
     shell.hash = joaat(shell.model)
     Config.Shells[shell.label] = shell
 end)
@@ -23,7 +22,7 @@ local function askInfo(s)
     local types = {}
     for _, t in ipairs(ShellTypes) do types[#types + 1] = { value = t, label = t } end
     local r = lib.inputDialog(s.model, {
-        { type = 'input', label = 'Name realtors see', default = s.label, required = true, max = 64 },
+        { type = 'input', label = 'Name people see', default = s.title or s.label, required = true, max = 64 },
         { type = 'select', label = 'Type', options = types, default = s.type, required = true },
         { type = 'textarea', label = 'Description', default = s.description, required = true, max = 300, autosize = true },
         { type = 'checkbox', label = 'Furnished', checked = s.furnished == true },
@@ -32,7 +31,7 @@ local function askInfo(s)
         { type = 'number', label = 'Rooms in all', default = s.rooms, min = 0, max = 50 },
     })
     if not r then return nil end
-    return { label = r[1], type = r[2], description = r[3], furnished = r[4] == true,
+    return { title = r[1], type = r[2], description = r[3], furnished = r[4] == true,
         bedrooms = r[5], bathrooms = r[6], rooms = r[7] }
 end
 
@@ -93,7 +92,7 @@ local function markInside(s, start, hint, ask)
     Wait(500)
     if not lost then DoScreenFadeIn(250) end
 
-    if not lost then lib.showTextUI(('%s  |  %s'):format(s.label, hint)) end
+    if not lost then lib.showTextUI(('%s  |  %s'):format(s.title or s.label, hint)) end
     local saved
     while not lost do
         Wait(0)
@@ -120,7 +119,7 @@ local function markInside(s, start, hint, ask)
     DoScreenFadeIn(250)
     busy = false
     hudAway(false)
-    if lost then lib.notify({ type = 'error', description = ('%s did not load. It is in the game log'):format(s.label) }) end
+    if lost then lib.notify({ type = 'error', description = ('%s did not load. It is in the game log'):format(s.title or s.label) }) end
     return saved and door or nil, answer
 end
 
@@ -130,8 +129,8 @@ function DpsShellSetUp(s)
     -- the name and description are asked while still inside, so they can say what is really there
     local door, info = markInside(s, nil, 'walk to the front door, face into the room  |  [E] save  [Backspace] back', askInfo)
     if not door or not info then return end
-    local ok, res = lib.callback.await('dps_housing:saveShellDoor', false, s.model, door, info)
-    lib.notify({ type = ok and 'success' or 'error', description = ok and ('Saved: %s is ready to sell'):format(res) or ('Not saved: %s'):format(res) })
+    local ok, res, title = lib.callback.await('dps_housing:saveShellDoor', false, s.model, door, info)
+    lib.notify({ type = ok and 'success' or 'error', description = ok and ('Saved: %s is ready to sell'):format(title) or ('Not saved: %s'):format(res) })
     if ok then return res, door end
 end
 

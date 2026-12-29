@@ -1,7 +1,7 @@
 -- DPS: shells set up in game (Shell doors on the housing screen), kept in the database and added to Config.Shells.
 -- A shell needs its front door spot (doorOffset, from the shell's centre), a name, a type and a
 -- description. Staff set them once per shell, standing inside; they are live at once.
--- The name is the key realtors pick and properties store, so it is fixed once a property uses it.
+-- The label is the key properties store and never changes. The title is the name people read.
 
 local ACE = 'dps.entityselector'
 
@@ -27,22 +27,30 @@ end
 ---The first name, type and description for a shell nobody has set up yet.
 local function defaults(model)
     local kind, text, furnished = ShellInfo(model, packOf(model))
-    return { label = ('%s: %s'):format(kind, pretty(model)), type = kind, description = text, furnished = furnished }
+    local label = ('%s: %s'):format(kind, pretty(model))
+    local ad = ShellAds[model]
+    return { label = label, title = ad and ad.t or label, type = kind, description = text, furnished = furnished }
 end
 
 local dims = {}   -- model -> { w, d, h } in metres, measured from the model in game
 function DpsShellDims(model) return dims[model] end
 local facts = {}  -- model -> { rooms, bedrooms, bathrooms }: counted by a person or taken from the maker's guide
 
+-- label is the key properties store. title is the name people read. A title or a description somebody
+-- wrote comes first, then the ad (shared/shell_ads.lua).
 local function toShell(row)
     local door = json.decode(row.door)
+    local ad = ShellAds[row.model] or {}
+    local furnished = ad.f
+    if row.furnished ~= nil then furnished = row.furnished == 1 or row.furnished == true end
     return {
         label = row.label,
+        title = (row.title or '') ~= '' and row.title or ad.t or row.label,
         hash = joaat(row.model),
         model = row.model,
         type = row.type,
-        description = row.description,
-        furnished = row.furnished == nil and nil or row.furnished == 1 or row.furnished == true,
+        description = row.description ~= '' and row.description or ad.d or '',
+        furnished = furnished,
         doorOffset = { x = door.x, y = door.y, z = door.z, h = door.h, width = 1.5 },
         stash = { slots = row.stash_slots, maxweight = row.stash_weight },
         imgs = {},
@@ -87,6 +95,14 @@ local function load()
     for _, row in ipairs(MySQL.query.await('SELECT * FROM dps_housing_shell_facts') or {}) do
         facts[row.model] = { rooms = row.rooms, bedrooms = row.bedrooms, bathrooms = row.bathrooms }
     end
+    MySQL.query.await('ALTER TABLE dps_housing_shells ADD COLUMN IF NOT EXISTS title VARCHAR(64) DEFAULT NULL')
+    local byHash = {}
+    for model, ad in pairs(ShellAds) do byHash[joaat(model)] = { model = model, ad = ad } end
+    for _, s in pairs(Config.Shells) do
+        local known = not s.interior and byHash[s.hash]
+        if known then s.model, s.title, s.description = known.model, known.ad.t, known.ad.d end
+        if known and s.furnished == nil then s.furnished = known.ad.f end
+    end
     for _, row in ipairs(MySQL.query.await('SELECT * FROM dps_housing_shells') or {}) do
         local shell = toShell(row)
         dpsShells[shell.label] = shell
@@ -106,6 +122,16 @@ CreateThread(function()
     DpsShellsReady = true
 end)
 
+---What an ad says about the shell of a place, for the door, the sign and the screen. Nil for a real
+---building or a room of the game.
+function DpsShellFacts(label)
+    local s = Config.Shells[label]
+    if not s or s.interior or not s.model then return nil end
+    local ad, f = ShellAds[s.model] or {}, facts[s.model] or {}
+    return { title = s.title or s.label, type = s.type, sqft = ad.s, floors = ad.fl, furnished = s.furnished,
+        bedrooms = f.bedrooms or ad.b, bathrooms = f.bathrooms or ad.ba }
+end
+
 lib.callback.register('dps_housing:shells', function()
     while not DpsShellsReady do Wait(50) end
     return dpsShells
@@ -123,16 +149,17 @@ lib.callback.register('dps_housing:shellList', function(src)
         local first = defaults(m)
         if not s then
             local l, b = builtIn(m)
-            if b then s = { label = l, type = first.type, description = first.description } end
+            if b then s = { label = l, title = first.title, type = first.type, description = first.description } end
         end
         local d = s or first
         local furnished = d.furnished
         if furnished == nil and s then furnished = first.furnished end
-        local f = facts[m] or {}
-        out[#out + 1] = { model = m, ready = s ~= nil, label = d.label, type = d.type, description = d.description,
+        local f, ad = facts[m] or {}, ShellAds[m] or {}
+        out[#out + 1] = { model = m, ready = s ~= nil, label = d.label, title = d.title, type = d.type, description = d.description,
             furnished = furnished, pack = packOf(m), dims = dims[m], inside = DpsPicture(m),
             use = ShellUse(d.type), style = ShellStyle(m),
-            rooms = f.rooms, bedrooms = f.bedrooms, bathrooms = f.bathrooms }
+            sqft = ad.s, floors = ad.fl,
+            rooms = f.rooms, bedrooms = f.bedrooms or ad.b, bathrooms = f.bathrooms or ad.ba }
     end
     return out
 end)
@@ -175,23 +202,23 @@ lib.callback.register('dps_housing:saveShellDoor', function(src, model, door, in
     if not okType then return false, 'pick a type' end
     local desc = clean(info.description, 300)
     if not desc then return false, 'write a description (up to 300 letters)' end
-    local lbl = clean(info.label, 64)
-    if not lbl then return false, 'write a name (up to 64 letters)' end
+    local title = clean(info.title, 64)
+    if not title then return false, 'write a name (up to 64 letters)' end
 
+    -- the key stays what it was, so the places that use it keep their shell
+    local first = defaults(model)
     local oldLabel = byModel(model)
-    if oldLabel and oldLabel ~= lbl then
-        local used = MySQL.scalar.await('SELECT COUNT(*) FROM properties WHERE shell = ?', { oldLabel }) or 0
-        if used > 0 then return false, ('the name is used by %d properties, it stays "%s"'):format(used, oldLabel) end
-    end
-    if (not oldLabel or oldLabel ~= lbl) and Config.Shells[lbl] then return false, 'another shell has that name' end
+    local lbl = oldLabel or builtIn(model) or first.label:sub(1, 64)
+    if title == first.title then title = '' end
+    if ShellAds[model] and desc == first.description then desc = '' end
 
     local d = { x = math.floor(door.x * 100 + 0.5) / 100, y = math.floor(door.y * 100 + 0.5) / 100,
                 z = math.floor(door.z * 100 + 0.5) / 100, h = math.floor(door.h * 100 + 0.5) / 100 }
     local furnished = info.furnished == true and 1 or info.furnished == false and 0 or nil
-    MySQL.query.await([[INSERT INTO dps_housing_shells (model, label, door, type, description, furnished, stash_slots, stash_weight, updated_by)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE label = VALUES(label), door = VALUES(door),
+    MySQL.query.await([[INSERT INTO dps_housing_shells (model, label, title, door, type, description, furnished, stash_slots, stash_weight, updated_by)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE title = VALUES(title), door = VALUES(door),
         type = VALUES(type), description = VALUES(description), furnished = VALUES(furnished), updated_by = VALUES(updated_by)]],
-        { model, lbl, json.encode(d), kind, desc, furnished, STASH.slots, STASH.maxweight, GetPlayerName(src) })
+        { model, lbl, title, json.encode(d), kind, desc, furnished, STASH.slots, STASH.maxweight, GetPlayerName(src) })
     local function count(v)
         v = tonumber(v)
         return v and v >= 0 and v <= 50 and math.floor(v) or nil
@@ -205,13 +232,9 @@ lib.callback.register('dps_housing:saveShellDoor', function(src, model, door, in
     end
     local row = MySQL.single.await('SELECT * FROM dps_housing_shells WHERE model = ?', { model })
     local shell = toShell(row)
-    if oldLabel and oldLabel ~= shell.label then
-        dpsShells[oldLabel] = nil
-        Config.Shells[oldLabel] = nil
-    end
     dpsShells[shell.label] = shell
     Config.Shells[shell.label] = shell
-    TriggerClientEvent('dps_housing:shellAdded', -1, shell, oldLabel)
+    TriggerClientEvent('dps_housing:shellAdded', -1, shell)
     Framework.ox.SendLog(('%s set up shell %s (%s, %s): door %.2f %.2f %.2f h %.1f'):format(GetPlayerName(src), shell.label, model, kind, d.x, d.y, d.z, d.h))
-    return true, shell.label
+    return true, shell.label, shell.title
 end)
