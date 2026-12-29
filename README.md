@@ -518,6 +518,7 @@ tenant cannot.
 
 ## Recent changes
 
+- **28 December 2026, 2.32.1.** The shell ads have an attitude now. The facts in them stay true. Not yet seen in game.
 - **28 December 2026, 2.32.0.** Every shell has an ad: a plain name, bedrooms, bathrooms, square feet, floors, furnished or
   not, and a short text. Pack names are gone from what people read. The size is now the floor people can walk on; before it was
   the outer box, which was far too big. Typing searches the ads too. The name of a shell can be changed at any time, also when
