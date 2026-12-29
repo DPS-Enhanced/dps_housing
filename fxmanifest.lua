@@ -5,7 +5,7 @@ game "gta5"
 name 'dps_housing'
 author 'DPS Enhanced'
 license 'CC-BY-NC-SA-4.0'
-version '2.30.0'
+version '2.30.1'
 
 repository 'Project-Sloth/ps-housing'
 
@@ -36,6 +36,7 @@ shared_script {
 }
 
 client_script {
+  'client/hudaway.lua',
   'client/shell.lua',
   'client/interior.lua',
   'client/roomparts.lua',

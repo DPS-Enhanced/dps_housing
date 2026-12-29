@@ -97,6 +97,7 @@ end)
 local function close()
     if not open then return end
     open = false
+    DpsHud(false)
     DpsViewClear()
     SetNuiFocus(false, false)
     SendNUIMessage({ action = 'dpsHousingClose' })
@@ -108,6 +109,7 @@ local function openScreen(resume)
     local data = lib.callback.await('dps_housing:screen:homes', false)
     if not data or open then return end
     open = true
+    DpsHud(true)
     SetNuiFocus(true, true)
     local at = here()
     -- an agent standing on a property that has lines may put another home on it
@@ -135,7 +137,7 @@ RegisterCommand('realestate', function() openScreen() end, false)
 RegisterNUICallback('housingDraw', function(data, cb)
     cb('ok')
     close()
-    CreateThread(function()
+    DpsWork(function()
         -- lines drawn here before, for a home that was not listed in the end, are still there
         local at = GetEntityCoords(cache.ped)
         local before = draft and not draft.id and DpsLot.hasAny(draft.parts, at.x, at.y, 50.0) and draft.parts or nil
@@ -165,7 +167,7 @@ end)
 RegisterNUICallback('housingLines', function(data, cb)
     cb('ok')
     close()
-    CreateThread(function()
+    DpsWork(function()
         local lot = lib.callback.await('dps_housing:lotOf', false, data.id)
         local parts = DpsDrawLot({ id = lot and lot.id, home = data.id, parts = lot and lot.parts, eyebrow = data.street })
         if not parts then return end
@@ -240,7 +242,7 @@ end)
 RegisterNUICallback('housingWatch', function(data, cb)
     cb('ok')
     close()
-    CreateThread(function() DpsWatchCamera(data.id) end)
+    DpsWork(function() DpsWatchCamera(data.id) end)
 end)
 
 RegisterNUICallback('housingClose', function(_, cb)
@@ -282,7 +284,7 @@ end)
 RegisterNUICallback('housingDoor', function(data, cb)
     cb('ok')
     close()
-    CreateThread(function()
+    DpsWork(function()
         local lot = lib.callback.await('dps_housing:lotOf', false, data.id)
         local property = Property.Get(data.id)
         local now = property and property.propertyData.door_data
@@ -297,7 +299,7 @@ end)
 RegisterNUICallback('housingGarage', function(data, cb)
     cb('ok')
     close()
-    CreateThread(function()
+    DpsWork(function()
         local lot = lib.callback.await('dps_housing:lotOf', false, data.id)
         if not lot then return lib.notify({ type = 'error', description = 'Draw the property lines first' }) end
         local spot = markGarage(lot.parts)
@@ -314,14 +316,14 @@ end)
 RegisterNUICallback('housingSign', function(data, cb)
     cb('ok')
     close()
-    CreateThread(function() DpsPlaceSign(data.id) end)
+    DpsWork(function() DpsPlaceSign(data.id) end)
 end)
 
 RegisterNUICallback('housingSetup', function(data, cb)
     cb('ok')
     local s = DpsShellOf(data.model)
     close()
-    if s then CreateThread(function() DpsShellSetUp(s) end) end
+    if s then DpsWork(function() DpsShellSetUp(s) end) end
 end)
 
 ---A new home: its lines are drawn already. The front door and the garage are marked inside them,
@@ -332,7 +334,7 @@ RegisterNUICallback('housingMake', function(data, cb)
     local lot = draft
     close()
     if not s or not lot then return end
-    CreateThread(function()
+    DpsWork(function()
         -- the lines, the shell and the details are steps 1 to 3. The rest is done in the world.
         local todo = { 'set the front door' }
         if data.garage then todo[#todo + 1] = 'mark the garage' end
@@ -378,7 +380,7 @@ RegisterNUICallback('housingMakeInterior', function(data, cb)
     local shell = Config.Shells[data.model]
     close()
     if not shell or not shell.interior then return end
-    CreateThread(function()
+    DpsWork(function()
         lib.notify({ type = 'info', description = 'Step 3 of 4: set the front door' })
         local door = DpsMarkEntrance()
         if not door then return lib.notify({ type = 'error', description = 'Not listed: no front door set' }) end
@@ -407,7 +409,7 @@ RegisterNUICallback('housingLook', function(data, cb)
     close()
     local shell = Config.Shells[data.room]
     if not shell or not shell.interior then return end
-    CreateThread(function()
+    DpsWork(function()
         data.use = DpsRoomLook(data.room)
         openScreen(data)
     end)
@@ -428,7 +430,7 @@ RegisterNUICallback('housingAddDoor', function(data, cb)
     local property = Property.Get(data.id)
     local label = property and (data.room or property.propertyData.shell)
     if not label or not DpsInteriorOf(label) then return end
-    CreateThread(function()
+    DpsWork(function()
         local garage = data.kind == 'garage'
         lib.notify({ type = 'info', description = garage and 'Step 1 of 2: the garage on the street' or 'Step 1 of 2: the door on the street' })
         local at
@@ -451,7 +453,7 @@ RegisterNUICallback('housingMakeBuilding', function(data, cb)
     local lot = draft
     close()
     if not lot then return end
-    CreateThread(function()
+    DpsWork(function()
         -- the lines and the details are steps 1 and 2. The rest is done in the world.
         local total = data.garage and 5 or 4
         local function step(n, what)

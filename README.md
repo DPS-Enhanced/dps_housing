@@ -514,6 +514,8 @@ tenant cannot.
 
 ## Recent changes
 
+- **28 December 2026, 2.30.1.** The DPS HUD is away for the whole of `/realestate`: the screen, choosing a shell, and every step in
+  the world until the home is listed. In the house builder it now stays away on a walk round too. Not seen in game yet.
 - **28 December 2026, 2.30.0.** Game interiors are sorted by what they are for (Entertainment, Homes, Offices, Garages
   and workshops, Crime, Heist places and so on) and each says what is in it. Typing "arcade", "bar" or "lab" finds it.
   The words come from `dps_studio` 1.19.0. Not seen in game yet.
