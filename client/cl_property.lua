@@ -988,6 +988,16 @@ function Property:UpdateFurnitures(newFurnitures, isGarden)
     Modeler:UpdateFurnitures()
 end
 
+---DPS: the street and number, which is the name of the place.
+function Property:UpdateStreet(newStreet)
+    self.propertyData.street = newStreet
+    if self.blip then
+        BeginTextCommandSetBlipName('STRING')
+        AddTextComponentString(newStreet .. ' ' .. self.property_id)
+        EndTextCommandSetBlipName(self.blip)
+    end
+end
+
 function Property:UpdateDescription(newDescription)
     self.propertyData.description = newDescription
 end

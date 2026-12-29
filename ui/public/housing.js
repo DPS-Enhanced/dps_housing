@@ -35,6 +35,7 @@
   let park = [];                      // the garage shells of the garage park
   let stack = [];        // the steps taken: each { name, focus, q, ... }
   let asking = null;     // the open question: { yes }
+  let made = null;       // the place being made: { what, kind, model, photos, values, set }. Kept while the screen is away
   const top = () => stack[stack.length - 1];
   const homeOf = (id) => homes.find((h) => h.id === id) || {};
 
@@ -189,6 +190,7 @@
       ? { label: 'Take off sale', line: 'Nobody can buy it', run: () => act(h.id, 'forsale', false) }
       : { label: 'Put up for sale', line: `Listed at ${money(h.price)}`, run: () => act(h.id, 'forsale', true) });
     if (me.can.manage) {
+      if (!h.apartment) a.push({ label: 'Change name', line: h.street, run: () => go('edit', { id: h.id, what: 'street' }) });
       a.push({ label: 'Change price', line: money(h.price), run: () => go('edit', { id: h.id, what: 'price' }) });
       a.push({ label: 'Change description', line: h.description || 'None', run: () => go('edit', { id: h.id, what: 'description' }) });
       if (!h.building && !h.interior) a.push({ label: 'Change shell', line: bare(h.shell), run: () => openShells('change', h.id) });
@@ -251,7 +253,9 @@
   // Another home on the property the agent stands on. The server says if that can be.
   async function useLot(what) {
     const r = await post('housingUseLot', { id: here.lot.id });
-    if (r && r.ok) go('how', { what });
+    if (!r || !r.ok) return;
+    if (top().again) return send();
+    go('how', { what });
   }
   const mapRow = (kind, label, line) => ({ label, line, tag: [marked[kind] ? 'On' : 'Off', !!marked[kind]], run: () => mark(kind) });
 
@@ -285,18 +289,64 @@
   const stepsOf = (v, now) => {
     const x = v.values || {};
     const list = v.building
-      ? [['Lines'], ['Details'], ['Doors'], ['Outline'], ['Garage', x.garage !== 'yes']]
-      : v.interior ? [['Interior'], ['Details'], ['Front door'], ['Entrance']]
-      : [['Lines'], ['Shell'], ['Details'], ['Front door'], ['Garage', x.garage === 'no'], ['Entrance']];
-    return list.map((s, i) => ({ name: s[0], skip: !!s[1], now: i === now }));
+      ? [['Lines'], ['Details'], ['Doors'], ['Outline'], ['Garage', x.garage !== 'yes'], ['Check']]
+      : v.interior ? [['Interior'], ['Details'], ['Front door'], ['Entrance'], ['Check']]
+      : [['Lines'], ['Shell'], ['Details'], ['Front door'], ['Garage', x.garage === 'no'], ['Entrance'], ['Check']];
+    return list.map((s, i) => ({ name: s[0], skip: !!s[1], now: i === (now < 0 ? list.length - 1 : now) }));
   };
+
+  // ---- the place being made. What was filled in stays, whatever step they go back to.
+  const placeState = () => ({ what: made.what, building: made.kind === 'building', interior: made.kind === 'interior', model: made.model, photos: made.photos, values: made.values });
+  // The inside is chosen: on to the details, or straight on when only the inside was changed.
+  function choose(kind, model, photos, says, again) {
+    const old = made.values, about = says || '';
+    if (!old) made.values = { street: here.street || '', deal: 'sale', price: '', rent: '', description: about, floors: '1', garage: 'no' };
+    else if (!old.description || old.description === made.says) old.description = about;
+    Object.assign(made, { kind, model, photos, says: about });
+    if (again) send(); else go('form', Object.assign({ at: 0 }, placeState()));
+  }
+  const details = () => {
+    const x = made.values;
+    return { what: made.what, kind: made.kind, model: made.model, garage: x.garage === 'yes', values: { street: x.street.trim(), deal: x.deal,
+      price: Number(x.price) || 0, rent: Number(x.rent) || 0, description: x.description.trim(), floors: Number(x.floors) || 1 } };
+  };
+  function send() { post('housingMake', details()); close(); }
+  // The screen is back at a step: every step before it is there to go back to.
+  async function resumeAt(at, set) {
+    made.set = set || {};
+    const what = made.what, steps = [];
+    const add = (name, s) => { const v = Object.assign({ name, focus: 0, q: '', what }, s); steps.push(v); return v; };
+    add('what'); add('lot');
+    if (at !== 'lot') {
+      if (made.kind !== 'interior' || at === 'how') add('how');
+      if (at !== 'how') {
+        if (made.kind === 'interior') {
+          const list = await post('housingInteriors') || [];
+          const from = add('interiors', { list, type: 0 });
+          from.focus = Math.max(0, list.findIndex((r) => r.label === made.model));
+          if (list[from.focus]) add('room', { from, room: list[from.focus], focus: 1 });
+        } else if (made.kind === 'shell') {
+          if (await loadShells(-1)) { const v = add('shells', { mode: 'make', type: 0 }); v.focus = Math.max(0, views.shells.all(v).findIndex((s) => s.model === made.model)); made.photos = shellOf(made.model); }
+        }
+        add('form', Object.assign({ at: 0 }, placeState()));
+        if (at === 'check') add('check', placeState());
+      }
+    }
+    if (!root.classList.contains('open') || top().name !== 'parts') return;
+    stack.push(...steps);
+    draw();
+  }
+  async function goOn() {
+    const set = await post('housingSet') || {};
+    resumeAt(!made.values ? (set.lines ? 'how' : 'lot') : set.done ? 'check' : made.kind === 'interior' || set.lines ? 'form' : 'lot', set);
+  }
 
   // The game interiors: for a new place, or (garage: the place's id) for the garage of one that is there.
   // at: the room to stand at in the list, use: go straight on with it.
-  async function openInteriors(what, garage, at, use) {
+  async function openInteriors(what, garage, at, use, again) {
     const list = await post('housingInteriors');
     if (!list) return;
-    go('interiors', { what, garage, list, type: 0 });
+    go('interiors', { what, garage, list, type: 0, again });
     if (!at) return;
     const i = rowsOf(top()).findIndex((r) => r.label === at);
     if (i < 0) return;
@@ -310,17 +360,24 @@
   function useRoom(v, r) {
     if (!roomFree(v, r)) return;
     if (v.garage) { post('housingAddDoor', { id: v.garage, kind: 'garage', room: r.label }); return close(); }
-    go('form', { what: v.what, interior: true, model: r.label, photos: r, at: 0, values: { street: here.street || '', deal: 'sale', price: '', rent: '', description: r.description || '', garage: 'no' } });
+    choose('interior', r.label, r, r.description, v.again);
   }
-  async function openShells(mode, id, what) {
+  async function loadShells(first) {
     const list = await post('housingShells');
-    if (!list) return;
+    if (!list) return false;
     shells = list;
-    // shell doors: the ones with no door first; anything else: ready shells first
-    const first = mode === 'setup' ? 1 : -1;
     shells.sort((a, b) => (a.ready === b.ready ? a.label.localeCompare(b.label) : a.ready ? first : -first));
-    go('shells', { mode, id, what, type: 0 });
+    return true;
   }
+  async function openShells(mode, id, what, again) {
+    // shell doors: the ones with no door first; anything else: ready shells first
+    if (!await loadShells(mode === 'setup' ? 1 : -1)) return;
+    const v = { mode, id, what, type: 0, again };
+    if (mode === 'make' && made.model) v.focus = Math.max(0, views.shells.all(v).findIndex((s) => s.model === made.model));
+    go('shells', v);
+  }
+
+  function startWhat(what) { made = Object.assign(made || {}, { what }); go('lot', { what }); }
 
   // The three lists of places: mine, on the market, all of them.
   const SHOWN = { mine: (h) => h.mine || h.landlord || (h.held && h.tenant), market: (h) => (h.forSale || h.forRent) && !h.mine, all: () => true };
@@ -337,9 +394,13 @@
       ].concat(me.can.list ? [
         mapRow('owned', 'Owned homes on the map', 'A marker at every place someone owns or rents'),
         { label: 'All properties', line: 'Every place in the city', tag: [String(homes.length), false], run: () => go('homes', { show: 'all' }) },
-        { label: 'Make a place', line: 'A home, an apartment building, a garage or a business', run: () => go('what') },
+        made && { label: 'Go on with your place', line: (made.values && made.values.street) || 'The one you were making', tag: ['Not listed yet', true], run: goOn },
+        { label: 'Make a place', line: 'A home, an apartment building, a garage or a business', run: () => {
+          const fresh = () => { made = null; post('housingFresh'); go('what'); };
+          if (made && made.values) ask('Start a new place? The one you were making is forgotten.', 'Start new', fresh); else fresh();
+        } },
         { label: 'My record', line: 'Your listings, sales and leases, and what you earned', run: () => openRecord() },
-      ] : []).concat(me.can.manage && apartments.length ? [
+      ].filter(Boolean) : []).concat(me.can.manage && apartments.length ? [
         { label: 'Apartments', line: 'Give a resident standing near you an apartment', run: () => go('apartments') },
       ] : []).concat(me.can.list ? [
         { label: 'Prepare a shell', line: 'Set up. Give a shell its front door, name and type', run: () => openShells('setup') },
@@ -350,12 +411,12 @@
     what: {
       eyebrow: () => 'Make a place', title: () => 'What is it',
       rows: () => [
-        { label: WHAT.home.label, line: WHAT.home.line, run: () => go('lot', { what: 'home' }) },
+        { label: WHAT.home.label, line: WHAT.home.line, run: () => startWhat('home') },
         { label: 'Apartment building', line: 'Many apartments behind one front door', tag: ['Not built yet', false], off: true, run: () => {} },
         me.staff
           ? { label: 'Garage', line: 'A garage on its own, with no home. Walk in or drive in, cars on show', run: () => go('garage') }
           : { label: 'Garage', line: 'A garage on its own, with no home', tag: ['Staff only', false], off: true, run: () => {} },
-        { label: WHAT.business.label, line: WHAT.business.line, run: () => go('lot', { what: 'business' }) },
+        { label: WHAT.business.label, line: WHAT.business.line, run: () => startWhat('business') },
       ],
       card: (r) => r, enter: (r) => r.run(),
       hints: () => [MOVE, ['Enter', 'Choose'], BACK],
@@ -364,8 +425,8 @@
     lot: {
       eyebrow: (v) => WHAT[v.what].label, title: () => 'The land',
       rows: (v) => [
-        { label: 'Draw the property lines', line: 'From above. Stand where the property is', run: () => { post('housingDraw', { what: v.what }); close(); } },
-        { label: 'Game interior', line: 'A closed room of the game, with a door on the street. Each one is used once. No lines needed', run: () => openInteriors(v.what) },
+        { label: 'Draw the property lines', line: 'From above. Stand where the property is', run: () => { post('housingDraw', { what: v.what, again: !!v.again }); close(); } },
+        !v.again && { label: 'Game interior', line: 'A closed room of the game, with a door on the street. Each one is used once. No lines needed', run: () => openInteriors(v.what) },
         here.lot && { label: 'Add to this property', line: `${here.lot.name}. ${here.lot.homes} ${here.lot.homes === 1 ? 'home' : 'homes'} on it. The yard is shared`, run: () => useLot(v.what) },
       ].filter(Boolean),
       card: (r) => r, enter: (r) => r.run(),
@@ -408,7 +469,7 @@
       eyebrow: (v) => v.room.group, title: (v) => v.room.label,
       photos: (_, v) => v.room,
       rows: (v) => [
-        { label: 'Go look', line: v.room.changed ? 'One of our maps may have changed this one' : 'Walk round in it, then come back here', run: () => { post('housingLook', { room: v.room.label, what: v.from.what, garage: v.from.garage }); close(); } },
+        { label: 'Go look', line: v.room.changed ? 'One of our maps may have changed this one' : 'Walk round in it, then come back here', run: () => { post('housingLook', { room: v.room.label, what: v.from.what, garage: v.from.garage, again: v.from.again }); close(); } },
         roomFree(v.from, v.room)
           ? { label: 'Use this one', line: v.from.garage ? 'Mark the garage on the street next' : 'Fill in the details next', run: () => useRoom(v.from, v.room) }
           : { label: 'Use this one', line: `Taken: ${v.room.home}`, tag: ['Taken', false], off: true, run: () => {} },
@@ -434,7 +495,7 @@
       rows: (v) => [
         { label: 'Shell', line: 'A room that appears when you walk in', run: () => openShells('make', null, v.what) },
         { label: 'Building on the map', line: 'An MLO. A real inside with real doors. You mark its doors and outline', run: () =>
-          go('form', { what: v.what, building: true, at: 0, values: { street: here.street || '', deal: 'sale', price: '', rent: '', description: '', floors: '1', garage: 'no' } }) },
+          choose('building') },
       ],
       card: (r) => r, enter: (r) => r.run(),
       hints: () => [MOVE, ['Enter', 'Choose'], BACK],
@@ -507,7 +568,7 @@
       info: shellInfo,
       photos: (s) => s,
       enter: (s, v) => {
-        if (v.mode === 'make') return go('form', { what: v.what, model: s.model, photos: s, at: 0, values: { street: here.street || '', deal: 'sale', price: '', rent: '', description: s.description || '', garage: 'no' } });
+        if (v.mode === 'make') return choose('shell', s.model, s, s.description, v.again);
         if (v.mode === 'setup') { post('housingSetup', { model: s.model }); return close(); }
         act(v.id, 'shell', s.label);
       },
@@ -536,16 +597,55 @@
         if (x.deal !== 'sale' && !(Number(x.rent) >= 1)) return focusField(v, 'rent');
         if (x.deal !== 'rent' && Number(x.price) > 100000000) return focusField(v, 'price', '$100,000,000 at most');
         if (x.deal !== 'sale' && Number(x.rent) > 10000000) return focusField(v, 'rent', '$10,000,000 at most');
-        post(v.building ? 'housingMakeBuilding' : v.interior ? 'housingMakeInterior' : 'housingMake', { model: v.model, street: x.street.trim(), deal: x.deal, price: Number(x.price) || 0,
-          rent: Number(x.rent) || 0, description: x.description.trim(), garage: x.garage === 'yes', floors: Number(x.floors) || 1 });
-        close();
+        // from the check, with nothing to set in the world for it: straight back to the check
+        if (v.again && (v.interior || x.garage !== 'yes' || (made.set || {}).garage)) return post('housingDetails', details()).then((set) => { made.set = set || made.set; if (top() === v) back(); });
+        send();
       },
-      hints: (v) => [['↑ ↓', 'Field'], ['← →', 'Change'], ['Enter', v.building ? 'Mark doors' : 'Set front door'], BACK],
+      hints: (v) => [['↑ ↓', 'Field'], ['← →', 'Change'], ['Enter', v.again ? 'Keep' : 'Next'], BACK],
+    },
+    // everything that was chosen, before the place is made. Enter on a line changes just that.
+    check: {
+      eyebrow: (v) => WHAT[v.what].label, title: () => 'Check it',
+      show: 11,
+      steps: (v) => stepsOf(v, -1),
+      rows: (v) => {
+        const x = v.values, s = made.set || {};
+        const field = (key) => () => { const f = Object.assign({ at: 0, again: true }, placeState()); f.at = Math.max(0, views.form.fields(f).findIndex((q) => q.key === key)); go('form', f); };
+        const again = (step) => () => { post('housingAgain', { step }); close(); };
+        const price = [x.deal !== 'rent' && `${money(x.price)}`, x.deal !== 'sale' && `${money(x.rent)} rent each month`].filter(Boolean).join(' · ');
+        return [
+          { label: 'Put it on the market', line: 'Everything below is how it will be', run: () => { post('housingCreate'); close(); } },
+          { label: 'Name', line: x.street, run: field('street') },
+          { label: { sale: 'For sale', rent: 'For rent', both: 'For sale or rent' }[x.deal], line: price, run: field('deal') },
+          { label: 'Description', line: x.description || 'None', run: field('description') },
+          !v.interior && { label: 'Property lines', line: s.shared ? 'On a property that was there' : `${Math.round((s.lines || 0) * 10.764).toLocaleString('en-US')} sq ft`, run: () => go('lot', { what: v.what, again: true }) },
+          v.interior && { label: 'Interior', line: v.model, run: () => openInteriors(v.what, null, null, null, true) },
+          !v.interior && !v.building && { label: 'Shell', line: shellOf(v.model).label || v.model, run: () => openShells('make', null, v.what, true) },
+          v.building && { label: 'Doors', line: `${s.doors} marked`, run: again('doors') },
+          v.building && { label: 'Outline', line: `${s.outline} corners`, run: again('outline') },
+          v.building && { label: 'Floors', line: x.floors, run: field('floors') },
+          !v.building && { label: 'Front door', line: 'Set', run: again('door') },
+          !v.interior && { label: 'Garage', line: x.garage === 'yes' ? 'Marked' : 'No garage', run: x.garage === 'yes' ? () => go('garagespot', placeState()) : field('garage') },
+          !v.building && { label: 'Entrance inside', line: 'Set', run: again('inside') },
+        ].filter(Boolean);
+      },
+      card: (r) => r, enter: (r) => r.run(),
+      hints: () => [MOVE, ['Enter', 'Choose or change'], BACK],
+    },
+    garagespot: {
+      eyebrow: (v) => WHAT[v.what].label, title: () => 'Garage',
+      rows: () => [
+        { label: 'Mark it again', line: 'Stand where cars come out', run: () => { post('housingAgain', { step: 'garage' }); close(); } },
+        { label: 'No garage', line: 'The place is made without one', run: () => { made.values.garage = 'no'; post('housingDetails', details()).then((set) => { made.set = set || made.set; back(); }); } },
+      ],
+      card: (r) => r, enter: (r) => r.run(),
+      hints: () => [MOVE, ['Enter', 'Choose'], BACK],
     },
     edit: {
-      eyebrow: (v) => homeOf(v.id).street, title: (v) => (v.what === 'price' ? 'Change price' : 'Change description'),
-      fields: (v) => [v.what === 'price' ? { key: 'value', name: 'Sale price', digits: true, max: 9 } : { key: 'value', name: 'Description', max: 300 }],
+      eyebrow: (v) => homeOf(v.id).street, title: (v) => ({ price: 'Change price', description: 'Change description', street: 'Change name' }[v.what]),
+      fields: (v) => [v.what === 'price' ? { key: 'value', name: 'Sale price', digits: true, max: 9 } : v.what === 'street' ? { key: 'value', name: 'Street and number', max: 100 } : { key: 'value', name: 'Description', max: 300 }],
       submit: (v) => {
+        if (v.what === 'street' && !v.values.value.trim()) return;
         stack.pop();
         draw();
         act(v.id, v.what, v.what === 'price' ? Number(v.values.value) || 0 : v.values.value.trim());
@@ -563,7 +663,7 @@
 
   function go(name, state) {
     const v = Object.assign({ name, focus: 0, q: '' }, state);
-    if (name === 'edit') v.values = { value: String((v.what === 'price' ? homeOf(v.id).price : homeOf(v.id).description) ?? '') };
+    if (name === 'edit') v.values = { value: String(homeOf(v.id)[v.what] ?? '') };
     stack.push(v);
     $('.dps-search input').value = '';
     draw();
@@ -631,9 +731,10 @@
       list.innerHTML = `<li class="dps-card empty"><div class="who"><div class="label">${esc(V.none || 'Nothing here')}</div></div></li>`;
       return null;
     }
-    const start = Math.max(0, Math.min(v.focus - 2, rows.length - SHOW));
-    list.classList.toggle('more', start + SHOW < rows.length);
-    list.innerHTML = rows.slice(start, start + SHOW).map((r, i) => {
+    const show = V.show || SHOW;
+    const start = Math.max(0, Math.min(v.focus - 2, rows.length - show));
+    list.classList.toggle('more', start + show < rows.length);
+    list.innerHTML = rows.slice(start, start + show).map((r, i) => {
       const c = V.card(r);
       return `<li class="dps-card${start + i === v.focus ? ' selected' : ''}${c.off ? ' off' : ''}" data-i="${start + i}">
         <div class="who"><div class="label">${esc(c.label)}</div>${c.line ? `<div class="line">${esc(c.line)}</div>` : ''}</div>
@@ -663,6 +764,7 @@
     root.classList.toggle('has-search', !!V.search);
     root.classList.toggle('has-form', !!V.fields);
     root.classList.toggle('long-names', v.name === 'interiors');
+    root.classList.toggle('checking', v.name === 'check');
     root.classList.toggle('asking', !!asking);
     // the steps of what is being made: numbered, the one in hand marked, the ones not needed crossed out
     const steps = V.steps && V.steps(v);
@@ -724,15 +826,20 @@
       go('parts');
       // back from drawing: on with the place being made, or once more at its land
       if (d.resume && WHAT[d.resume.what]) {
-        go('what');
-        go('lot', { what: d.resume.what });
-        if (d.resume.room) openInteriors(d.resume.what, null, d.resume.room, d.resume.use);
-        else if (d.resume.land) go('how', { what: d.resume.what });
+        made = Object.assign(made || {}, { what: d.resume.what });
+        if (d.resume.at) resumeAt(d.resume.at, d.resume.set);
+        else {
+          go('what');
+          go('lot', { what: d.resume.what });
+          if (d.resume.room) openInteriors(d.resume.what, null, d.resume.room, d.resume.use, d.resume.again);
+        }
       } else if (d.resume && d.resume.garage) {
         go('home', { id: d.resume.garage });
         go('doors', { id: d.resume.garage });
         openInteriors(null, d.resume.garage, d.resume.room, d.resume.use);
       }
+    } else if (d.action === 'dpsHousingMade') {
+      made = null;
     } else if (d.action === 'dpsHousingClose') {
       if (root.classList.contains('open')) close(false);
     } else if (d.action === 'dpsShellDims') {

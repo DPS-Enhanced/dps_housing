@@ -8,7 +8,7 @@ local function money(n)
     return ('$%s'):format(tostring(math.floor(n or 0)):reverse():gsub('(%d%d%d)', '%1,'):reverse():gsub('^,', ''))
 end
 
-local draft   -- the property being made: { parts } when its lines were just drawn, { id, parts } for one that is there
+local draft = {}   -- the place being made (client/placesteps.lua). lot: { parts } when its lines were just drawn, { id, parts } for one that is there
 
 ---Where cars come out: the player (or their car) stands there, faces the road and presses E. The
 ---property lines show meanwhile, and a spot outside them cannot be marked. parts: nil when there are no lines.
@@ -20,8 +20,8 @@ local function markGarage(parts)
         local ent = cache.vehicle or cache.ped
         local c = GetEntityCoords(ent)
         local inside = not parts or DpsLot.hasAny(parts, c.x, c.y, 0.5)
-        local text = inside and 'Garage: stand where cars come out, face the road  |  [E] mark  [Backspace] leave it'
-            or 'You are outside the property lines  |  [Backspace] leave it'
+        local text = inside and 'Garage: stand where cars come out, face the road  |  [E] mark  [Backspace] back'
+            or 'You are outside the property lines  |  [Backspace] back'
         if text ~= shown then
             shown = text
             lib.showTextUI(text)
@@ -103,7 +103,7 @@ local function close()
     SendNUIMessage({ action = 'dpsHousingClose' })
 end
 
----Opens the screen. resume: go straight on with the place being made, after its lines were drawn.
+---Opens the screen. resume: go straight on with the place being made (at: the step), or with a game interior.
 local function openScreen(resume)
     if open then return end
     local data = lib.callback.await('dps_housing:screen:homes', false)
@@ -132,18 +132,94 @@ end
 
 RegisterCommand('realestate', function() openScreen() end, false)
 
+---What is set of the place being made, for the check on the screen.
+local function set()
+    local lot = draft.kind ~= 'interior' and draft.lot or nil
+    return {
+        lines = lot and DpsLot.area(lot.parts[1]) or false, shared = lot ~= nil and lot.id ~= nil,
+        door = draft.door ~= nil, garage = draft.garage ~= nil, inside = draft.inside ~= nil,
+        doors = draft.doors and #draft.doors or 0, outline = draft.outline and #draft.outline or 0,
+        done = draft.kind ~= nil and (draft.kind == 'interior' or lot ~= nil) and #DpsPlace.missing(draft) == 0,
+    }
+end
+
+---The screen again, at a step of the place being made.
+local function backAt(at)
+    openScreen({ what = draft.what, at = at, set = set() })
+end
+
+local STEP_NAMES = { door = 'set the front door', garage = 'mark the garage', inside = 'set the entrance inside',
+    doors = 'mark the doors', outline = 'walk the outline of the building' }
+
+-- one step in the world: what was set, or nil for one step back
+local RUN = {
+    door = function(place)
+        local door = DpsMarkEntrance(place.kind ~= 'interior' and place.lot.parts or nil, place.door and place.door.box)
+        if door then place.region = here().region end
+        return door
+    end,
+    garage = function(place) return markGarage(place.lot.parts) end,
+    inside = function(place)
+        if place.kind == 'interior' then
+            local shell = Config.Shells[place.model]
+            return shell and shell.interior and DpsShellEntrance({ model = place.model, label = place.model, interior = shell.interior }) or nil
+        end
+        local s = DpsShellOf(place.model)
+        if not s then return end
+        if s.ready then
+            place.label = s.label
+            return (DpsShellEntrance(s))
+        end
+        -- a shell with no front door yet is set up here
+        local label, inside = DpsShellSetUp(s)
+        place.label = label
+        return label and inside or nil
+    end,
+    doors = function(place)
+        DpsLotShow('marking', place.lot.parts)
+        local doors = DpsMarkDoors(place.doors)
+        DpsLotShow('marking', nil)
+        if doors then place.region = here().region end
+        return doors
+    end,
+    outline = function(place)
+        DpsLotShow('marking', place.lot.parts)
+        local outline = DpsMarkOutline(place.lot.parts, place.outline)
+        DpsLotShow('marking', nil)
+        return outline
+    end,
+}
+
+---On with the steps in the world, then the screen: the check, or the details when they went back.
+local function carryOn(only)
+    backAt(DpsPlace.walk(draft, RUN, function(n, total, key)
+        lib.notify({ type = 'info', description = ('Step %d of %d: %s'):format(n, total, STEP_NAMES[key]) })
+    end, only))
+end
+
+---A new place is started. Lines drawn here before, for a home that was not listed, are still there.
+RegisterNUICallback('housingFresh', function(_, cb)
+    draft = { lot = draft.lot and not draft.lot.id and draft.lot or nil }
+    cb('ok')
+end)
+
+RegisterNUICallback('housingSet', function(_, cb) cb(set()) end)
+
 ---The lines of a new property. The screen closes, the agent draws from above, and the screen comes
----back at the next step.
+---back at the next step. again: the lines of a place that has its other steps already.
 RegisterNUICallback('housingDraw', function(data, cb)
     cb('ok')
     close()
     DpsWork(function()
-        -- lines drawn here before, for a home that was not listed in the end, are still there
-        local at = GetEntityCoords(cache.ped)
-        local before = draft and not draft.id and DpsLot.hasAny(draft.parts, at.x, at.y, 50.0) and draft.parts or nil
+        local at, lot = GetEntityCoords(cache.ped), draft.lot
+        local before = lot and not lot.id and DpsLot.hasAny(lot.parts, at.x, at.y, 50.0) and lot.parts or nil
         local parts = DpsDrawLot({ adding = 1, parts = before })
-        draft = parts and { parts = parts } or nil
-        openScreen({ what = data.what, land = parts and math.floor(DpsLot.area(parts[1]) + 0.5) or false })
+        draft.what = data.what
+        if parts then
+            draft.lot = { parts = parts }
+            DpsPlace.fitLines(draft)
+        end
+        if data.again then carryOn() else backAt(parts and 'how' or 'lot') end
     end)
 end)
 
@@ -153,7 +229,8 @@ RegisterNUICallback('housingUseLot', function(data, cb)
         if lot.id == data.id then
             local r = lib.callback.await('dps_housing:lotCheck', false, { id = lot.id }, 1)
             if r and not r.why then
-                draft = { id = lot.id, parts = lot.parts }
+                draft.lot = { id = lot.id, parts = lot.parts }
+                DpsPlace.fitLines(draft)
                 return cb({ ok = true })
             end
             lib.notify({ type = 'error', description = r and r.why or 'Not changed' })
@@ -326,80 +403,69 @@ RegisterNUICallback('housingSetup', function(data, cb)
     if s then DpsWork(function() DpsShellSetUp(s) end) end
 end)
 
----A new home: its lines are drawn already. The front door and the garage are marked inside them,
----then the player is taken inside to set the entrance (a shell with no front door is set up there).
+---The details are filled in. What is not set yet is set in the world, then the screen shows the check.
 RegisterNUICallback('housingMake', function(data, cb)
     cb('ok')
-    local s = DpsShellOf(data.model)
-    local lot = draft
+    DpsPlace.details(draft, data)
     close()
-    if not s or not lot then return end
     DpsWork(function()
-        -- the lines, the shell and the details are steps 1 to 3. The rest is done in the world.
-        local todo = { 'set the front door' }
-        if data.garage then todo[#todo + 1] = 'mark the garage' end
-        todo[#todo + 1] = 'set the entrance inside'
-        local at = 3
-        local function step()
-            at = at + 1
-            lib.notify({ type = 'info', description = ('Step %d of %d: %s'):format(at, 3 + #todo, todo[at - 3]) })
+        if draft.kind ~= 'interior' and not draft.lot then
+            lib.notify({ type = 'error', description = 'Draw the property lines first' })
+            return backAt('lot')
         end
-        step()
-        local door = DpsMarkEntrance(lot.parts)
-        if not door then return lib.notify({ type = 'error', description = 'Not listed: no front door set' }) end
-        door.region = here().region
-        local garage
-        if data.garage then step() garage = markGarage(lot.parts) end
-        local label, inside = s.label, nil
-        step()
-        if s.ready then inside = DpsShellEntrance(s) else label, inside = DpsShellSetUp(s) end
-        if not label or not inside then
-            return lib.notify({ type = 'error', description = 'Not listed: no entrance set' })
-        end
-        local ok, res = lib.callback.await('dps_housing:makeProperty', false, {
-            lot = lot.id and { id = lot.id } or { parts = lot.parts },
-            shell = label,
-            door = { x = door.x, y = door.y, z = door.z, h = door.h, box = door.box },
-            inside = inside,
-            garage = garage,
-            street = data.street,
-            region = door.region,
-            deal = data.deal,
-            price = data.price,
-            rent = data.rent,
-            description = data.description,
-        })
-        if ok then draft = nil end
-        lib.notify({ type = ok and 'success' or 'error', description = ok and ('Listed: %s'):format(data.street) or ('Not listed: %s'):format(res) })
+        carryOn()
     end)
 end)
 
----A new home in a room on the map: the front door is set on the street, then where people come in.
-RegisterNUICallback('housingMakeInterior', function(data, cb)
+---Details changed at the check, with nothing to do in the world for it.
+RegisterNUICallback('housingDetails', function(data, cb)
+    DpsPlace.details(draft, data)
+    cb(set())
+end)
+
+---One step in the world again, from the check.
+RegisterNUICallback('housingAgain', function(data, cb)
     cb('ok')
-    local shell = Config.Shells[data.model]
+    if not STEP_NAMES[data.step] or not draft.kind then return end
     close()
-    if not shell or not shell.interior then return end
+    DpsWork(function() carryOn(data.step) end)
+end)
+
+---The place is made, as the check shows it. One that is refused is still there to change.
+RegisterNUICallback('housingCreate', function(_, cb)
+    cb('ok')
+    close()
+    if not draft.kind then return end
     DpsWork(function()
-        lib.notify({ type = 'info', description = 'Step 3 of 4: set the front door' })
-        local door = DpsMarkEntrance()
-        if not door then return lib.notify({ type = 'error', description = 'Not listed: no front door set' }) end
-        local region = here().region
-        lib.notify({ type = 'info', description = 'Step 4 of 4: set the entrance inside' })
-        local inside = DpsShellEntrance({ model = data.model, label = data.model, interior = shell.interior })
-        if not inside then return lib.notify({ type = 'error', description = 'Not listed: no entrance set' }) end
-        local ok, res = lib.callback.await('dps_housing:makeInterior', false, {
-            shell = data.model,
-            door = { x = door.x, y = door.y, z = door.z, h = door.h, box = door.box },
-            inside = inside,
-            street = data.street,
-            region = region,
-            deal = data.deal,
-            price = data.price,
-            rent = data.rent,
-            description = data.description,
+        local place = draft
+        if #DpsPlace.missing(place) > 0 then return carryOn() end
+        local v, kind = place.values, place.kind
+        local door = place.door
+        local ok, res = lib.callback.await(kind == 'shell' and 'dps_housing:makeProperty' or kind == 'interior' and 'dps_housing:makeInterior' or 'dps_housing:makeBuilding', false, {
+            lot = kind ~= 'interior' and (place.lot.id and { id = place.lot.id } or { parts = place.lot.parts }) or nil,
+            shell = kind == 'shell' and place.label or kind == 'interior' and place.model or nil,
+            door = door and { x = door.x, y = door.y, z = door.z, h = door.h, box = door.box } or nil,
+            inside = place.inside,
+            doors = kind == 'building' and place.doors or nil,
+            outline = kind == 'building' and place.outline or nil,
+            floors = v.floors,
+            garage = place.wantsGarage and place.garage or nil,
+            street = v.street,
+            region = place.region,
+            deal = v.deal,
+            price = v.price,
+            rent = v.rent,
+            description = v.description,
         })
-        lib.notify({ type = ok and 'success' or 'error', description = ok and ('Listed: %s'):format(data.street) or ('Not listed: %s'):format(res) })
+        lib.notify({ type = ok and 'success' or 'error', description = ok and ('Listed: %s'):format(v.street) or ('Not listed: %s'):format(res) })
+        if not ok then return backAt('check') end
+        draft = {}
+        SendNUIMessage({ action = 'dpsHousingMade' })
+        -- an admin gets the pictures of a building taken right away; for anybody else Studio still asks for them
+        if kind == 'building' and res and GetResourceState('dps_studio') == 'started' then
+            Wait(1500)
+            exports.dps_studio:PlacePhotos({ home = res })
+        end
     end)
 end)
 
@@ -442,53 +508,6 @@ RegisterNUICallback('housingAddDoor', function(data, cb)
         if not inside then return lib.notify({ type = 'error', description = 'No door added' }) end
         local ok, msg = lib.callback.await('dps_housing:screen:act', false, data.id, 'adddoor', { kind = data.kind, at = at, inside = inside, room = data.room })
         lib.notify({ type = ok and 'success' or 'error', description = ok and (garage and 'Garage added' or 'Door added') or msg })
-    end)
-end)
-
----A new home in a real building. The screen closes, then the agent marks the doors, walks the
----outline and, if the home has one, marks the garage spot.
-RegisterNUICallback('housingMakeBuilding', function(data, cb)
-    cb('ok')
-    local at = here()
-    local lot = draft
-    close()
-    if not lot then return end
-    DpsWork(function()
-        -- the lines and the details are steps 1 and 2. The rest is done in the world.
-        local total = data.garage and 5 or 4
-        local function step(n, what)
-            lib.notify({ type = 'info', description = ('Step %d of %d: %s'):format(n, total, what) })
-        end
-        DpsLotShow('marking', lot.parts)
-        step(3, 'mark the doors')
-        local doors = DpsMarkDoors()
-        if doors then step(4, 'walk the outline of the building') end
-        local outline = doors and DpsMarkOutline(lot.parts)
-        DpsLotShow('marking', nil)
-        if not doors then return lib.notify({ type = 'error', description = 'Not listed: no doors marked' }) end
-        if not outline then return lib.notify({ type = 'error', description = 'Not listed: no outline marked' }) end
-        if data.garage then step(5, 'mark the garage') end
-        local garage = data.garage and markGarage(lot.parts) or nil
-        local ok, res = lib.callback.await('dps_housing:makeBuilding', false, {
-            lot = lot.id and { id = lot.id } or { parts = lot.parts },
-            doors = doors,
-            outline = outline,
-            floors = data.floors,
-            garage = garage,
-            street = data.street,
-            region = at.region,
-            deal = data.deal,
-            price = data.price,
-            rent = data.rent,
-            description = data.description,
-        })
-        if ok then draft = nil end
-        lib.notify({ type = ok and 'success' or 'error', description = ok and ('Listed: %s'):format(data.street) or ('Not listed: %s'):format(res) })
-        -- an admin gets the pictures of it taken right away; for anybody else Studio still asks for them
-        if ok and res and GetResourceState('dps_studio') == 'started' then
-            Wait(1500)
-            exports.dps_studio:PlacePhotos({ home = res })
-        end
     end)
 end)
 
