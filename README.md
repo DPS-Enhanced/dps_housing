@@ -522,6 +522,8 @@ tenant cannot.
 
 ## Recent changes
 
+- **30 December 2026, 2.33.1.** An owner who is offline when their home sells is paid. It wrote to a column that does not exist, so they
+  got nothing. Only the server can move an old apartment's stash. Not yet tried in game.
 - **28 December 2026, 2.33.0.** Garages you drive into. A home that has a garage on the street can get an inside: `/realestate`,
   the home, "Garage inside". Three to choose from now: two small ones for 2 cars and the hall with the blue floor for 10. The
   owner drives up and presses E; the car is saved by JG Advanced Garages and stands on its own spot inside. Everybody inside
