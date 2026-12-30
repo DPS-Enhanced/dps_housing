@@ -131,6 +131,10 @@ An owner puts their own home on the market through a real estate agent.
   until they buy or rent their next home. There they place a storage unit, look at it and pick **Things
   from your old home**. A seller who was away is told when they are back. The keys the seller gave out
   stop working.
+- **With the furniture.** The agent ticks **Sell with the furniture** and the owner agrees. The buyer sees how many pieces
+  come with it, at the door, on `/realestate` and in the contract, and gets all of them where they stand. Nobody can take a
+  piece out while the home is for sale like that. What is in the storage is still the seller's. So a designer can buy a
+  home, furnish it and sell it finished.
 - **Rent** is paid to the owner's bank, in the city or away. The agency keeps a share of each rent
   for managing it: `Config.Rent.agencyShare`, 10% as shipped.
 - **While a tenant lives there** the owner cannot go in, and the keys the owner gave out stop
@@ -524,6 +528,7 @@ tenant cannot.
 
 ## Recent changes
 
+- **30 December 2026, 2.35.0.** An owner can sell a home with its furniture. Checked with `tests/sold.lua`. Not yet tried in game.
 - **30 December 2026, 2.34.0.** A listed home sells while its owner is away. The owner is paid, and told when they are back.
   Their furniture goes in boxes and what was in the storage is kept, both for the next home they buy or rent. An owner who
   can not be paid stops the sale and the buyer gets the money back. Checked with `tests/sold.lua`. Not yet tried in game.

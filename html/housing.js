@@ -98,6 +98,7 @@
     facts: [
       ['Price', num(money(h.price))],
       ['Bought alone', !h.mine && h.forSale && num(money(h.alone))],
+      ['Furniture included', h.pieces && num(`${h.pieces} pieces`)],
       ['Rent', h.rent > 0 && h.deal !== 'sale' && num(money(h.rent))],
       ['Rent owed', h.owed > 0 && num(money(h.owed))],
       ['Next rent in', h.rented && h.dueIn != null && esc(playTime(h.dueIn))],

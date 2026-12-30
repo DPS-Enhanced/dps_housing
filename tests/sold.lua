@@ -99,5 +99,24 @@ ck('an owner in the city is told at once', #told == 2)
 local h4 = home('4', 'SEL', true) furnish(h4) txOk = false n = #db ok = buy(1, '4') ck('packing fails: sold, furniture still there', ok and #h4.propertyData.furnitures == 4 and #db == n) txOk = true
 local h5 = home('5', nil, true) furnish(h5) s = #told ok = buy(1, '5') ck("the bank's home keeps its furniture", ok and #h5.propertyData.furnitures == 4 and #told == s)
 bank.BUY = 10 home('6', 'SEL', true) ck('too poor: nothing happens', buy(1, '6') == false and PropertiesTable['6'].propertyData.owner == 'SEL')
+
+-- sold with the furniture
+bank.BUY, bank.SEL, inv, db = 1000000, 0, {}, {}
+CanMakeProperty = function(i) return i == 3 end online[3] = 'AGT' offline.AGT = true Config.Rent.period = 600 local asked
+lib.callback.await = function(n, _, o) asked = o return 'confirm' end
+local h7 = home('7', 'SEL', false, { 'FRI' }) function h7:UpdatePrice(d) self.propertyData.price = d.price end function h7:UpdateForSale(d) self.propertyData.for_sale = d.forsale end
+local list = H['dps_housing:listForOwner']
+ck('no furniture, nothing to sell along', list(3, '7', { deal = 'sale', price = 5000, furnished = true }) == false)
+furnish(h7) ck('listed with it, the owner is asked about 3 pieces', list(3, '7', { deal = 'sale', price = 5000, furnished = true }) == true and asked.pieces == 3)
+ck('the buyer sees it at the door', H['dps_housing:dealInfo'](1, '7').pieces == 3)
+source = 2 H['ps-housing:server:removeFurniture']('7', 'b') ck('nobody strips it while it is for sale', #h7.propertyData.furnitures == 4 and #db == 0)
+ok = buy(1, '7') local left = h7.propertyData.furnitures
+ck('the buyer gets all of it where it stands', ok and #left == 4 and left[3].by == nil and left[4].by == nil and #db == 0 and bank.SEL == 5000)
+ck('what was in the storage is still the seller\'s', moved('SEL') == 3 and next(inv.property_7) == nil)
+ck('the seller is told so', told[#told].text:find('with its furniture'))
+source = 1 H['ps-housing:server:removeFurniture']('7', 'c') ck('and it is the buyer\'s to pack', #h7.propertyData.furnitures == 3 and boxes('BUY') == 1 and boxes('FRI') == 0)
+h7.propertyData.owner = 'SEL' list(3, '7', { deal = 'sale', price = 5000 }) ck('listed again without: not included', H['dps_housing:dealInfo'](1, '7').pieces == nil)
+source = 2 H['ps-housing:server:removeFurniture']('7', 'b') ck('then it can be packed', #h7.propertyData.furnitures == 2)
+list(3, '7', { deal = 'rent', rent = 50, furnished = true }) ck('for rent only: nothing is sold', H['dps_housing:dealInfo'](1, '7').pieces == nil)
 realprint(bad == 0 and 'ALL PASS' or bad .. ' FAILED')
 os.exit(bad == 0 and 0 or 1)

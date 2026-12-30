@@ -22,8 +22,11 @@ CreateThread(function()
         made_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
         PRIMARY KEY (property_id))]])
     MySQL.query.await('ALTER TABLE dps_housing_deals ADD COLUMN IF NOT EXISTS lessor VARCHAR(50) DEFAULT NULL')
-    for _, row in ipairs(MySQL.query.await('SELECT property_id, deal, rent, agency, lessor FROM dps_housing_deals') or {}) do
-        Deals[tostring(row.property_id)] = { deal = row.deal, rent = row.rent, agency = row.agency, lessor = row.lessor }
+    -- an owner sells the furniture along with the home
+    MySQL.query.await('ALTER TABLE dps_housing_deals ADD COLUMN IF NOT EXISTS furnished TINYINT NOT NULL DEFAULT 0')
+    for _, row in ipairs(MySQL.query.await('SELECT property_id, deal, rent, agency, lessor, furnished FROM dps_housing_deals') or {}) do
+        Deals[tostring(row.property_id)] = { deal = row.deal, rent = row.rent, agency = row.agency, lessor = row.lessor,
+            furnished = row.furnished == 1 or row.furnished == true }
     end
 end)
 
@@ -49,6 +52,22 @@ end
 
 local function forSale(pd)
     return pd.for_sale == true or pd.for_sale == 1
+end
+
+---How many pieces of furniture come with a home that is for sale, nil when it is sold without.
+---A home of the bank is sold as it stands, an owner's only when they said so.
+local function piecesWith(id, property)
+    local pd = property.propertyData
+    if not forSale(pd) or (pd.owner and not (Deals[tostring(id)] or {}).furnished) then return nil end
+    local n = DpsPieces(property)
+    return n > 0 and n or nil
+end
+
+---Is this home on the market with its furniture? Then nobody takes a piece out.
+function DpsSoldFurnished(id)
+    local property = Property.Get(id)
+    return property ~= nil and property.propertyData.owner ~= nil and forSale(property.propertyData)
+        and (Deals[tostring(id)] or {}).furnished == true
 end
 
 ---The words and prices of a new listing, checked. Returns the listing, or nil and why not.
@@ -442,6 +461,7 @@ lib.callback.register('dps_housing:dealInfo', function(_, id)
         agentPrice = price + agentCut(price),
         deal = d.deal,
         rent = d.rent,
+        pieces = piecesWith(id, property),
     }
 end)
 
@@ -467,7 +487,7 @@ local function paper(src, name, lines, keep)
 end
 
 ---The papers of a sale: the buyer gets the deed and the contract. Returns the contract, for a selling owner.
-local function salePapers(id, pd, buyerSrc, sellerCi, agent, price, cut, total)
+local function salePapers(id, pd, buyerSrc, sellerCi, agent, price, cut, total, pieces)
     local stamp = ('%s-%s'):format(os.date('%y%m%d'), id)
     local today = os.date('%d %B %Y')
     local function dollars(n) return ('$%s'):format(lib.math.groupdigits(math.floor(n))) end
@@ -490,6 +510,7 @@ local function salePapers(id, pd, buyerSrc, sellerCi, agent, price, cut, total)
         '',
         'THE PROPERTY',
         ('Address: %s'):format(pd.street),
+        pieces and ('Sold with its furniture: %d pieces.'):format(pieces) or 'Sold without furniture.',
         '',
         'ARTICLE 1. THE PRICE',
         ('1.1 The price of the property is %s.'):format(dollars(price)),
@@ -558,6 +579,7 @@ local function sell(id, buyerSrc, agentSrc)
     local total = agent and (price + cut) or alonePrice(price)
 
     local sellerCid = pd.owner
+    local with = piecesWith(id, property)
     if (buyer.PlayerData.money.bank or 0) < total then return false, 'not enough money in the bank' end
     if not buyer.Functions.RemoveMoney('bank', total, ('Bought %s'):format(pd.street)) then return false, 'payment failed' end
     -- The home changes hands now, before anything below waits. A second buyer or a renter arriving
@@ -584,10 +606,11 @@ local function sell(id, buyerSrc, agentSrc)
     -- the keys the seller gave out do not open the buyer's home
     local pieces, boxed, things = nil, 0, 0
     if sellerCid then
-        -- their furniture and what is in the storage wait for their next home (server/sold.lua)
-        pieces, boxed = DpsPackHome(property, sellerCid, cid)
-        if pieces then things = DpsKeepStorage(property, sellerCid, pieces)
-        else print(('[dps_housing] property %s: the furniture of %s could not be packed and is still there'):format(key, sellerCid)) end
+        -- Their furniture waits for their next home, unless it is sold along. What is in the storage
+        -- always does (server/sold.lua).
+        pieces, boxed = DpsPackHome(property, sellerCid, cid, with ~= nil)
+        things = DpsKeepStorage(property, sellerCid, pieces or pd.furnitures)
+        if not pieces then print(('[dps_housing] property %s: the furniture of %s could not be packed and is still there'):format(key, sellerCid)) end
         property:UpdateHas_access({})
     end
     MySQL.update.await('UPDATE properties SET owner_citizenid = ?, for_sale = 0 WHERE property_id = ?', { cid, tonumber(id) })
@@ -595,16 +618,17 @@ local function sell(id, buyerSrc, agentSrc)
     if Deals[key] then
         Deals[key].deal = 'none'
         Deals[key].lessor = nil
-        MySQL.update.await('UPDATE dps_housing_deals SET deal = "none", lessor = NULL WHERE property_id = ?', { tonumber(id) })
+        Deals[key].furnished = false
+        MySQL.update.await('UPDATE dps_housing_deals SET deal = "none", furnished = 0, lessor = NULL WHERE property_id = ?', { tonumber(id) })
     end
     buildingSold(property, cid, sellerCid)
     if DpsRentChanged then DpsRentChanged() end
     TriggerClientEvent('ps-housing:client:updateProperty', -1, 'UpdateOwner', key, cid)
     TriggerClientEvent('ps-housing:client:updateProperty', -1, 'UpdateForSale', key, 0)
     local seller = sellerCid and (QBCore.Functions.GetPlayerByCitizenId(sellerCid) or QBCore.Functions.GetOfflinePlayerByCitizenId(sellerCid))
-    local contract = salePapers(id, pd, buyerSrc, sellerCid and (seller and seller.PlayerData.charinfo or { firstname = 'The', lastname = 'owner' }), agent, price, cut, total)
+    local contract = salePapers(id, pd, buyerSrc, sellerCid and (seller and seller.PlayerData.charinfo or { firstname = 'The', lastname = 'owner' }), agent, price, cut, total, with)
     if sellerCid then
-        DpsTellSeller(sellerCid, { street = pd.street or ('Home ' .. key), price = price, pieces = boxed, things = things, paper = contract })
+        DpsTellSeller(sellerCid, { street = pd.street or ('Home ' .. key), price = price, pieces = boxed, things = things, with = with, paper = contract })
     end
     if agent and DpsAgentRecord then DpsAgentRecord(agent, 'sale', id, pd.street, price, agentPart, agencyPart) end
 
@@ -613,7 +637,7 @@ local function sell(id, buyerSrc, agentSrc)
             or ', no agent'),
         'house.bought', buyerSrc, { property_id = id, price = price, paid = total, seller = sellerCid or 'bank',
             agent = agent and agent.PlayerData.citizenid, cut = cut,
-            agent_part = agentPart, agency_part = agencyPart, agency = agency, boxed = boxed, things = things })
+            agent_part = agentPart, agency_part = agencyPart, agency = agency, boxed = boxed, things = things, furniture_sold = with })
     return true, total, agentPart
 end
 
@@ -658,6 +682,7 @@ lib.callback.register('dps_housing:brokerSale', function(src, id, buyerSrc)
         price = price + agentCut(price),
         alone = alonePrice(price),
         agent = ci and ('%s %s'):format(ci.firstname, ci.lastname) or 'An agent',
+        pieces = piecesWith(id, property),
     })
     if answer ~= 'confirm' then return false, 'the buyer said no' end
     local ok, res, mine = sell(id, buyerSrc, src)
@@ -689,6 +714,8 @@ lib.callback.register('dps_housing:listForOwner', function(src, id, data)
     if deal ~= 'rent' and not price then return false, 'set a sale price' end
     if deal ~= 'sale' and not rent then return false, 'set the rent' end
     if rent and rent > 10000000 then return false, 'the rent is $10,000,000 at most' end
+    local furnished = deal ~= 'rent' and data.furnished == true
+    if furnished and DpsPieces(property) == 0 then return false, 'there is no furniture in it to sell' end
 
     local owner = QBCore.Functions.GetPlayerByCitizenId(ownerCid)
     local ownerSrc = owner and owner.PlayerData.source
@@ -700,6 +727,7 @@ lib.callback.register('dps_housing:listForOwner', function(src, id, data)
         agent = GetCharName(src) or 'An agent',
         share = math.floor((tonumber(Config.Rent.agencyShare) or 0) * 100),
         hours = math.floor(Config.Rent.period / 60),
+        pieces = furnished and DpsPieces(property) or nil,
     })
     if answer ~= 'confirm' then return false, 'the owner said no' end
     -- the question can sit open for minutes: check it all again
@@ -713,11 +741,11 @@ lib.callback.register('dps_housing:listForOwner', function(src, id, data)
     agency = agency ~= 'staff' and agency or nil
     local lessor = deal ~= 'sale' and ownerCid or nil
     local me = QBCore.Functions.GetPlayer(src)
-    Deals[id] = { deal = deal, rent = rent or 0, agency = agency, lessor = lessor }
-    MySQL.query.await([[INSERT INTO dps_housing_deals (property_id, deal, rent, agency, made_by, lessor) VALUES (?, ?, ?, ?, ?, ?)
+    Deals[id] = { deal = deal, rent = rent or 0, agency = agency, lessor = lessor, furnished = furnished }
+    MySQL.query.await([[INSERT INTO dps_housing_deals (property_id, deal, rent, agency, made_by, lessor, furnished) VALUES (?, ?, ?, ?, ?, ?, ?)
         ON DUPLICATE KEY UPDATE deal = VALUES(deal), rent = VALUES(rent), agency = VALUES(agency),
-        made_by = VALUES(made_by), lessor = VALUES(lessor)]],
-        { tonumber(id), deal, rent or 0, agency, me and me.PlayerData.citizenid, lessor })
+        made_by = VALUES(made_by), lessor = VALUES(lessor), furnished = VALUES(furnished)]],
+        { tonumber(id), deal, rent or 0, agency, me and me.PlayerData.citizenid, lessor, furnished and 1 or 0 })
     if DpsRentChanged then DpsRentChanged() end
     TriggerClientEvent('ox_lib:notify', ownerSrc, { type = 'success', description = ('%s is on the market'):format(pd.street) })
     if DpsAgentRecord then DpsAgentRecord(me, 'listing', id, pd.street, price or rent or 0, 0, 0) end
@@ -804,6 +832,7 @@ local function row(id, property, me)
         price = price,
         alone = alonePrice(price),
         forSale = forSale(pd),
+        pieces = piecesWith(id, property),
         owned = pd.owner ~= nil,
         mine = property:CheckForAccess(me.cid),
         owner = pd.owner ~= nil and pd.owner == me.cid,
@@ -914,7 +943,8 @@ lib.callback.register('dps_housing:screen:act', function(src, id, what, value)
         if Deals[id] then
             Deals[id].deal = 'none'
             Deals[id].lessor = nil
-            MySQL.update.await('UPDATE dps_housing_deals SET deal = "none", lessor = NULL WHERE property_id = ?', { tonumber(id) })
+            Deals[id].furnished = false
+            MySQL.update.await('UPDATE dps_housing_deals SET deal = "none", furnished = 0, lessor = NULL WHERE property_id = ?', { tonumber(id) })
         end
         if DpsRentChanged then DpsRentChanged() end
         return true, nil, row(id, property, me)

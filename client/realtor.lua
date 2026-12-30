@@ -532,6 +532,7 @@ function DpsBuyProperty(id)
     end
     local lines = { ('%s, from your bank.'):format(money(info.price)),
         ('Through a real estate agent: %s.'):format(money(info.agentPrice)) }
+    if info.pieces then lines[#lines + 1] = ('Furniture included: %d pieces.'):format(info.pieces) end
     for _, line in ipairs(DpsAdLines(info)) do lines[#lines + 1] = line end
     local answer = lib.alertDialog({
         header = ('Buy %s'):format(info.street),
@@ -608,10 +609,11 @@ function DpsListForOwner(id)
             { value = 'sale', label = 'For sale' }, { value = 'rent', label = 'For rent' }, { value = 'both', label = 'For sale or rent' } } },
         { type = 'number', label = 'Sale price', description = 'Leave empty for rent only', min = 1 },
         { type = 'number', label = 'Rent', description = 'Leave empty for sale only', min = 1 },
+        { type = 'checkbox', label = 'Sell with the furniture' },
     })
     if not r then return end
     lib.notify({ type = 'info', description = 'Waiting for the owner' })
-    local ok, res = lib.callback.await('dps_housing:listForOwner', false, id, { deal = r[1], price = r[2], rent = r[3] })
+    local ok, res = lib.callback.await('dps_housing:listForOwner', false, id, { deal = r[1], price = r[2], rent = r[3], furnished = r[4] == true })
     lib.notify({ type = ok and 'success' or 'error', description = ok and 'Listed' or res })
 end
 
@@ -619,7 +621,12 @@ lib.callback.register('dps_housing:ownerAsk', function(offer)
     local lines = {}
     if offer.deal ~= 'rent' then
         lines[#lines + 1] = ('For sale at %s. You are paid the price when it sells, also while you are away.'):format(money(offer.price))
-        lines[#lines + 1] = 'Your furniture and what is in your storage are kept for your next home.'
+        if offer.pieces then
+            lines[#lines + 1] = ('**The furniture is sold with it: %d pieces**, also what others put there. Nobody can take a piece out while it is for sale.'):format(offer.pieces)
+            lines[#lines + 1] = 'What is in your storage is kept for your next home.'
+        else
+            lines[#lines + 1] = 'Your furniture and what is in your storage are kept for your next home.'
+        end
     end
     if offer.deal ~= 'sale' then
         lines[#lines + 1] = ('For rent at %s every %d hours the tenant is in the city. The agency keeps %d%% for managing it.')
@@ -652,7 +659,8 @@ end)
 lib.callback.register('dps_housing:brokerAsk', function(offer)
     return lib.alertDialog({
         header = ('Buy %s'):format(offer.street),
-        content = ('%s offers it for %s, from your bank.  \nAlone it costs %s.'):format(offer.agent, money(offer.price), money(offer.alone)),
+        content = ('%s offers it for %s, from your bank.  \nAlone it costs %s.%s'):format(offer.agent, money(offer.price), money(offer.alone),
+            offer.pieces and ('  \nFurniture included: %d pieces.'):format(offer.pieces) or ''),
         centered = true,
         cancel = true,
         labels = { confirm = 'Buy', cancel = 'Not now' },

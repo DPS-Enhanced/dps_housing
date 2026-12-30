@@ -60,13 +60,28 @@ local function goesTo(property, piece)
     return landlord or property.propertyData.owner
 end
 
+---How many pieces of furniture a home has, without the free ones.
+function DpsPieces(property)
+    local n = 0
+    for _, piece in ipairs(property.propertyData.furnitures or {}) do
+        if not (piece.type and FREE[piece.object]) then n = n + 1 end
+    end
+    return n
+end
+
 ---A home is sold: the seller's furniture goes in boxes, which come along to their next home. A piece that
 ---somebody with a key bought goes in theirs. The free pieces just go. The home changes hands in the same
 ---write, so furniture is never lost or doubled.
+---keep: the furniture is sold along. It stays where it stands and is the buyer's, whoever bought it.
 ---@return table[]? pieces what stood there. Nil: nothing was written, the furniture is still there.
-function DpsPackHome(property, seller, buyer)
+function DpsPackHome(property, seller, buyer, keep)
     local pd, id = property.propertyData, tonumber(property.property_id)
     local pieces = pd.furnitures or {}
+    if keep then
+        for _, piece in ipairs(pieces) do piece.by = nil end
+        property:UpdateFurnitures(pieces)
+        return pieces, 0
+    end
     local queries, boxed = { { query = 'UPDATE properties SET furnitures = "[]", has_access = "[]", owner_citizenid = ?, for_sale = 0 WHERE property_id = ?',
         values = { buyer, id } } }, 0
     for _, piece in ipairs(pieces) do
@@ -191,6 +206,10 @@ RegisterNetEvent('ps-housing:server:removeFurniture', function(property_id, item
     local src = source
     local property, cid = PropertiesTable[tostring(property_id)], GetCitizenid(src)
     if not mayFurnish(property, cid) then return end
+    if DpsSoldFurnished(property_id) then
+        TriggerClientEvent('dps_housing:boxesChanged', src)
+        return tell(src, 'This home is for sale with its furniture. Take it off the market first.', 'error')
+    end
 
     local list = property.propertyData.furnitures
     for k, v in ipairs(list) do

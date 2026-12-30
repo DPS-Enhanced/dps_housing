@@ -12,7 +12,7 @@ lib={callback={register=function(n,f) H[n]=f end}}
 local realtype=type
 GetCitizenid=function(s) return ({'A','B','C'})[s] end
 local land={}
-DpsLandlordOf=function(id) return land[id] end
+DpsLandlordOf=function(id) return land[id] end DpsSoldFurnished=function() return false end
 MySQL={ query={await=function(q,p) local o={} if q:find('SELECT') then for _,r in ipairs(db) do if r.property_id==p[1] or r.citizenid==p[2] then o[#o+1]=r end end end return o end},
  transaction={await=function(qs) for _,q in ipairs(qs) do nextId=nextId+1 db[#db+1]={id=nextId,citizenid=q.values[1],property_id=q.values[2],object=q.values[3],label=q.values[4]} end return true end},
  update={await=function(_,p) for i,r in ipairs(db) do if r.id==p[1] then table.remove(db,i) return 1 end end return 0 end},

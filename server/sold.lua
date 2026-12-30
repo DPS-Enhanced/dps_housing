@@ -101,12 +101,12 @@ local function tell(src, note)
     if note.pieces > 0 then kept[#kept + 1] = ('%d pieces of furniture'):format(note.pieces) end
     if note.things > 0 then kept[#kept + 1] = 'what was in your storage' end
     TriggerClientEvent('ox_lib:notify', src, { title = 'Your home is sold', type = 'success', duration = 15000,
-        description = ('%s sold for $%s, paid to your bank.%s'):format(note.street, lib.math.groupdigits(note.price),
+        description = ('%s sold%s for $%s, paid to your bank.%s'):format(note.street, note.with and ' with its furniture' or '', lib.math.groupdigits(note.price),
             #kept > 0 and (' Kept for your next home: %s.'):format(table.concat(kept, ' and ')) or '') })
     if note.paper then DpsRealtor.paper(src, note.paper.name, note.paper.lines) end
 end
 
----@param note { street: string, price: integer, pieces: integer, things: integer, paper: { name: string, lines: string[] }? }
+---@param note { street: string, price: integer, pieces: integer, things: integer, with: integer?, paper: { name: string, lines: string[] }? }
 function DpsTellSeller(cid, note)
     local player = QBCore.Functions.GetPlayerByCitizenId(cid)
     if player then
