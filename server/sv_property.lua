@@ -390,10 +390,11 @@ function Property:UpdateOwner(data)
             Framework[Config.Notify].Notify(prevPlayer.PlayerData.source, "Sold Property: " .. self.propertyData.street .. " " .. self.property_id, "success")
             prevPlayer.Functions.AddMoney('bank', totalAfterCommission, "Sold Property: " .. self.propertyData.street .. " " .. self.property_id)
         elseif previousOwner then
-            MySQL.Async.execute('UPDATE `players` SET `bank` = `bank` + @price WHERE `citizenid` = @citizenid', {
-                ['@citizenid'] = previousOwner,
-                ['@price'] = totalAfterCommission
-            })
+            -- DPS 2026-12-30: this wrote to a `bank` column that players does not have, so an owner who was
+            -- offline was never paid. qbx_core adds it to a character who is away and saves it.
+            if not exports.qbx_core:AddMoney(previousOwner, 'bank', totalAfterCommission, "Sold Property: " .. self.propertyData.street .. " " .. self.property_id) then
+                print(('[dps_housing] property %s: the previous owner %s could not be paid $%s'):format(tostring(self.property_id), tostring(previousOwner), tostring(totalAfterCommission)))
+            end
         end
     end
     

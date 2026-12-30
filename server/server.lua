@@ -350,7 +350,8 @@ end)
 
 -- Creates apartment stash
 -- If player has an existing apartment from qb-apartments, it will transfer the items over to the new apartment stash
-RegisterNetEvent("ps-housing:server:createApartmentStash", function(citizenId, propertyId)
+-- DPS 2026-12-30: only the server calls this. As a net event any player could empty another home's stash.
+AddEventHandler("ps-housing:server:createApartmentStash", function(citizenId, propertyId)
     local stashId = string.format("property_%s", propertyId)
 
     -- Check for existing apartment and corresponding stash
