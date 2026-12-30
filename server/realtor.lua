@@ -466,13 +466,13 @@ local function paper(src, name, lines, keep)
     end
 end
 
----The papers of a sale: the buyer gets the deed and the contract, a selling owner gets the contract.
-local function salePapers(id, pd, buyerSrc, seller, agent, price, cut, total)
+---The papers of a sale: the buyer gets the deed and the contract. Returns the contract, for a selling owner.
+local function salePapers(id, pd, buyerSrc, sellerCi, agent, price, cut, total)
     local stamp = ('%s-%s'):format(os.date('%y%m%d'), id)
     local today = os.date('%d %B %Y')
     local function dollars(n) return ('$%s'):format(lib.math.groupdigits(math.floor(n))) end
     local buyerName = GetCharName(buyerSrc) or 'The buyer'
-    local sellerName = seller and (GetCharName(seller.PlayerData.source) or 'The owner') or 'City of Los Santos'
+    local sellerName = sellerCi and ('%s %s'):format(sellerCi.firstname, sellerCi.lastname) or 'City of Los Santos'
     local job = agent and agent.PlayerData.job
     local agentLine = agent and ('%s, %s'):format(GetCharName(agent.PlayerData.source) or 'An agent',
         job and job.label or 'Real Estate') or 'None. Bought at the door.'
@@ -534,7 +534,7 @@ local function salePapers(id, pd, buyerSrc, seller, agent, price, cut, total)
     }
     paper(buyerSrc, ('Contract LS-C-%s'):format(stamp), contract)
     paper(buyerSrc, ('Deed LS-D-%s'):format(stamp), deed)
-    if seller then paper(seller.PlayerData.source, ('Contract LS-C-%s'):format(stamp), contract) end
+    return { name = ('Contract LS-C-%s'):format(stamp), lines = contract }
 end
 
 local function sell(id, buyerSrc, agentSrc)
@@ -558,15 +558,23 @@ local function sell(id, buyerSrc, agentSrc)
     local total = agent and (price + cut) or alonePrice(price)
 
     local sellerCid = pd.owner
-    local seller = sellerCid and QBCore.Functions.GetPlayerByCitizenId(sellerCid)
-    if sellerCid and not seller then return false, 'the owner must be in the city to sell' end
     if (buyer.PlayerData.money.bank or 0) < total then return false, 'not enough money in the bank' end
     if not buyer.Functions.RemoveMoney('bank', total, ('Bought %s'):format(pd.street)) then return false, 'payment failed' end
     -- The home changes hands now, before anything below waits. A second buyer or a renter arriving
     -- in the same moment finds it gone.
     pd.owner = cid
     pd.for_sale = false
-    if seller then seller.Functions.AddMoney('bank', price, ('Sold %s'):format(pd.street)) end
+    if sellerCid then
+        -- in the city or away: qbx_core adds it to a character who is away and saves it
+        local ok, paid = pcall(function() return exports.qbx_core:AddMoney(sellerCid, 'bank', price, ('Sold %s'):format(pd.street)) end)
+        if not (ok and paid) then
+            pd.owner, pd.for_sale = sellerCid, true
+            local back, refunded = pcall(function() return exports.qbx_core:AddMoney(cid, 'bank', total, ('Refund %s'):format(pd.street)) end)
+            print(('[dps_housing] property %s: owner %s could not be paid, sale stopped, buyer %s %s $%s'):format(tostring(id), sellerCid, cid,
+                back and refunded and 'got back' or 'DID NOT GET BACK', total))
+            return false, 'the owner could not be paid, you have your money back'
+        end
+    end
     local agentPart, agencyPart, agency = 0, 0, nil
     if agent then agentPart, agencyPart, agency = payCut(agent, cut, pd.street) end
 
@@ -574,7 +582,14 @@ local function sell(id, buyerSrc, agentSrc)
     pd.owner = cid
     pd.for_sale = false
     -- the keys the seller gave out do not open the buyer's home
-    if sellerCid then property:UpdateHas_access({}) end
+    local pieces, boxed, things = nil, 0, 0
+    if sellerCid then
+        -- their furniture and what is in the storage wait for their next home (server/sold.lua)
+        pieces, boxed = DpsPackHome(property, sellerCid, cid)
+        if pieces then things = DpsKeepStorage(property, sellerCid, pieces)
+        else print(('[dps_housing] property %s: the furniture of %s could not be packed and is still there'):format(key, sellerCid)) end
+        property:UpdateHas_access({})
+    end
     MySQL.update.await('UPDATE properties SET owner_citizenid = ?, for_sale = 0 WHERE property_id = ?', { cid, tonumber(id) })
     DpsGarageClear(id, cid)
     if Deals[key] then
@@ -586,7 +601,11 @@ local function sell(id, buyerSrc, agentSrc)
     if DpsRentChanged then DpsRentChanged() end
     TriggerClientEvent('ps-housing:client:updateProperty', -1, 'UpdateOwner', key, cid)
     TriggerClientEvent('ps-housing:client:updateProperty', -1, 'UpdateForSale', key, 0)
-    salePapers(id, pd, buyerSrc, seller, agent, price, cut, total)
+    local seller = sellerCid and (QBCore.Functions.GetPlayerByCitizenId(sellerCid) or QBCore.Functions.GetOfflinePlayerByCitizenId(sellerCid))
+    local contract = salePapers(id, pd, buyerSrc, sellerCid and (seller and seller.PlayerData.charinfo or { firstname = 'The', lastname = 'owner' }), agent, price, cut, total)
+    if sellerCid then
+        DpsTellSeller(sellerCid, { street = pd.street or ('Home ' .. key), price = price, pieces = boxed, things = things, paper = contract })
+    end
     if agent and DpsAgentRecord then DpsAgentRecord(agent, 'sale', id, pd.street, price, agentPart, agencyPart) end
 
     Framework.ox.SendLog(('property %s bought for $%s from %s%s'):format(id, total, sellerCid or 'the bank',
@@ -594,7 +613,7 @@ local function sell(id, buyerSrc, agentSrc)
             or ', no agent'),
         'house.bought', buyerSrc, { property_id = id, price = price, paid = total, seller = sellerCid or 'bank',
             agent = agent and agent.PlayerData.citizenid, cut = cut,
-            agent_part = agentPart, agency_part = agencyPart, agency = agency })
+            agent_part = agentPart, agency_part = agencyPart, agency = agency, boxed = boxed, things = things })
     return true, total, agentPart
 end
 

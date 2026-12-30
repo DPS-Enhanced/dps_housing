@@ -618,7 +618,8 @@ end
 lib.callback.register('dps_housing:ownerAsk', function(offer)
     local lines = {}
     if offer.deal ~= 'rent' then
-        lines[#lines + 1] = ('For sale at %s. You are paid the price when it sells.'):format(money(offer.price))
+        lines[#lines + 1] = ('For sale at %s. You are paid the price when it sells, also while you are away.'):format(money(offer.price))
+        lines[#lines + 1] = 'Your furniture and what is in your storage are kept for your next home.'
     end
     if offer.deal ~= 'sale' then
         lines[#lines + 1] = ('For rent at %s every %d hours the tenant is in the city. The agency keeps %d%% for managing it.')

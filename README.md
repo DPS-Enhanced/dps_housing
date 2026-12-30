@@ -126,9 +126,11 @@ An owner puts their own home on the market through a real estate agent.
 3. The owner is asked on their screen. Nothing is listed without their yes.
 4. The owner takes it off the market again on `/realestate`.
 
-- **A sale** pays the owner the price. The owner must be in the city when it sells. The buyer pays the price and the fee, as for any home. The
-  home is sold as it stands: its furniture and anything left in its storage go to the buyer. The
-  keys the seller gave out stop working.
+- **A sale** pays the owner the price. The owner need not be in the city. The buyer pays the price and the fee, as for any home. The
+  home is sold empty. The seller's furniture goes in their boxes and what was in the storage is kept, both
+  until they buy or rent their next home. There they place a storage unit, look at it and pick **Things
+  from your old home**. A seller who was away is told when they are back. The keys the seller gave out
+  stop working.
 - **Rent** is paid to the owner's bank, in the city or away. The agency keeps a share of each rent
   for managing it: `Config.Rent.agencyShare`, 10% as shipped.
 - **While a tenant lives there** the owner cannot go in, and the keys the owner gave out stop
@@ -522,6 +524,9 @@ tenant cannot.
 
 ## Recent changes
 
+- **30 December 2026, 2.34.0.** A listed home sells while its owner is away. The owner is paid, and told when they are back.
+  Their furniture goes in boxes and what was in the storage is kept, both for the next home they buy or rent. An owner who
+  can not be paid stops the sale and the buyer gets the money back. Checked with `tests/sold.lua`. Not yet tried in game.
 - **30 December 2026, 2.33.1.** An owner who is offline when their home sells is paid. It wrote to a column that does not exist, so they
   got nothing. Only the server can move an old apartment's stash. Not yet tried in game.
 - **28 December 2026, 2.33.0.** Garages you drive into. A home that has a garage on the street can get an inside: `/realestate`,

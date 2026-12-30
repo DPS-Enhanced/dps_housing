@@ -60,6 +60,35 @@ local function goesTo(property, piece)
     return landlord or property.propertyData.owner
 end
 
+---A home is sold: the seller's furniture goes in boxes, which come along to their next home. A piece that
+---somebody with a key bought goes in theirs. The free pieces just go. The home changes hands in the same
+---write, so furniture is never lost or doubled.
+---@return table[]? pieces what stood there. Nil: nothing was written, the furniture is still there.
+function DpsPackHome(property, seller, buyer)
+    local pd, id = property.propertyData, tonumber(property.property_id)
+    local pieces = pd.furnitures or {}
+    local queries, boxed = { { query = 'UPDATE properties SET furnitures = "[]", has_access = "[]", owner_citizenid = ?, for_sale = 0 WHERE property_id = ?',
+        values = { buyer, id } } }, 0
+    for _, piece in ipairs(pieces) do
+        if not (piece.type and FREE[piece.object]) then
+            local to = piece.by and lib.table.contains(pd.has_access or {}, piece.by) and piece.by or seller
+            boxed = boxed + 1
+            queries[#queries + 1] = { query = 'INSERT INTO dps_housing_boxes (citizenid, property_id, object, label) VALUES (?, ?, ?, ?)',
+                values = { to, id, piece.object, tostring(piece.label or piece.object):sub(1, 128) } }
+        end
+    end
+    pd.furnitures = {}   -- first, so nobody packs a piece while this is written
+    local ok, done = pcall(MySQL.transaction.await, queries)
+    if not (ok and done) then
+        for _, piece in ipairs(pd.furnitures) do pieces[#pieces + 1] = piece end
+        pd.furnitures = pieces
+        return nil, 0
+    end
+    property:UpdateFurnitures(pd.furnitures)
+    if next(property.playersInGarden) then property:UpdateFurnitures(pd.furnitures, true) end
+    return pieces, boxed
+end
+
 local function number(n, most) return type(n) == 'number' and n == n and math.abs(n) <= most end
 local function spot(v, most)
     local kind = type(v)

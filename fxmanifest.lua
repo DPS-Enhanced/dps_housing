@@ -5,7 +5,7 @@ game "gta5"
 name 'dps_housing'
 author 'DPS Enhanced'
 license 'CC-BY-NC-SA-4.0'
-version '2.33.1'
+version '2.34.0'
 
 repository 'Project-Sloth/ps-housing'
 
@@ -82,6 +82,7 @@ server_script {
   "server/realtor.lua",
   "server/rent.lua",
   "server/boxes.lua",
+  "server/sold.lua",
   "server/signs.lua",
   "server/record.lua",
   "server/dps_cameras.lua",

@@ -650,6 +650,17 @@ Config.FurnitureTypes = {
             Framework[Config.Inventory].OpenInventory('property_'..property_id, stashConfig, property_id)
         end)
 
+        -- what the owner had in the home they sold, until it is empty (server/sold.lua)
+        exports.ox_target:addLocalEntity(entity, {
+            {
+                name = 'dps_housing_moved',
+                label = 'Things from your old home',
+                icon = 'fas fa-truck-ramp-box',
+                canInteract = function() return LocalPlayer.state.dpsMoved == true and Property.Get(property_id).owner == true end,
+                onSelect = function() TriggerServerEvent('dps_housing:openMoved', property_id) end,
+            },
+        })
+
         local property = Property.Get(property_id)
         property.storageTarget = property.storageTarget or {}
         property.storageTarget[entity] = id
